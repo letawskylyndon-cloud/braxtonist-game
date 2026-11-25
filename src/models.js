@@ -167,7 +167,7 @@ export function makeRig(look) {
       foreL.add(Ball(0.19, 0xd81b78, 0.02, -0.5, 0));                   // grenade
       shins(L.skin);
       break;
-    case 'gundarax':
+    case 'nick':
       head.add(dome(0.28, 0x3a4444, -0.01, 0.26, 0)); head.add(P(0.27, 0.24, 0.16, 0x3a4444, 0, 0.18, 0));
       for (const [z, r] of [[-0.14, -0.5], [0, 0], [0.14, 0.5]]) { const sp = P(0.005, 0.04, 0.34, 0x2a3232, 0, 0.66, z, 4); sp.rotation.x = r; head.add(sp); }
       eyes(0xffe600, true);
@@ -274,41 +274,57 @@ export function makeRig(look) {
       gun(foreL, 0xc9a45c);
       kneeR.add(P(0.15, 0.12, 0.34, 0xb8bcc4, 0, -0.18, 0, 5));
       break;
-    case 'tribomb':
+    case 'prober':
       head.add(dome(0.31, 0x1c1c1c, -0.02, 0.3, 0, false));             // big alien head
       for (const z of [-0.11, 0.11]) { head.add(Ball(0.08, 0xff7a2a, 0.22, 0.3, z, true)); head.add(Ball(0.04, 0x111111, 0.28, 0.3, z)); }
       pads(0x1c1c1c, 0.22);
       upper.add(B(0.08, 0.3, 0.5, 0x1c1c1c, 0.24, 0.62, 0));
       band(0.24, 0.07, 0x1c1c1c);
       upper.add(B(0.06, 0.8, 0.7, L.shirt, -0.28, -0.15, 0));           // coat tail
-      for (const f of [foreL, foreR]) f.add(Ball(0.2, 0xb01818, 0.03, -0.5, 0));   // bombs
+      for (const f of [foreL, foreR]) f.add(Ball(0.2, 0xb01818, 0.03, -0.5, 0));   // red orbs
       foreL.add(B(0.12, 0.2, 0.12, 0xffd23f, 0.03, -0.78, 0, true));
-      head.add(Ball(0.16, 0xb01818, 0, 0.72, 0)); head.add(B(0.05, 0.14, 0.05, 0xffd23f, 0, 0.92, 0, true));
       shins(0x1c1c1c);
       break;
-    case 'prober':
-      head.add(Ball(0.14, 0x66ff99, 0.2, 0.28, 0, true));
-      head.add(B(0.04, 0.4, 0.04, 0x222222, 0, 0.64, 0.12));
-      head.add(B(0.04, 0.4, 0.04, 0x222222, 0, 0.64, -0.12));
-      head.add(Ball(0.06, 0x66ff99, 0, 0.86, 0.12, true));
-      head.add(Ball(0.06, 0x66ff99, 0, 0.86, -0.12, true));
-      blade(foreR, 0.5, 0x66ff99, true, 0.06);
-      break;
-    case 'nick':
-      head.add(P(0.01, 0.2, 0.3, 0x1a1a1e, 0, 0.56, 0, 5));             // pointed crest
-      eyes(0xffffff, true);
+    case 'tribomb':
+      head.add(P(0.01, 0.2, 0.3, 0x2e2e36, 0, 0.56, 0, 5));             // pointed crest
+      eyes(0xff2222, true);
       head.add(B(0.05, 0.06, 0.24, 0xf2f2f2, 0.225, 0.13, 0));          // grin
       for (const z of [-1, 1]) {                                        // wings
         const w = new THREE.Group();
-        w.add(B(0.07, 0.7, 1.3, 0x18181c, 0, 0.2, 0.65)); w.add(B(0.07, 0.5, 0.9, 0x24242a, 0, -0.3, 0.6)); w.add(B(0.07, 0.3, 0.6, 0x18181c, 0, 0.7, 0.9));
+        w.add(B(0.07, 0.7, 1.3, 0x2e2e36, 0, 0.2, 0.65)); w.add(B(0.07, 0.5, 0.9, 0x40404a, 0, -0.3, 0.6)); w.add(B(0.07, 0.3, 0.6, 0x2e2e36, 0, 0.7, 0.9));
         w.position.set(-0.3, 0.6, z * 0.15); w.rotation.y = z > 0 ? 0.5 : Math.PI - 0.5;
         upper.add(w);
       }
       pads(0x2a2a30, 0.2);
-      upper.add(flat(P(0.3, 0.42, 0.3, 0x24242a, 0, -0.05, 0)));        // armour skirt
+      upper.add(flat(P(0.3, 0.42, 0.3, 0x40404a, 0, -0.05, 0)));        // armour skirt
       gun(foreR, 0xff2222); gun(foreL, 0xff2222);
       break;
+    case 'gundarax':
+      head.add(dome(0.28, 0xf2f2f2, -0.01, 0.27, 0)); head.add(P(0.27, 0.24, 0.16, 0xf2f2f2, 0, 0.18, 0));   // helmet
+      head.add(B(0.3, 0.26, 0.07, 0xd02a2a, 0.02, 0.56, 0));            // red crest
+      for (const z of [-0.26, 0.26]) head.add(B(0.16, 0.2, 0.06, 0x2a4fd8, 0, 0.3, z));
+      visor(0x35e0ff);
+      upper.add(B(0.08, 0.5, 0.34, 0x2a4fd8, 0.24, 0.5, 0));            // blue chest with red core
+      upper.add(B(0.09, 0.16, 0.12, 0xd02a2a, 0.25, 0.55, 0));
+      for (const z of [-0.2, 0.2]) upper.add(B(0.07, 0.62, 0.05, GOLD, 0.26, 0.48, z));   // gold studs down the jacket
+      for (const z of [-1, 1]) { upper.add(Ball(0.21, 0xd02a2a, 0, 0.78, z * 0.52)); upper.add(Ball(0.13, 0xf2c81c, 0, 0.9, z * 0.52)); }
+      band(0.22, 0.08, GOLD);
+      upper.add(B(0.06, 0.6, 0.8, 0xf2f2f2, -0.28, -0.15, 0));          // jacket tail
+      shins(0x2a4fd8); cuffs(0xd02a2a);
+      for (const k of [legL, legR]) k.add(P(0.175, 0.16, 0.08, 0xd02a2a, 0, -0.2, 0, 5));
+      blade(foreR, 0.95, 0x35e0ff, true);
+      blade(foreL, 0.95, 0x35e0ff, true);
+      break;
     case 'noodle':
+      eyes();
+      head.add(P(0.27, 0.26, 0.18, 0xf06a10, 0, 0.44, 0));              // orange cap
+      head.add(B(0.2, 0.04, 0.34, 0xf06a10, 0.28, 0.37, 0));
+      upper.add(B(0.08, 0.6, 0.24, 0xd02020, 0.24, 0.5, 0));            // red shirt under the open jacket
+      for (const z of [-0.16, 0.16]) upper.add(B(0.09, 0.66, 0.05, 0xffe9a0, 0.25, 0.48, z));   // studded jacket edges
+      upper.add(B(0.06, 0.7, 0.85, L.shirt, -0.28, -0.2, 0));           // long coat
+      cuffs(0xffe9a0); band(0.2, 0.07, 0xd02020);
+      break;
+    case 'glaive':                                                    // white and gold glaive fighter: design supplied, not assigned to a character yet
       head.add(B(0.3, 0.2, 0.3, 0x6a6470, 0.26, 0.2, 0));               // grey beak
       head.add(B(0.2, 0.08, 0.26, 0x4a4450, 0.3, 0.08, 0));
       eyes(0x7a3fd0, true);
