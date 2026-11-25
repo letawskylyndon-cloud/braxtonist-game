@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Braxtonist</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body { display: flex; align-items: center; justify-content: center; font-family: "Courier New", ui-monospace, monospace; font-weight: 700; color: #fff; }
+  #stage { position: relative; aspect-ratio: 16 / 9; width: min(100vw, 177.78vh); container-type: inline-size; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  .layer { position: absolute; inset: 0; font-size: 2.2cqw; text-shadow: .12em .12em 0 #000; pointer-events: none; }
+  .hide { display: none !important; }
+
+  /* HUD: health bar top right, power bar under it (per the design notes) */
+  #me { position: absolute; top: 3%; right: 2.5%; width: 34%; text-align: right; }
+  #boss { position: absolute; top: 3%; left: 2.5%; width: 34%; }
+  .bar { height: 1.9cqw; background: #5a0d0d; border: .3cqw solid #111; box-shadow: 0 0 0 .15cqw #c9b037; position: relative; }
+  .bar > i { position: absolute; inset: 0 auto 0 0; display: block; background: linear-gradient(#ffe14a, #e0a020); }
+  #me .bar > i { inset: 0 0 0 auto; }
+  #pw { height: 1.1cqw; margin-top: .6cqw; background: #10203a; }
+  #pw > i { background: linear-gradient(#6fe0ff, #2a7fff); }
+  #pw.max > i { background: linear-gradient(#fff, #ff3df2); animation: blink .25s steps(2) infinite; }
+  #boss .bar > i { background: linear-gradient(#ff6a4a, #c01818); }
+  .name { color: #ffb347; font-size: 1.15em; letter-spacing: .05em; }
+  .small { font-size: .75em; color: #ddd; }
+  #info { position: absolute; bottom: 2.5%; left: 2.5%; }
+  #go { position: absolute; right: 4%; top: 38%; font-size: 3em; color: #ffe14a; animation: blink .5s steps(2) infinite; }
+  #banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 2.6em; color: #ffe14a; }
+  #banner small { display: block; font-size: .5em; color: #fff; margin-top: .4em; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* menus */
+  .screen { pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.2cqw; background: rgba(5, 4, 15, .55); }
+  h1 { font-size: 4.2em; margin: 0; color: #ffe14a; letter-spacing: .08em; text-shadow: .08em .08em 0 #c01818, .16em .16em 0 #000; }
+  .btn { pointer-events: auto; font: inherit; color: #fff; background: #c01818; border: .3cqw solid #111; box-shadow: 0 0 0 .15cqw #ffe14a; padding: .5em 1.2em; cursor: pointer; }
+  .btn:active { background: #ff3d3d; }
+  .pulse { animation: blink .8s steps(2) infinite; }
+  #select { justify-content: flex-end; background: linear-gradient(transparent 45%, rgba(5, 4, 15, .9) 70%); padding-bottom: 2.5%; }
+  #select .row { display: flex; align-items: center; gap: 2cqw; }
+  #cdesc { max-width: 70%; min-height: 2.6em; }
+  #story { background: rgba(5, 4, 15, .88); padding: 0 12%; }
+  #story p { margin: 0; font-size: 1.25em; line-height: 1.5; }
+  #story h2 { margin: 0; color: #ffb347; }
+
+  /* touch controls */
+  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  @media (pointer: coarse) { body[data-mode="play"] #touch { display: block; } }
+  #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; border: .6vmin solid rgba(255, 255, 255, .55); background: rgba(0, 0, 0, .3); color: #fff; font: 700 3.4vmin "Courier New", monospace; display: flex; align-items: center; justify-content: center; }
+  #touch .tb.on { background: rgba(255, 225, 74, .5); }
+  #stick { position: fixed; width: 24vmin; height: 24vmin; margin: -12vmin 0 0 -12vmin; border-radius: 50%; border: .6vmin solid rgba(255, 255, 255, .4); display: none; pointer-events: none; }
+  #nub { position: absolute; inset: 30%; border-radius: 50%; background: rgba(255, 255, 255, .5); }
+  #rotate { position: fixed; inset: 0; background: #000; display: none; align-items: center; justify-content: center; text-align: center; font-size: 5vw; z-index: 9; }
+  @media (pointer: coarse) and (orientation: portrait) { #rotate { display: flex; } }
+</style>
+</head>
+<body data-mode="title">
+<div id="stage">
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="layer hide">
+    <div id="boss" class="hide"><div class="name" id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
+    <div id="me">
+      <div class="name" id="pname"></div>
+      <div class="bar"><i id="hpfill"></i></div>
+      <div class="bar" id="pw"><i id="pwfill"></i></div>
+      <div class="small" id="pwlabel">POWER</div>
+    </div>
+    <div id="info"><span id="stage-name"></span><br><span class="small" id="lives"></span> <span class="small" id="score"></span></div>
+    <div id="go" class="hide">GO &#9654;</div>
+    <div id="banner" class="hide"></div>
+  </div>
+
+  <div id="title" class="layer screen">
+    <h1>BRAXTONIST</h1>
+    <div>A 5-LEVEL BEAT 'EM UP</div>
+    <button class="btn pulse" data-act="start">PRESS ENTER / TAP TO START</button>
+    <div class="small">MOVE: WASD / ARROWS &nbsp; ATTACK: J &nbsp; JUMP: SPACE &nbsp; SPECIAL: K &nbsp; SUPER: L &nbsp; PAUSE: P &nbsp; MUTE: M</div>
+  </div>
+
+  <div id="select" class="layer screen hide">
+    <div class="row">
+      <button class="btn" data-act="left">&#9664;</button>
+      <div><div class="name" id="cname" style="font-size:1.8em"></div><div class="small" id="creal"></div></div>
+      <button class="btn" data-act="right">&#9654;</button>
+    </div>
+    <div id="cdesc"></div>
+    <div class="small" id="cmoves"></div>
+    <button class="btn" data-act="start">SELECT</button>
+  </div>
+
+  <div id="story" class="layer screen hide">
+    <h2 id="stitle"></h2>
+    <div id="slines"></div>
+    <button class="btn pulse" data-act="start">CONTINUE</button>
+  </div>
+
+  <div id="pause" class="layer screen hide"><h1 style="font-size:3em">PAUSED</h1><button class="btn" data-act="pause">RESUME</button></div>
+
+  <div id="over" class="layer screen hide">
+    <h1 style="font-size:3em;color:#ff5a4a">GAME OVER</h1>
+    <button class="btn pulse" data-act="start">TRY THIS STAGE AGAIN</button>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="tb" data-act="attack" style="right:22vmin;bottom:6vmin">HIT</div>
+  <div class="tb" data-act="jump" style="right:4vmin;bottom:18vmin">JUMP</div>
+  <div class="tb" data-act="special" style="right:26vmin;bottom:26vmin">SPCL</div>
+  <div class="tb" data-act="super" style="right:8vmin;bottom:38vmin">SUPER</div>
+  <div class="tb" data-act="pause" style="left:3vmin;top:3vmin;width:10vmin;height:10vmin">II</div>
+</div>
+<div id="stick"><div id="nub"></div></div>
+<div id="rotate">Turn your phone sideways<br>to play</div>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

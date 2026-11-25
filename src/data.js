@@ -1,0 +1,140 @@
+// Game data taken from the paper design notes.
+// Everything here is a placeholder-friendly table: tweak names, stats and colors freely.
+
+export const CHARACTERS = [
+  {
+    id: 'fish', name: 'THE FISH', real: 'Brax',
+    desc: 'Swordfish brawler. Fast punches and kicks.',
+    special: 'Water Throw', super: 'Tidal Wave',
+    hp: 110, speed: 5.4, power: 1.0, reach: 1.3, gain: 1, fly: false,
+    look: { kind: 'fish', skin: 0x5fb4e6, shirt: 0x1d6fb8, pants: 0x154a80, shoes: 0x0d2c4d },
+  },
+  {
+    id: 'necro', name: 'NECRO', real: 'Lyndon',
+    desc: 'Staff fighter who raises skeletons from the ground to fight.',
+    special: 'Raise Skeleton', super: 'Bone Army',
+    hp: 95, speed: 4.6, power: 1.05, reach: 1.75, gain: 1, fly: false,
+    look: { kind: 'necro', skin: 0xcfd8c0, shirt: 0x4a2478, pants: 0x2c1450, shoes: 0x111111, weapon: true },
+  },
+  {
+    id: 'train', name: 'T-TRAIN', real: 'Trydan',
+    desc: 'Heavy hitter with a grenade launcher. Turns into a train.',
+    special: 'Grenade Launcher', super: 'Full Steam Train',
+    hp: 135, speed: 4.2, power: 1.3, reach: 1.3, gain: 1, fly: false,
+    look: { kind: 'train', skin: 0xb9794a, shirt: 0xc0392b, pants: 0x2b3a67, shoes: 0x1a1a1a, wide: 1.15 },
+  },
+  {
+    id: 'gundarax', name: 'GUNDARAX', real: 'Enzo',
+    desc: 'Flying battle suit with beam swords and exploding lasers.',
+    special: 'Exploding Lasers', super: 'Laser Barrage',
+    hp: 105, speed: 4.8, power: 1.15, reach: 1.7, gain: 1, fly: true,
+    look: { kind: 'gundarax', skin: 0x9aa3ad, shirt: 0x39424e, pants: 0x2a3038, shoes: 0xff7a1a, weapon: true },
+  },
+  {
+    id: 'motion', name: 'MOTION MAN', real: 'Joey',
+    desc: 'The more he runs and dances, the more energy he has to shoot lasers.',
+    special: 'Motion Laser', super: 'Mega Laser',
+    hp: 95, speed: 6.6, power: 0.9, reach: 1.25, gain: 0.5, fly: false,
+    look: { kind: 'motion', skin: 0xe8b88a, shirt: 0xf5d020, pants: 0xd81b60, shoes: 0xffffff },
+  },
+  {
+    id: 'yarn', name: 'YARNEKINESIS', real: 'Yarn',
+    desc: 'Flies, throws yarn balls, and heals inside a giant shield.',
+    special: 'Yarn Ball', super: 'Giant Heal Shield',
+    hp: 100, speed: 5.0, power: 0.95, reach: 1.3, gain: 1, fly: true,
+    look: { kind: 'yarn', skin: 0xf0c9a0, shirt: 0xe84a9c, pants: 0x6a3fb5, shoes: 0x3a2266 },
+  },
+];
+
+export const ENEMIES = {
+  biker:     { name: 'Biker', hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100,
+               look: { kind: 'biker', skin: 0xd9a066, shirt: 0x1c1c22, pants: 0x2c3e66, shoes: 0x111111 } },
+  bikerGun:  { name: 'Laser Biker', hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5,
+               look: { kind: 'biker', gun: 0xff3df2, skin: 0xc68642, shirt: 0x3a1c4a, pants: 0x1f1f2a, shoes: 0x111111 } },
+  robot:     { name: 'Robot', hp: 36, speed: 2.4, dmg: 8, range: 1.2, cd: 1.5, score: 120,
+               look: { kind: 'robot', skin: 0x9aa0a8, shirt: 0x6d737c, pants: 0x4a4f57, shoes: 0x2a2d33 } },
+  robotGun:  { name: 'Blaster Robot', hp: 28, speed: 2.2, dmg: 7, range: 1.2, cd: 2.3, score: 160, ranged: 'bolt', keep: 5.5,
+               look: { kind: 'robot', gun: 0xffaa00, skin: 0xb0a070, shirt: 0x8a7a3a, pants: 0x4a4f57, shoes: 0x2a2d33 } },
+  pirate:    { name: 'Pirate', hp: 38, speed: 2.9, dmg: 9, range: 1.5, cd: 1.4, score: 140,
+               look: { kind: 'pirate', skin: 0xd9a066, shirt: 0xeeeeee, pants: 0x5a3a22, shoes: 0x222222, weapon: true } },
+  pirateGun: { name: 'Pirate Gunner', hp: 30, speed: 2.4, dmg: 8, range: 1.2, cd: 2.4, score: 180, ranged: 'bullet', keep: 5.5,
+               look: { kind: 'pirate', hat: true, gun: 0x555555, skin: 0xc68642, shirt: 0x8a1c1c, pants: 0x222233, shoes: 0x222222 } },
+  crab:      { name: 'Crab', hp: 44, speed: 3.0, dmg: 10, range: 1.25, cd: 1.3, score: 160,
+               look: { kind: 'crab', skin: 0xe2552d, shirt: 0xd9441f, pants: 0xb5371a, shoes: 0x8a2a14, wide: 1.5, fist: 1.6, legLen: 0.75 } },
+  crabSpit:  { name: 'Bubble Crab', hp: 34, speed: 2.5, dmg: 8, range: 1.25, cd: 2.2, score: 200, ranged: 'bubble', keep: 5,
+               look: { kind: 'crab', skin: 0x3d8fd1, shirt: 0x2f78b5, pants: 0x235d8f, shoes: 0x18456b, wide: 1.5, fist: 1.4, legLen: 0.75 } },
+  crocbot:   { name: 'Croc Bot', hp: 50, speed: 3.0, dmg: 11, range: 1.3, cd: 1.3, score: 200,
+               look: { kind: 'croc', skin: 0x4c9a3a, shirt: 0x3a7a2c, pants: 0x55606a, shoes: 0x30363c } },
+  sharkbot:  { name: 'Shark Bot', hp: 40, speed: 2.6, dmg: 9, range: 1.2, cd: 2.2, score: 240, ranged: 'laser', keep: 5.5,
+               look: { kind: 'shark', gun: 0xff3355, skin: 0x7d8ea0, shirt: 0x60707f, pants: 0x55606a, shoes: 0x30363c } },
+  skeleton:  { name: 'Skeleton', hp: 40, speed: 3.8, dmg: 9, range: 1.25, cd: 0.9, score: 0,
+               look: { kind: 'skeleton', skin: 0xe8e4d0, shirt: 0xd8d4c0, pants: 0xc8c4b0, shoes: 0xb0ac98, wide: 0.85 } },
+};
+
+// moves: swing, whip, charge, shoot, slam, bombs, summon
+export const BOSSES = {
+  gorilla:   { name: 'ROBOT GORILLA', hp: 240, speed: 2.4, dmg: 12, range: 1.7, cd: 1.6, score: 2000, moves: ['swing', 'slam', 'charge'],
+               look: { kind: 'gorilla', scale: 1.55, skin: 0x8a9099, shirt: 0x5a6068, pants: 0x444a52, shoes: 0x2a2d33, wide: 1.5, armLen: 1.3, fist: 1.5, legLen: 0.8 } },
+  tribomb:   { name: 'TRI BOMB', hp: 340, speed: 2.6, dmg: 13, range: 1.5, cd: 1.5, score: 4000, moves: ['bombs', 'bombs', 'swing', 'shoot'], shot: 'fire',
+               look: { kind: 'tribomb', scale: 1.45, skin: 0x222222, shirt: 0xe67e22, pants: 0x333333, shoes: 0x111111, wide: 1.2 } },
+  prober:    { name: 'PROBERMAN', hp: 290, speed: 2.9, dmg: 13, range: 1.6, cd: 1.5, score: 2500, moves: ['shoot', 'charge', 'swing'], shot: 'probe', shots: 3,
+               look: { kind: 'prober', scale: 1.5, skin: 0xb8c4cc, shirt: 0x2e8b7a, pants: 0x1f5c52, shoes: 0x222222, wide: 0.9, armLen: 1.2 } },
+  nick:      { name: 'NICK', hp: 400, speed: 3.0, dmg: 14, range: 1.5, cd: 1.4, score: 5000, moves: ['swing', 'shoot', 'summon', 'charge'], shot: 'bolt', shots: 3,
+               look: { kind: 'nick', scale: 1.4, skin: 0xe0a070, shirt: 0x1c1c28, pants: 0x1c1c28, shoes: 0x000000 } },
+  noodle:    { name: 'THE NOODLE', hp: 330, speed: 3.1, dmg: 14, range: 3.2, cd: 1.5, score: 3000, moves: ['whip', 'whip', 'charge'],
+               look: { kind: 'noodle', scale: 1.55, skin: 0xf2d16b, shirt: 0xe8c14f, pants: 0xd9ae3a, shoes: 0xb58a1f, wide: 0.7, armLen: 1.9 } },
+  golddevil: { name: 'GOLD DEVIL', hp: 460, speed: 3.0, dmg: 15, range: 1.7, cd: 1.3, score: 6000, moves: ['slam', 'shoot', 'charge', 'swing'], shot: 'coin', shots: 5,
+               look: { kind: 'golddevil', scale: 1.6, skin: 0xffd23f, shirt: 0xd4a017, pants: 0xa87c0f, shoes: 0x6b4e08, wide: 1.25 } },
+  diver:     { name: 'DIVER', hp: 370, speed: 2.6, dmg: 15, range: 1.6, cd: 1.5, score: 3500, moves: ['shoot', 'shoot', 'charge', 'swing'], shot: 'harpoon', shots: 1,
+               look: { kind: 'diver', scale: 1.5, skin: 0xc9a227, shirt: 0x7a5c2e, pants: 0x5c4522, shoes: 0x333333, wide: 1.2 } },
+  evilshark: { name: 'EVIL SHARK', hp: 520, speed: 3.3, dmg: 16, range: 1.7, cd: 1.2, score: 8000, moves: ['swing', 'charge', 'slam', 'shoot'], shot: 'laser', shots: 3, flyoff: true,
+               look: { kind: 'evilshark', scale: 1.55, skin: 0x4a5866, shirt: 0x39444f, pants: 0x222a33, shoes: 0x111111, wide: 1.2 } },
+  crocboss:  { name: 'THE CROC BOT', hp: 440, speed: 3.0, dmg: 16, range: 1.7, cd: 1.3, score: 4000, moves: ['swing', 'charge', 'shoot', 'slam'], shot: 'bolt', shots: 3,
+               look: { kind: 'croc', scale: 1.7, skin: 0x3f8f2f, shirt: 0x2f6f22, pants: 0x4a545c, shoes: 0x2a3036, wide: 1.3 } },
+  // The pilot who climbs out of the Flying Evil Shark Robot (small health bar, per the notes).
+  sharkpilot:{ name: 'EVIL SHARK', hp: 260, speed: 3.6, dmg: 17, range: 1.7, cd: 1.0, score: 20000, moves: ['swing', 'charge', 'slam', 'shoot'], shot: 'laser', shots: 3, reboard: true,
+               look: { kind: 'evilshark', scale: 1.55, skin: 0x4a5866, shirt: 0x39444f, pants: 0x222a33, shoes: 0x111111, wide: 1.2 } },
+};
+
+export const LEVELS = [
+  {
+    name: 'NEON RETRO CITY', theme: 'city', night: true,
+    mooks: ['biker', 'bikerGun'], mid: 'gorilla', boss: 'tribomb', usb: true,
+    breakables: ['car', 'hydrant', 'tree', 'trashcan'],
+    hazards: [],
+    intro: ['Bikers are robbing a store with laser weapons!', 'Where did they get those? Stop them and find out.'],
+    outro: ['Tri Bomb dropped a USB stick.', 'It shows where the laser weapons came from: THE FACTORY.'],
+  },
+  {
+    name: 'THE FACTORY', theme: 'factory',
+    mooks: ['robot', 'robotGun'], mid: 'prober', boss: 'nick',
+    breakables: ['crate', 'pipes'],
+    hazards: ['fire', 'steam'],
+    intro: ['The factory is crawling with robots.', 'Watch out for falling fire and steam pipes blowing out the sides.'],
+    outro: ['Nick talks: the factory got its shipment...', '...from PIRATES.'],
+  },
+  {
+    name: 'PIRATE SHIP', theme: 'ship',
+    mooks: ['pirate', 'pirateGun'], mid: 'noodle', boss: 'golddevil',
+    breakables: ['cannon', 'barrel', 'weaponrack', 'treasure'],
+    hazards: ['tentacle'],
+    intro: ['Board the pirate ship!', 'Careful: the rail is broken in places, and a kraken is grabbing at the deck.'],
+    outro: ['The ship explodes!', 'The heroes wash up on a beach...'],
+  },
+  {
+    name: 'THE BEACH', theme: 'beach',
+    mooks: ['crab', 'crabSpit'], mid: 'diver', boss: 'evilshark',
+    breakables: ['sandcastle', 'umbrella'],
+    hazards: ['tsunami'],
+    intro: ['Human-size crabs?! Something fishy is going on.', 'Jump the tsunami waves and stay away from the boat propellers.'],
+    outro: ['EVIL SHARK was behind all of it!', 'He flies off to the beachside city.'],
+  },
+  {
+    name: 'BEACHSIDE CITY', theme: 'city', night: false, finale: true,
+    mooks: ['crocbot', 'sharkbot'], mid: 'crocboss', boss: 'sharkpilot',
+    breakables: ['bike', 'car', 'phonebooth', 'busstop', 'hydrant', 'trashcan'],
+    hazards: ['laser'],
+    intro: ['Evil Shark\'s Croc Bots have taken over the city.', 'Sharks are shooting lasers out of the windows. End this!'],
+    outro: ['Evil Shark climbs back into his robot and flies off...', '...escaping into the sewers.', 'TO BE CONTINUED'],
+  },
+];
