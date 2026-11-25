@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-All characters are **placeholder box models** for now.
+All characters are **placeholder low-poly models** for now. The look is PS1-era: faceted jointed fighters, 480x270 rendering, vertex wobble, 15-bit dithering and baked-style coloured light pools.
 
 ## Play
 

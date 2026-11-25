@@ -6,16 +6,49 @@ import { buildWorld } from './world.js';
 import { input, initInput } from './input.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
 
-const RW = 640, RH = 360;      // low internal resolution for the chunky retro look
-const VIEW = 7.4;              // half-width of the walkable screen area
+const RW = 480, RH = 270;      // low internal resolution for the chunky PS1-era look
+const VIEW = 6.2;              // half-width of the walkable screen area
 const GRAV = 26;
 const $ = (id) => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
+// PS1-style vertex snapping: every vertex lands on a coarse grid, which gives the classic polygon wobble.
+THREE.ShaderChunk.project_vertex += '\n gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(240.0, 135.0) + 0.5) / vec2(240.0, 135.0) * gl_Position.w;';
+
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false });
 renderer.setSize(RW, RH, false);
+
+// The scene renders to a small target, then one pass adds a vignette and dithers down to 15-bit colour.
+const RT = new THREE.WebGLRenderTarget(RW, RH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: { map: { value: RT.texture } },
+  depthTest: false, depthWrite: false, toneMapped: false,
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D map; varying vec2 vUv;
+    float bayer(vec2 p) {
+      int x = int(mod(p.x, 4.0)), y = int(mod(p.y, 4.0));
+      int i = x + y * 4;
+      float m = 0.0;
+      if (i == 0) m = 0.0; else if (i == 1) m = 8.0; else if (i == 2) m = 2.0; else if (i == 3) m = 10.0;
+      else if (i == 4) m = 12.0; else if (i == 5) m = 4.0; else if (i == 6) m = 14.0; else if (i == 7) m = 6.0;
+      else if (i == 8) m = 3.0; else if (i == 9) m = 11.0; else if (i == 10) m = 1.0; else if (i == 11) m = 9.0;
+      else if (i == 12) m = 15.0; else if (i == 13) m = 7.0; else if (i == 14) m = 13.0; else m = 5.0;
+      return m / 16.0;
+    }
+    void main() {
+      vec3 c = pow(texture2D(map, vUv).rgb, vec3(1.0 / 2.2));
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - dot(d, d) * 0.9;
+      c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 1.15);
+      c = floor(c * 31.0 + bayer(gl_FragCoord.xy)) / 31.0;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+})));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, RW / RH, 0.5, 200);
 
@@ -1130,10 +1163,13 @@ function frame(now) {
     updateHud();
     let sx = 0, sy = 0;
     if (G.shake > 0) { G.shake -= dt; sx = rand(-1, 1) * G.shake * 0.8; sy = rand(-1, 1) * G.shake * 0.8; }
-    camera.position.set(G.camX + sx, 6 + sy, 12.5);
-    camera.lookAt(G.camX + sx, 1.3 + sy, 0);
+    camera.position.set(G.camX + sx, 5.3 + sy, 10.4);
+    camera.lookAt(G.camX + sx, 1.25 + sy, 0);
   }
+  renderer.setRenderTarget(RT);
   renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCam);
 }
 
 // ---------------------------------------------------------------- boot

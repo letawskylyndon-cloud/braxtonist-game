@@ -4,25 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Braxtonist</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-  body { display: flex; align-items: center; justify-content: center; font-family: "Courier New", ui-monospace, monospace; font-weight: 700; color: #fff; }
+  body { display: flex; align-items: center; justify-content: center; font-family: "Press Start 2P", "Courier New", ui-monospace, monospace; font-weight: 700; color: #fff; }
   #stage { position: relative; aspect-ratio: 16 / 9; width: min(100vw, 177.78vh); container-type: inline-size; overflow: hidden; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
-  .layer { position: absolute; inset: 0; font-size: 2.2cqw; text-shadow: .12em .12em 0 #000; pointer-events: none; }
+  .layer { position: absolute; inset: 0; font-size: 1.35cqw; line-height: 1.5; text-shadow: .12em .12em 0 #000; pointer-events: none; }
   .hide { display: none !important; }
 
   /* HUD: health bar top right, power bar under it (per the design notes) */
   #me { position: absolute; top: 3%; right: 2.5%; width: 34%; text-align: right; }
   #boss { position: absolute; top: 3%; left: 2.5%; width: 34%; }
-  .bar { height: 1.9cqw; background: #5a0d0d; border: .3cqw solid #111; box-shadow: 0 0 0 .15cqw #c9b037; position: relative; }
+  .bar { height: 1.7cqw; background: #6b0f0f; border: .25cqw solid #000; box-shadow: 0 0 0 .2cqw #d8c8a0, 0 0 0 .4cqw #000; position: relative; }
   .bar > i { position: absolute; inset: 0 auto 0 0; display: block; background: linear-gradient(#ffe14a, #e0a020); }
   #me .bar > i { inset: 0 0 0 auto; }
   #pw { height: 1.1cqw; margin-top: .6cqw; background: #10203a; }
   #pw > i { background: linear-gradient(#6fe0ff, #2a7fff); }
   #pw.max > i { background: linear-gradient(#fff, #ff3df2); animation: blink .25s steps(2) infinite; }
   #boss .bar > i { background: linear-gradient(#ff6a4a, #c01818); }
-  .name { color: #ffb347; font-size: 1.15em; letter-spacing: .05em; }
+  .name { color: #ff9a2e; font-size: 1.5em; letter-spacing: .04em; margin-top: .5em; text-shadow: .12em .12em 0 #5a1a00, -.08em -.08em 0 #000, .08em -.08em 0 #000, -.08em .08em 0 #000; }
   .small { font-size: .75em; color: #ddd; }
   #info { position: absolute; bottom: 2.5%; left: 2.5%; }
   #go { position: absolute; right: 4%; top: 38%; font-size: 3em; color: #ffe14a; animation: blink .5s steps(2) infinite; }
@@ -46,7 +47,7 @@
   /* touch controls */
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
   @media (pointer: coarse) { body[data-mode="play"] #touch { display: block; } }
-  #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; border: .6vmin solid rgba(255, 255, 255, .55); background: rgba(0, 0, 0, .3); color: #fff; font: 700 3.4vmin "Courier New", monospace; display: flex; align-items: center; justify-content: center; }
+  #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; border: .6vmin solid rgba(255, 255, 255, .55); background: rgba(0, 0, 0, .3); color: #fff; font: 700 2.3vmin "Press Start 2P", "Courier New", monospace; display: flex; align-items: center; justify-content: center; }
   #touch .tb.on { background: rgba(255, 225, 74, .5); }
   #stick { position: fixed; width: 24vmin; height: 24vmin; margin: -12vmin 0 0 -12vmin; border-radius: 50%; border: .6vmin solid rgba(255, 255, 255, .4); display: none; pointer-events: none; }
   #nub { position: absolute; inset: 30%; border-radius: 50%; background: rgba(255, 255, 255, .5); }
@@ -59,11 +60,11 @@
   <canvas id="c"></canvas>
 
   <div id="hud" class="layer hide">
-    <div id="boss" class="hide"><div class="name" id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
+    <div id="boss" class="hide"><div class="bar"><i id="bossfill"></i></div><div class="name" id="bossname"></div></div>
     <div id="me">
-      <div class="name" id="pname"></div>
       <div class="bar"><i id="hpfill"></i></div>
       <div class="bar" id="pw"><i id="pwfill"></i></div>
+      <div class="name" id="pname"></div>
       <div class="small" id="pwlabel">POWER</div>
     </div>
     <div id="info"><span id="stage-name"></span><br><span class="small" id="lives"></span> <span class="small" id="score"></span></div>
@@ -81,7 +82,7 @@
   <div id="select" class="layer screen hide">
     <div class="row">
       <button class="btn" data-act="left">&#9664;</button>
-      <div><div class="name" id="cname" style="font-size:1.8em"></div><div class="small" id="creal"></div></div>
+      <div><div class="name" id="cname" style="font-size:2em"></div><div class="small" id="creal"></div></div>
       <button class="btn" data-act="right">&#9654;</button>
     </div>
     <div id="cdesc"></div>

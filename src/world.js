@@ -88,6 +88,23 @@ function plane(w, d, mat, x, y, z) {
   return m;
 }
 
+// Soft additive light pools: fakes the baked coloured lighting of PS1-era stages.
+let glowTex = null;
+function glow(scene, x, z, r, color, opacity = 0.5, wallY = null) {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, '#666'); gr.addColorStop(1, '#000');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: glowTex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  if (wallY === null) { m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); m.scale.y = 0.7; }
+  else m.position.set(x, wallY, z);
+  m.renderOrder = 1;
+  scene.add(m);
+}
+
 // ---------- breakables ----------
 // parts: [w,h,d,color,x,y,z,glow]
 const BREAK = {
@@ -126,7 +143,7 @@ const THEMES = {
     const sky = night ? 0x1a1030 : 0x9fd3e8;
     scene.background = new THREE.Color(sky);
     scene.fog = new THREE.Fog(sky, 26, 60);
-    scene.add(new THREE.AmbientLight(night ? 0xd8ccff : 0xffffff, night ? 2.6 : 1.9));
+    scene.add(new THREE.AmbientLight(night ? 0xc0b0ff : 0xfff0e0, night ? 2.0 : 1.7));
     const d = new THREE.DirectionalLight(night ? 0xffb0f0 : 0xfff4d6, night ? 2.4 : 2.0);
     d.position.set(-4, 10, 8); scene.add(d);
     const L = W.length;
@@ -145,13 +162,19 @@ const THEMES = {
       scene.add(B(0.6, 0.12, 0.3, 0x30343a, x, 3.6, -3.9));
       scene.add(B(0.4, 0.1, 0.24, night ? 0xffe9a0 : 0xdddddd, x, 3.52, -3.85, night));
     }
+    const neon = [0xff3df2, 0x35e0ff, 0xffe14a, 0x7dff6b];
+    for (let x = 5, i = 0; x < L; x += 11, i++) {
+      glow(scene, x, -2.2, 4.2, night ? 0xffc070 : 0xffe0a0, night ? 0.55 : 0.25);
+      if (night) glow(scene, x + 5.5, -3.2, 3.6, neon[i % 4], 0.4);
+      if (night) glow(scene, x + 5.5, 2.5, 4.5, neon[(i + 2) % 4], 0.16);
+    }
     W.doorColor = night ? 0x3a1c4a : 0x55606a; W.signColor = night ? 0xff3df2 : 0xff3355;
   },
 
   factory(scene, W) {
     scene.background = new THREE.Color(0x1a1410);
     scene.fog = new THREE.Fog(0x1a1410, 24, 55);
-    scene.add(new THREE.AmbientLight(0xffd9b0, 1.5));
+    scene.add(new THREE.AmbientLight(0xffd0a0, 1.25));
     const d = new THREE.DirectionalLight(0xffb070, 1.8); d.position.set(3, 10, 8); scene.add(d);
     const L = W.length;
     scene.add(plane(L + 60, 13, new THREE.MeshLambertMaterial({ map: floorTex('metal', (L + 60) / 2.5, 5) }), L / 2, 0, 0.5));
@@ -168,7 +191,12 @@ const THEMES = {
       scene.add(B(0.5, 0.5, 0.2, 0x5a6068, x, 0.9, -3.9));
       W.steamXs.push(x);
     }
-    for (let x = 3; x < L; x += 11) scene.add(B(1.6, 1.0, 0.1, 0xff7a1a, x, 2.4, -5.5, true));
+    for (let x = 3, i = 0; x < L; x += 11, i++) {
+      scene.add(B(1.6, 1.0, 0.1, 0xff7a1a, x, 2.4, -5.5, true));
+      glow(scene, x, -2.6, 4.5, 0xff7a1a, 0.6);
+      glow(scene, x, -5.45, 3.2, 0xff7a1a, 0.5, 2.4);
+      glow(scene, x + 5.5, 1.5, 4.5, i % 2 ? 0x35c0a0 : 0xc0a035, 0.22);
+    }
     W.doorColor = 0x55606a; W.signColor = 0xffaa00;
   },
 
@@ -196,6 +224,9 @@ const THEMES = {
       scene.add(B(0.5, 14, 0.5, 0x5a3a1c, x, 7, -4.3));
       scene.add(B(7, 4.2, 0.1, 0xf3ead2, x, 5.2, -4.5));
       scene.add(B(7.4, 0.2, 0.2, 0x5a3a1c, x, 7.3, -4.5));
+      scene.add(B(0.3, 0.4, 0.3, 0xffd27a, x + 0.5, 2.6, -4.2, true));  // lantern
+      glow(scene, x + 0.5, -2.4, 4.5, 0xffb050, 0.55);
+      glow(scene, x + 11, 1.5, 5, 0xff7040, 0.18);
     }
     W.zMin = -3.6; W.doorColor = 0x6b4522; W.signColor = 0xffd23f;
   },
@@ -228,6 +259,7 @@ const THEMES = {
       W.boats.push({ x: bx, z: -3.3, prop });
       W.blocked.push(bx);
     }
+    for (let x = 0; x < L; x += 14) glow(scene, x, 0.5, 6, 0xfff0b0, 0.22);
     W.doorColor = 0x3d9ad1; W.signColor = 0xffe14a;
   },
 };
