@@ -27,6 +27,16 @@ Then open http://localhost:8000.
 
 Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter, `&arena=5` jumps to the final boss of that stage. `?select` opens character select and `?card=robbery` previews one story card (the names are in the `CARDS` table in `src/main.js`).
 
+## Android app
+
+`android/` holds a small wrapper that shows the game full screen in landscape, with every file packed inside so it runs with no connection. Build it with a JDK and the Android SDK (build-tools and a platform):
+
+```
+ANDROID_SDK=/path/to/android-sdk android/build.sh
+```
+
+That writes `Braxtonist.apk` in the project folder. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
+
 ## Screens
 
 - **Title:** the logo over a slow flight down Neon Retro City.
