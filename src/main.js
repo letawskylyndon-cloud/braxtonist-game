@@ -1038,10 +1038,12 @@ function updateHazards(dt) {
     if (xs.length) { const x = pick(xs); strike({ x, hw: 0.7, z1: 1.2, delay: 0.9, dur: 1.3, dmg: 8, kind: 'steam', color: 0xffffff, down: false }); sfx('break'); }
   } else if (kind === 'tentacle') {
     strike({ x: p.x + rand(-1.5, 1.5), hw: 0.8, z1: 4.2, delay: 1.1, dmg: 14, kind: 'tentacle', color: 0x9a6ad0 });
+    G.hzT = rand(8, 12);   // kraken slams are rare
   } else if (kind === 'tsunami') {
     if (G.hzN % 2 === 0) { banner('TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); addWave(G.camX + 17, -1, 9, 14, 'all', 0x2a8fd6); G.hzT = 7; }
   } else if (kind === 'laser') {
     strike({ x: p.x + rand(-2, 2), hw: 0.5, z1: 4, delay: 1.0, dur: 0.25, dmg: 12, kind: 'laser' });
+    G.hzT = rand(8, 12);   // window snipers are rare
   }
 }
 

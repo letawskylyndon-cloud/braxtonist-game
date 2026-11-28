@@ -303,10 +303,14 @@ export function makeRig(look) {
       gun(foreR, 0xff2222); gun(foreL, 0xff2222);
       break;
     case 'gundarax':
-      head.add(dome(0.28, 0xf2f2f2, -0.01, 0.27, 0)); head.add(P(0.27, 0.24, 0.16, 0xf2f2f2, 0, 0.18, 0));   // helmet
-      head.add(B(0.3, 0.26, 0.07, 0xd02a2a, 0.02, 0.56, 0));            // red crest
-      for (const z of [-0.26, 0.26]) head.add(B(0.16, 0.2, 0.06, 0x2a4fd8, 0, 0.3, z));
-      visor(0x35e0ff);
+      head.add(dome(0.28, 0xd8303a, -0.01, 0.27, 0));                   // red helmet
+      head.add(P(0.275, 0.25, 0.2, 0xd8303a, -0.01, 0.2, 0));
+      head.add(B(0.5, 0.2, 0.15, 0xf6f6f6, 0.01, 0.48, 0));             // white stripe over the top
+      head.add(B(0.1, 0.09, 0.44, 0x3a5cff, 0.21, 0.31, 0, true));      // blue visor band
+      head.add(B(0.1, 0.26, 0.2, 0xf6f6f6, 0.235, 0.13, 0));            // white face plate
+      head.add(B(0.06, 0.08, 0.14, 0xf6f6f6, 0.24, -0.02, 0));
+      for (const z of [-0.16, 0.16]) head.add(B(0.08, 0.17, 0.1, 0xf2b81c, 0.21, 0.1, z));     // yellow cheek vents
+      for (const z of [-0.3, 0.3]) head.add(B(0.04, 0.36, 0.04, 0xc8ccd2, -0.03, 0.42, z));    // silver antennae
       upper.add(B(0.08, 0.5, 0.34, 0x2a4fd8, 0.24, 0.5, 0));            // blue chest with red core
       upper.add(B(0.09, 0.16, 0.12, 0xd02a2a, 0.25, 0.55, 0));
       for (const z of [-0.2, 0.2]) upper.add(B(0.07, 0.62, 0.05, GOLD, 0.26, 0.48, z));   // gold studs down the jacket
