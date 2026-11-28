@@ -4,6 +4,7 @@ import { B, Ball, M } from './models.js';
 import { rand, pick, mkTex, speckle, plane, glow, sun } from './kit.js';
 import { buildCity, CITY_BREAK } from './city.js';
 import { buildFactory, FACTORY_BREAK } from './factory.js';
+import { buildShip, SHIP_BREAK } from './ship.js';
 
 const FLOORS = {
   asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
@@ -50,13 +51,13 @@ const BREAK = {
 };
 const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
 
-Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
 
 function makeBreakable(kind, x, z) {
   const def = BREAK[kind];
   let g = new THREE.Group(), colors = [], extra = {};
   const color = pick(CAR_COLORS);
-  if (def.build) ({ mesh: g, colors, ...extra } = def.build(color));
+  if (def.build) ({ mesh: g, colors, ...extra } = def.build(color, z));
   else for (const [w, h, d, c, px, py, pz, glow] of def.parts(color)) { g.add(B(w, h, d, c, px, py, pz, !!glow)); colors.push(c); }
   g.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) o.castShadow = true; });
   g.position.set(x, 0, z);
@@ -69,36 +70,7 @@ const THEMES = {
 
   factory: buildFactory,
 
-  ship(scene, W) {
-    const sky = 0xf2a65a;
-    scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.Fog(sky, 24, 70);
-    scene.add(new THREE.AmbientLight(0xffe0c0, 1.7));
-    sun(scene, W, 0xffc890, 2.0, -6, 11, 2.5);
-    const L = W.length;
-    scene.add(plane(600, 300, new THREE.MeshBasicMaterial({ color: 0x1f6f9c }), L / 2, -1.6, -60));
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(L + 30, 1.6, 9), [M(0x5a3a1c), M(0x5a3a1c), new THREE.MeshLambertMaterial({ map: floorTex('planks', (L + 30) / 4, 2.2) }), M(0x5a3a1c), M(0x6b4522), M(0x5a3a1c)]);
-    deck.position.set(L / 2, -0.8, -0.3); deck.receiveShadow = true; scene.add(deck);
-    for (const a of W.arenas) W.gaps.push([a.cx + 2, a.cx + 6]);
-    const inGap = (x) => W.gaps.some(([a, b]) => x > a - 0.4 && x < b + 0.4);
-    for (let x = -14; x < L + 14; x += 2) {
-      scene.add(B(0.16, 1.0, 0.16, 0x6b4522, x, 0.5, -4.7));
-      scene.add(B(2, 0.12, 0.12, 0x8a5a2e, x + 1, 1.0, -4.7));
-      if (!inGap(x) && !inGap(x + 2)) {
-        scene.add(B(0.16, 0.9, 0.16, 0x6b4522, x, 0.45, 4.1));
-        scene.add(B(2, 0.12, 0.12, 0x8a5a2e, x + 1, 0.9, 4.1));
-      } else if (!inGap(x)) scene.add(B(0.16, 0.9, 0.16, 0x6b4522, x, 0.45, 4.1));
-    }
-    for (let x = 9; x < L; x += 22) {
-      scene.add(B(0.5, 14, 0.5, 0x5a3a1c, x, 7, -4.3));
-      scene.add(B(7, 4.2, 0.1, 0xf3ead2, x, 5.2, -4.5));
-      scene.add(B(7.4, 0.2, 0.2, 0x5a3a1c, x, 7.3, -4.5));
-      scene.add(B(0.3, 0.4, 0.3, 0xffd27a, x + 0.5, 2.6, -4.2, true));  // lantern
-      glow(scene, x + 0.5, -2.4, 4.5, 0xffb050, 0.55);
-      glow(scene, x + 11, 1.5, 5, 0xff7040, 0.18);
-    }
-    W.zMin = -3.6; W.doorColor = 0x6b4522; W.signColor = 0xffd23f;
-  },
+  ship: buildShip,
 
   beach(scene, W) {
     const sky = 0x8fd6f5;

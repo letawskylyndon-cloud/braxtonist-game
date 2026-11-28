@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and stages 1 and 2 (Neon Retro City and The Factory, with their enemies and bosses) are finished to the full standard; stages 3 to 5 follow.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and stages 1 to 3 (Neon Retro City, The Factory and the Pirate Ship, with their enemies and bosses) are finished to the full standard; stages 4 and 5 follow.
 
 ## Play
 
@@ -41,6 +41,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 - `src/world.js` - level scenery, spawners and breakables for stages 2 to 4.
 - `src/city.js` - Neon Retro City and Beachside City: storefronts, neon, vans, bikes and detailed props.
 - `src/factory.js` - The Factory: furnaces, conveyor, welding arms, robot dispensers and Nick's control room.
+- `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
 - `src/kit.js` - shared stage helpers (textures, ground planes, lights).
 - `src/main.js` - game loop, combat, AI, bosses, hazards and HUD.
 - `vendor/` - three.js r170 (MIT).

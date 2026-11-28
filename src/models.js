@@ -415,13 +415,78 @@ const PAINT = {
     R(SIL, 32, 112, 32, 4);
     for (const [x0, w] of [[64, 32], [96, 28]]) { plate(x0, 64, w, 64); R(DK, x0, 64, w, 5); R(DK, x0, 90, w, 4); R(SIL, x0, 94, w, 2); R(PL2, x0 + (w >> 1), 69, 1, 21); R(DK, x0, 120, w, 8); R(TEAL, x0 + 4, 102, 4, 4); }
   },
+  // Pirates. v 0-2: striped shirt, sash and a gold half-mask like their captain's. v 3-5: gunners in long dark coats.
+  pirate(g, v) {
+    const { R, poly } = brush(g);
+    const gun = v >= 3, k = v % 3;
+    const SKIN = ['#d9a066', '#b9794a', '#e0b080'][k], SKIN2 = ['#b9824e', '#99603a', '#c09468'][k], GOLD = '#e0a81c', GOLD2 = '#a87a10', BRN = '#5a3a22', WHT = '#ece6d6';
+    R(SKIN, 0, 0, 64, 64); R(SKIN2, 0, 46, 64, 18); R('#3a2a1a', 0, 0, 64, 10); R('#3a2a1a', 0, 0, 8, 40); R('#3a2a1a', 56, 0, 8, 40);
+    R('#3a2018', 24, 46, 16, 8); R('#5a2a1a', 27, 44, 10, 2); R(SKIN2, 15, 28, 3, 5); R(SKIN2, 47, 28, 3, 5);
+    if (gun) { R('#1c1410', 22, 25, 7, 4); R('#1c1410', 35, 25, 7, 4); R('#3a2018', 22, 39, 20, 3); }
+    else { R(GOLD, 14, 21, 36, 11); R(GOLD2, 14, 31, 36, 1); poly('#120c08', [[20, 24], [29, 26], [28, 29], [20, 28]]); poly('#120c08', [[44, 24], [35, 26], [36, 29], [44, 28]]); }
+    if (gun) {
+      const COAT = ['#22304f', '#5a1c22', '#1f3a2a'][k], COAT2 = ['#16203a', '#3f1218', '#14281c'][k];
+      R(COAT, 64, 0, 60, 64); R(COAT2, 64, 0, 60, 4); R(WHT, 75, 2, 9, 14); R('#c8c0ac', 77, 6, 5, 1); R('#c8c0ac', 77, 10, 5, 1);
+      for (let y = 18; y < 50; y += 7) { R(GOLD, 73, y, 2, 2); R(GOLD, 84, y, 2, 2); } R(COAT2, 79, 16, 1, 40);
+      poly(BRN, [[66, 4], [71, 4], [92, 50], [87, 50]]); R(GOLD, 78, 26, 4, 4); for (const x of [64, 93, 122]) R(COAT2, x, 4, 2, 50); R(COAT2, 64, 54, 60, 10);
+      R(COAT, 0, 80, 32, 48); R(GOLD, 0, 118, 32, 3); R(COAT2, 0, 121, 32, 7); R(COAT2, 16, 80, 1, 38);
+      R(COAT, 32, 80, 32, 30); R(GOLD, 32, 108, 32, 3); R(WHT, 32, 111, 32, 6); R(SKIN, 32, 117, 32, 11);
+      R('#2a2a33', 96, 64, 28, 64); R('#1c1c24', 110, 64, 1, 64); R(GOLD, 96, 122, 28, 2);
+      R(WHT, 64, 64, 32, 44); R('#c8c0ac', 64, 84, 32, 1); R('#15131a', 64, 108, 32, 20); R(GOLD, 68, 112, 6, 5);
+    } else {
+      const STR = ['#c0392b', '#2a5a9c', '#22242a'][k];
+      R(WHT, 64, 0, 60, 64); for (let y = 2; y < 50; y += 8) R(STR, 64, y, 60, 4);
+      poly(SKIN, [[74, 0], [84, 0], [79, 16]]); poly(BRN, [[90, 2], [94, 2], [70, 50], [66, 50]]); R(GOLD, 77, 24, 4, 4);
+      R('#a8201c', 64, 48, 60, 9); R('#7a1410', 64, 56, 60, 1); R(BRN, 64, 57, 60, 7);
+      R(WHT, 0, 80, 32, 22); for (let y = 82; y < 102; y += 8) R(STR, 0, y, 32, 4); R(SKIN, 0, 102, 32, 26); R(SKIN2, 0, 102, 32, 1);
+      R(SKIN, 32, 80, 32, 48); R(BRN, 32, 108, 32, 8); R(GOLD, 44, 110, 4, 4); R(SKIN2, 32, 100, 32, 1);
+      R('#c9a45c', 96, 64, 28, 64); R('#a8853f', 110, 64, 1, 64); R('#a8853f', 99, 88, 8, 9); R('#7a5a2a', 99, 88, 8, 1); R('#a8853f', 96, 118, 28, 2);
+      R('#c9a45c', 64, 64, 32, 22); R(BRN, 64, 86, 32, 42); R('#7a5230', 64, 86, 32, 6); R('#3a2414', 64, 122, 32, 6); R(GOLD, 68, 100, 5, 4);
+    }
+    R(BRN, 0, 64, 64, 16); R(GOLD, 12, 66, 9, 12); R(BRN, 14, 68, 5, 8); R('#3a2414', 0, 64, 64, 2);
+  },
+
+  // The Noodle: gold face under an orange cap, long studded orange jacket over a red shirt
+  noodle(g) {
+    const { R, poly } = brush(g);
+    const GOLD = '#e8b820', GOLD2 = '#b88a10', ORG = '#f06a10', ORG2 = '#c04a08', RED = '#d02020', CRM = '#ffe9a0', YEL = '#f0a010';
+    R(GOLD, 0, 0, 64, 64); R(GOLD2, 0, 46, 64, 18); R(ORG, 0, 0, 64, 14); R(ORG2, 0, 13, 64, 2);
+    R('#1c1410', 23, 24, 5, 5); R('#1c1410', 36, 24, 5, 5); R('#fff', 24, 25, 2, 2); R('#fff', 37, 25, 2, 2);
+    g.strokeStyle = '#7a3a10'; g.lineWidth = 2; g.beginPath(); g.arc(32, 38, 9, 0.3, 2.85); g.stroke(); R(GOLD2, 30, 30, 4, 5); R(GOLD2, 14, 26, 3, 6); R(GOLD2, 47, 26, 3, 6);
+    R(ORG, 64, 0, 60, 64); R(RED, 72, 0, 15, 56); R('#a01515', 79, 0, 1, 56); poly(ORG2, [[72, 0], [75, 0], [79, 18], [75, 40], [72, 56]]); poly(ORG2, [[87, 0], [84, 0], [80, 18], [84, 40], [87, 56]]);
+    for (let y = 3; y < 58; y += 5) { R(CRM, 69, y, 2, 2); R(CRM, 88, y, 2, 2); } R(ORG2, 64, 0, 60, 3); for (const x of [64, 94, 122]) R(ORG2, x, 4, 2, 54); R(ORG2, 109, 4, 1, 54);
+    for (let y = 8; y < 56; y += 6) R(CRM, 102, y, 2, 2); R(ORG2, 64, 58, 60, 6);
+    R(RED, 0, 64, 64, 16); R(CRM, 12, 66, 9, 12); R(RED, 14, 68, 5, 8);
+    R(ORG, 0, 80, 32, 48); for (let y = 84; y < 124; y += 6) { R(CRM, 0, y, 2, 2); R(CRM, 15, y, 2, 2); R(CRM, 30, y, 2, 2); } R(ORG2, 0, 124, 32, 4);
+    R(ORG, 32, 80, 32, 26); R(CRM, 32, 104, 32, 3); R('#f2d21c', 32, 107, 32, 21); R(GOLD2, 32, 118, 32, 1);
+    R(YEL, 96, 64, 28, 64); R('#c88008', 110, 64, 1, 64); R(ORG, 96, 64, 28, 4);
+    R(YEL, 64, 64, 32, 30); R(ORG, 64, 94, 32, 34); R(ORG2, 64, 94, 32, 3); R(CRM, 68, 104, 4, 4); R(ORG2, 64, 122, 32, 6);
+  },
+
+  // Gold Devil: a gold mask with a red grin, dark coat trimmed in gold, tan scarf and trousers, red boots
+  golddevil(g) {
+    const { R, poly } = brush(g);
+    const GOLD = '#e8c020', GOLD2 = '#a8880c', GOLD3 = '#fff0a0', RED = '#d01c1c', COAT = '#2a3028', COAT2 = '#181c18', TAN = '#c9a45c', TAN2 = '#a8853f', MAR = '#6a2a2a';
+    R(GOLD, 0, 0, 64, 64); R(GOLD2, 0, 48, 64, 16); R(GOLD3, 26, 8, 12, 2); R('#2a2018', 0, 0, 10, 64); R('#2a2018', 54, 0, 10, 64);
+    poly(RED, [[19, 22], [30, 26], [29, 30], [19, 27]]); poly(RED, [[45, 22], [34, 26], [35, 30], [45, 27]]); poly('#120808', [[22, 24], [28, 26], [27, 28], [22, 27]]); poly('#120808', [[42, 24], [36, 26], [37, 28], [42, 27]]);
+    R(GOLD2, 30, 30, 4, 7); poly('#5a0c0c', [[20, 40], [44, 40], [40, 52], [24, 52]]); for (let i = 0; i < 6; i++) { poly('#fff', [[21 + i * 3.8, 40], [24 + i * 3.8, 40], [22.5 + i * 3.8, 45]]); poly('#fff', [[23 + i * 3.3, 52], [26 + i * 3.3, 52], [24.5 + i * 3.3, 48]]); }
+    poly(GOLD2, [[14, 18], [20, 14], [22, 20]]); poly(GOLD2, [[50, 18], [44, 14], [42, 20]]);
+    R(COAT, 64, 0, 60, 64); R(TAN, 70, 0, 19, 20); R(TAN2, 70, 8, 19, 1); R(TAN2, 70, 14, 19, 1); poly(TAN, [[74, 20], [82, 20], [80, 44], [76, 44]]);
+    R(GOLD, 68, 20, 2, 36); R(GOLD, 89, 20, 2, 36); for (let y = 24; y < 54; y += 7) { R(GOLD, 71, y, 2, 2); R(GOLD, 86, y, 2, 2); }
+    R(MAR, 64, 46, 60, 8); R('#4a1c1c', 64, 53, 60, 1); for (const x of [64, 93, 122]) R(GOLD, x, 4, 2, 40); R(COAT2, 109, 4, 1, 40); R(COAT2, 64, 56, 60, 8); R(GOLD, 64, 62, 60, 2);
+    R(MAR, 0, 64, 64, 16); R(GOLD, 11, 66, 10, 12); R(MAR, 13, 68, 6, 8); R('#4a1c1c', 0, 64, 64, 2);
+    R(COAT, 0, 80, 32, 48); R(COAT2, 16, 80, 1, 40); R(GOLD, 0, 120, 32, 3); R(COAT2, 0, 123, 32, 5);
+    R(COAT, 32, 80, 32, 24); R(GOLD, 32, 102, 32, 3); R('#b08a6a', 32, 105, 32, 23); for (let y = 108; y < 128; y += 5) R('#8a6a50', 32, y, 32, 1);
+    R(TAN, 96, 64, 28, 64); R(TAN2, 110, 64, 1, 64); R(TAN2, 96, 100, 28, 1); R(GOLD, 96, 64, 28, 2);
+    R(TAN, 64, 64, 32, 18); R(RED, 64, 82, 32, 46); R('#f04a3a', 64, 82, 32, 5); R('#8a1010', 64, 87, 32, 1); R('#8a1010', 64, 120, 32, 8); R('#f04a3a', 70, 96, 3, 16);
+  },
 };
 
 // Model faces +X. Width is along Z. Joints swing by rotating around Z.
 // Limbs are two tapered segments each (shoulder/elbow, hip/knee) so fighters can hold a real stance.
 const templates = new Map();
-const STYLES = { fish: 'fish', necro: 'necro', train: 'train', gundarax: 'gundarax', motion: 'motion', yann: 'yann', gorilla: 'gorilla', tribomb: 'tribomb', prober: 'prober', nick: 'nick' };
-const styleOf = (look) => (look.kind === 'biker' || look.kind === 'robot' ? look.kind + (look.gun ? 'gun' : '') : STYLES[look.kind] || null);
+const STYLES = { fish: 'fish', necro: 'necro', train: 'train', gundarax: 'gundarax', motion: 'motion', yann: 'yann', gorilla: 'gorilla', tribomb: 'tribomb', prober: 'prober', nick: 'nick', noodle: 'noodle', golddevil: 'golddevil' };
+const styleOf = (look) => (['biker', 'robot', 'pirate'].includes(look.kind) ? look.kind + (look.gun ? 'gun' : '') : STYLES[look.kind] || null);
 
 export function makeRig(look) {
   const key = JSON.stringify(look);
@@ -798,13 +863,37 @@ function buildRig(look) {
       } else clamp(foreR);
       break;
     }
-    case 'pirate':
-      eyes();
-      if (L.hat) { head.add(P(0.44, 0.44, 0.07, 0x111111, 0, 0.44, 0, 3)); head.add(P(0.16, 0.24, 0.2, 0x111111, 0, 0.54, 0)); }
-      else hair(0xc0392b);
-      band(0.24, 0.12, 0x8a1c1c);
-      if (L.gun) gun(foreR, L.gun); else blade(foreR, 0.85, 0xd0d6dc);
+    case 'pirate': {
+      // deckhands with cutlasses and gold half-masks; gunners in tricorns and long coats with flintlock pistols
+      const k = (L.v || 0) % 3, BRN = 0x5a3a22, STEEL = 0xd0d6dc, HAIR = 0x3a2a1a;
+      const SKIN = [0xd9a066, 0xb9794a, 0xe0b080][k];
+      paint('pirate', (L.gun ? 3 : 0) + k); wrap({ fore: true });
+      for (const z of [-0.245, 0.245]) head.add(B(0.07, 0.1, 0.04, SKIN, 0, 0.26, z));
+      head.add(B(0.07, 0.08, 0.06, SKIN, 0.245, 0.2, 0));
+      if (L.gun) {
+        const COAT = [0x22304f, 0x5a1c22, 0x1f3a2a][k];
+        head.add(P(0.46, 0.46, 0.07, 0x15131a, 0, 0.44, 0, 3)); head.add(P(0.17, 0.25, 0.2, 0x15131a, 0, 0.55, 0, 8));
+        if (k === 2) head.add(P(0.47, 0.47, 0.025, GOLD, 0, 0.475, 0, 3));
+        head.add(B(0.1, 0.34, 0.12, HAIR, -0.24, 0.12, 0));                                         // ponytail
+        upper.add(P(0.16, 0.2, 0.1, COAT, 0, 0.83, 0, 8));
+        for (const s of [-1, 1]) { const tail = B(0.05, 0.75, 0.34, COAT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.12; upper.add(tail); upper.add(B(0.3, 0.06, 0.24, GOLD, 0, 0.84, s * 0.5)); }
+        foreR.add(B(0.1, 0.26, 0.08, 0x6b4522, 0.02, -0.52, 0)); foreR.add(B(0.07, 0.4, 0.07, 0x4a4a52, 0.07, -0.82, 0)); foreR.add(B(0.09, 0.05, 0.09, GOLD, 0.07, -0.63, 0));   // flintlock
+        for (const kn of [kneeL, kneeR]) kn.add(B(0.14, 0.06, 0.2, GOLD, 0.2, -seg + 0.16, 0));
+      } else {
+        const BAND = [0xc0392b, 0x2a5a9c, 0xd4a017][k];
+        if (k < 2) { head.add(dome(0.262, BAND, -0.01, 0.3, 0)); head.add(B(0.1, 0.08, 0.26, BAND, -0.27, 0.3, 0)); head.add(B(0.08, 0.26, 0.08, BAND, -0.3, 0.16, 0.08)); }
+        else { head.add(P(0.252, 0.252, 0.09, BAND, 0, 0.38, 0, 8)); head.add(Ball(0.04, GOLD, 0.02, 0.18, 0.25)); }
+        if (k >= 1) head.add(B(0.14, 0.2, 0.3, HAIR, 0.17, 0.06, 0));                               // beard
+        if (k === 1) head.add(B(0.06, 0.1, 0.12, 0x120c08, 0.225, 0.3, 0.09));                      // eyepatch
+        head.add(B(0.05, 0.1, 0.4, GOLD, 0.218, 0.3, 0));                                           // gold half-mask
+        upper.add(B(0.06, 0.4, 0.14, 0xa8201c, 0.1, -0.1, 0.34));                                   // sash end
+        // cutlass: a curved blade with a gold guard
+        foreR.add(B(0.12, 0.08, 0.24, GOLD, 0.02, -0.5, 0)); foreR.add(B(0.07, 0.45, 0.04, STEEL, 0.02, -0.76, 0));
+        const tip = B(0.07, 0.42, 0.04, STEEL, 0.1, -1.14, 0); tip.rotation.z = 0.4; foreR.add(tip);
+      }
+      beltBand(BRN);
       break;
+    }
     case 'crab':
       head.add(B(0.06, 0.3, 0.06, L.skin, 0.1, 0.56, 0.12));
       head.add(B(0.06, 0.3, 0.06, L.skin, 0.1, 0.56, -0.12));
@@ -960,15 +1049,27 @@ function buildRig(look) {
       }
       break;
     }
-    case 'noodle':
-      eyes();
-      head.add(P(0.27, 0.26, 0.18, 0xf06a10, 0, 0.44, 0));              // orange cap
-      head.add(B(0.2, 0.04, 0.34, 0xf06a10, 0.28, 0.37, 0));
-      upper.add(B(0.08, 0.6, 0.24, 0xd02020, 0.24, 0.5, 0));            // red shirt under the open jacket
-      for (const z of [-0.16, 0.16]) upper.add(B(0.09, 0.66, 0.05, 0xffe9a0, 0.25, 0.48, z));   // studded jacket edges
-      upper.add(B(0.06, 0.7, 0.85, L.shirt, -0.28, -0.2, 0));           // long coat
-      cuffs(0xffe9a0); band(0.2, 0.07, 0xd02020);
+    case 'noodle': {
+      // The Noodle: tall and loose-limbed, with arms long enough to use as whips
+      const ORG = 0xf06a10, ORG2 = 0xc04a08, CRM = 0xffe9a0, NOOD = 0xf2d16b;
+      paint('noodle'); wrap({ fore: true });
+      head.add(P(0.27, 0.262, 0.2, ORG, 0, 0.45, 0, 8)); head.add(B(0.24, 0.04, 0.36, ORG, 0.28, 0.37, 0)); head.add(Ball(0.05, CRM, 0, 0.57, 0));
+      for (const z of [-0.245, 0.245]) head.add(B(0.07, 0.1, 0.04, L.skin, 0, 0.26, z));
+      head.add(B(0.07, 0.08, 0.06, L.skin, 0.245, 0.2, 0));
+      upper.add(P(0.17, 0.21, 0.12, ORG, 0, 0.84, 0, 8));
+      for (const s of [-1, 1]) {
+        const tail = tx(B(0.05, 1.0, 0.36, 0xffffff, -0.2, -0.42, s * 0.19), 'arm'); tail.rotation.z = -0.12; upper.add(tail);   // long studded coat tails
+        upper.add(tx(B(0.26, 0.6, 0.05, 0xffffff, -0.12, -0.26, s * 0.38), 'arm'));
+        upper.add(B(0.07, 0.56, 0.1, ORG2, 0.25, 0.5, s * 0.2));
+      }
+      beltBand(0xd02020);
+      for (const f of [foreL, foreR]) {
+        f.add(P(0.12, 0.11, 0.1, CRM, 0, -0.26, 0, 8));
+        for (const [x, z, len] of [[0.06, 0.06, 0.34], [-0.05, -0.04, 0.44], [0.02, -0.08, 0.26]]) f.add(B(0.035, len, 0.035, NOOD, x, -0.5 - len / 2, z));   // noodles trailing from the sleeves
+      }
+      for (const kn of [kneeL, kneeR]) kn.add(B(0.2, 0.1, 0.26, ORG2, 0.2, -seg + 0.09, 0));
       break;
+    }
     case 'evilshark':
       head.add(B(0.3, 0.2, 0.3, 0x6a6470, 0.26, 0.2, 0));               // grey beak
       head.add(B(0.2, 0.08, 0.26, 0x4a4450, 0.3, 0.08, 0));
@@ -982,23 +1083,29 @@ function buildRig(look) {
       foreR.add(B(0.07, 1.7, 0.07, 0xf2f2f2, 0, -0.5, 0));              // glaive
       foreR.add(B(0.05, 0.5, 0.26, GOLD, 0, -1.5, 0));
       break;
-    case 'golddevil':
-      head.add(P(0.46, 0.46, 0.07, 0x1e2420, 0, 0.44, 0, 3));           // tricorn
-      head.add(P(0.47, 0.47, 0.03, 0xe8c070, 0, 0.47, 0, 3));
-      head.add(P(0.16, 0.24, 0.18, 0x1e2420, 0, 0.55, 0));
-      head.add(dome(0.26, 0x2a2420, -0.06, 0.2, 0));                    // hair
-      head.add(B(0.05, 0.05, 0.3, 0xc0181c, 0.225, 0.3, 0));            // gold devil mask: red eyes and grin
-      head.add(B(0.05, 0.05, 0.2, 0xc0181c, 0.225, 0.13, 0));
-      for (const z of [-1, 1]) upper.add(B(0.3, 0.08, 0.3, 0xe8c070, 0, 0.82, z * 0.5 * L.wide));   // epaulettes
-      upper.add(P(0.22, 0.26, 0.16, 0xc9a45c, 0.02, 0.8, 0));           // scarf
-      band(0.22, 0.1, 0x6a2a2a);
-      upper.add(B(0.06, 0.9, 0.9, L.shirt, -0.29, -0.1, 0));            // long coat
-      upper.add(B(0.07, 0.06, 0.92, 0xe8c070, -0.29, -0.55, 0));
-      shins(L.shoes);
-      foreR.add(B(0.07, 0.9, 0.07, 0x8a6a4a, 0, -0.7, 0));              // red axe
-      foreR.add(B(0.3, 0.3, 0.06, 0xd01c1c, 0.14, -1.05, 0));
-      foreL.add(P(0.01, 0.12, 0.26, 0xff2a2a, 0.02, -0.6, 0, 5, true)); // red gem
+    case 'golddevil': {
+      // Gold Devil: tricorn, gold devil mask, dark coat with gold epaulettes, a red axe and a glowing red gem
+      const COAT = 0x2a3028, TAN = 0xc9a45c, RED = 0xd01c1c, DREAD = 0x2a2018, GEM = 0xff2a2a;
+      paint('golddevil'); wrap({ fore: true });
+      head.add(P(0.5, 0.5, 0.07, 0x1e2420, 0, 0.46, 0, 3)); head.add(P(0.515, 0.515, 0.03, GOLD, 0, 0.495, 0, 3)); head.add(P(0.17, 0.26, 0.2, 0x1e2420, 0, 0.57, 0, 8));
+      for (const [x, z] of [[-0.24, 0], [-0.2, 0.14], [-0.2, -0.14], [-0.1, 0.24], [-0.1, -0.24]]) head.add(B(0.08, 0.5, 0.08, DREAD, x, 0.1, z));   // dreadlocks
+      for (const z of [-0.14, 0.14]) { const h = P(0.005, 0.05, 0.2, GOLD, 0.12, 0.5, z, 4); h.rotation.z = -0.5; h.rotation.x = z > 0 ? 0.4 : -0.4; head.add(h); }
+      for (const z of [-0.09, 0.09]) head.add(live(B(0.04, 0.035, 0.09, GEM, 0.236, 0.31, z, true), GEM));
+      upper.add(P(0.24, 0.3, 0.2, TAN, 0.02, 0.82, 0, 8)); upper.add(B(0.1, 0.5, 0.16, TAN, 0.24, 0.5, 0.06));                                 // scarf
+      for (const s of [-1, 1]) {
+        upper.add(B(0.34, 0.07, 0.34, GOLD, 0, 0.86, s * 0.52)); for (let i = 0; i < 4; i++) upper.add(B(0.04, 0.16, 0.04, GOLD, -0.12 + i * 0.08, 0.76, s * 0.68));   // epaulettes with fringe
+        const tail = B(0.05, 0.95, 0.4, COAT, -0.23, -0.38, s * 0.2); tail.rotation.z = -0.13; upper.add(tail); upper.add(B(0.055, 0.05, 0.4, GOLD, -0.3, -0.84, s * 0.2));
+        upper.add(B(0.3, 0.46, 0.05, COAT, -0.1, -0.2, s * 0.4 * L.wide)); upper.add(B(0.31, 0.05, 0.055, GOLD, -0.1, -0.42, s * 0.4 * L.wide));      // short hip flaps, so the legs show
+      }
+      beltBand(0x6a2a2a);
+      // the red axe
+      foreR.add(B(0.07, 1.25, 0.07, 0x8a6a4a, 0, -1.0, 0)); for (const y of [-0.6, -1.0, -1.4]) foreR.add(B(0.09, 0.05, 0.09, GOLD, 0, y, 0));
+      foreR.add(B(0.5, 0.42, 0.06, RED, 0.2, -1.42, 0)); foreR.add(B(0.14, 0.5, 0.07, 0xf04a3a, 0.44, -1.42, 0)); foreR.add(B(0.22, 0.26, 0.06, RED, -0.16, -1.42, 0));
+      // the gem
+      foreL.add(live(P(0.005, 0.13, 0.22, GEM, 0.03, -0.66, 0, 5, true), GEM)); foreL.add(live(P(0.13, 0.005, 0.14, GEM, 0.03, -0.48, 0, 5, true), GEM));
+      for (const kn of [kneeL, kneeR]) { kn.add(B(0.22, 0.11, 0.27, RED, 0.2, -seg + 0.09, 0)); kn.add(P(0.16, 0.14, 0.1, 0xf04a3a, 0, -0.06, 0, 8)); }
       break;
+    }
     case 'diver':
       head.add(dome(0.33, 0xc8ccd2, 0, 0.26, 0, false));                // silver helmet
       head.add(P(0.14, 0.14, 0.06, GOLD, 0.3, 0.28, 0).rotateZ(Math.PI / 2));
@@ -1390,6 +1497,42 @@ const POSE = {
   'nick:crouch'(T) { T.y = -0.34; T.lL = T.lR = 0.85; T.kL = T.kR = -1.5; T.aL = T.aR = -0.5; T.eL = T.eR = 0.6; T.lean = -0.4; return 30; },
   'nick:charge'(T, t) { T.roll = -0.55; T.y = 0.15; T.lean = -0.2; T.aL = T.aR = -0.7; T.eL = T.eR = 0.3; T.abL = T.abR = 0.4; T.lL = -0.1; T.lR = -0.35; T.kL = T.kR = -0.3; T.headZ = 0.6; return 40; },
   'nick:taunt'(T, t) { T.aL = T.aR = 1.0; T.abL = T.abR = 1.1; T.eL = T.eR = 1.2 + Math.sin(t * 14) * 0.2; T.lean = 0.18; T.headZ = -0.3; T.y = -0.05; T.lL = 0.35; T.kL = -0.45; T.lR = -0.35; T.kR = -0.35; return 24; },
+
+  // ---- Pirates: fencers. Side-on, sword out in front, free hand up behind.
+  'pirate:idle'(T, t) { const b = Math.abs(Math.sin(t * 5)); T.y = -0.12 + b * 0.03; T.twist = -0.5; T.lean = -0.08; T.aR = 1.25; T.eR = 0.45; T.aL = -0.6; T.eL = 1.4; T.abL = 0.5; T.lL = 0.6; T.kL = -0.75; T.lR = -0.5; T.kR = -0.4; T.headY = 0.4; },
+  'pirate:walk'(T, t) { const s = Math.sin(t * 12); T.lL = 0.45 + s * 0.3; T.lR = -0.45 + s * 0.3; T.kL = -0.6 - 0.2 * Math.max(0, s); T.kR = -0.4 - 0.2 * Math.max(0, -s); T.y = -0.12 + Math.abs(s) * 0.04; T.twist = -0.5; T.aR = 1.25; T.eR = 0.45; T.aL = -0.6; T.eL = 1.4; T.abL = 0.5; T.headY = 0.4; return 30; },
+  'pirate:windup'(T) { T.aR = 2.7; T.eR = 0.9; T.twist = 0.45; T.lean = 0.1; T.aL = 1.0; T.eL = 0.6; T.y = -0.1; return 26; },
+  'pirate:atk1'(T, t, p) { const d = Math.min(1, p * 2.4); T.aR = 2.7 - 2.3 * d; T.eR = 0.2; T.twist = 0.45 - 1.25 * d; T.lean = -0.25 * d; T.aL = -0.5; T.eL = 1.2; T.abL = 0.5; T.lL = 0.85; T.kL = -0.9; T.lR = -0.7; T.kR = -0.2; T.y = -0.16; return 55; },
+  // ---- Pirate gunners: pistol up by the shoulder, then levelled; the shot kicks the arm up
+  'pirategun:idle'(T, t) { const b = Math.sin(t * 3); T.y = -0.06 + b * 0.015; T.aR = 0.9; T.eR = 2.2; T.aL = 0.3; T.eL = 1.5; T.abL = 0.7; T.lean = 0.02; T.twist = -0.3; T.lL = 0.3; T.kL = -0.35; T.lR = -0.3; T.kR = -0.25; },
+  'pirategun:walk'(T, t) { POSE['biker:walk'](T, t); T.aR = 0.9; T.eR = 2.2; T.abR = 0; return 26; },
+  'pirategun:windup'(T) { T.aR = 1.57; T.eR = 0; T.twist = -0.55; T.aL = -0.5; T.eL = 1.3; T.abL = 0.4; T.headY = 0.4; T.lean = 0; T.y = -0.06; T.lL = 0.4; T.kL = -0.45; T.lR = -0.4; T.kR = -0.3; return 28; },
+  'pirategun:atk1'(T, t, p, sw) { POSE['pirategun:windup'](T); T.aR = 1.57 + sw * 0.75; T.eR = sw * 0.4; T.lean = sw * 0.12; return 55; },
+
+  // ---- The Noodle: loose and wobbly. Lashes out with an arm like a whip, spins with both arms out, throws bowls.
+  'noodle:idle'(T, t) { const b = Math.sin(t * 3.4); T.y = -0.05 + Math.abs(b) * 0.03; T.lean = -0.05 + b * 0.04; T.aL = 0.2 + b * 0.25; T.aR = 0.2 - b * 0.25; T.eL = 0.3 + Math.sin(t * 5) * 0.2; T.eR = 0.3 + Math.cos(t * 5) * 0.2; T.abL = T.abR = 0.25; T.lL = 0.2 + b * 0.1; T.lR = -0.2 + b * 0.1; T.kL = T.kR = -0.25; T.headZ = b * 0.12; },
+  'noodle:walk'(T, t) { const s = Math.sin(t * 9); T.lL = s * 0.7; T.lR = -s * 0.7; T.kL = -(0.2 + 0.7 * Math.max(0, -s)); T.kR = -(0.2 + 0.7 * Math.max(0, s)); T.aL = -s * 1.0; T.aR = s * 1.0; T.eL = 0.3 + s * 0.3; T.eR = 0.3 - s * 0.3; T.abL = T.abR = 0.3; T.lean = -0.12 + s * 0.06; T.y = -0.04 + Math.abs(s) * 0.06; T.headZ = s * 0.1; return 24; },
+  'noodle:windup'(T, t) { T.aR = -1.4 + Math.sin(t * 30) * 0.08; T.eR = 2.2; T.twist = 0.8; T.lean = 0.2; T.aL = 1.2; T.eL = 0.2; T.y = -0.08; return 24; },
+  'noodle:atk1'(T, t, p) { const d = Math.min(1, p * 2.8); T.aR = -1.4 + 2.95 * d; T.eR = 2.2 * (1 - d); T.twist = 0.8 - 1.5 * d; T.lean = 0.2 - 0.5 * d; T.aL = -0.4; T.eL = 0.8; T.lL = 0.8; T.kL = -0.8; T.lR = -0.6; T.kR = -0.2; T.y = -0.12; return 60; },
+  'noodle:aim'(T) { T.aR = -0.9; T.eR = 1.5; T.twist = 0.6; T.aL = 1.3; T.eL = 0.2; T.lean = 0.1; T.y = -0.05; return 24; },
+  'noodle:special'(T) { T.aR = 1.6; T.eR = 0.05; T.twist = -0.5; T.aL = -0.3; T.eL = 0.8; T.lean = -0.25; T.y = -0.08; T.lL = 0.6; T.kL = -0.6; return 45; },
+  'noodle:spin'(T, t) { T.spin = t * 17; T.aL = T.aR = 1.5; T.abL = T.abR = 1.35; T.eL = T.eR = 0.05; T.lean = 0; T.y = -0.02; T.lL = 0.15; T.lR = -0.15; T.kL = T.kR = -0.2; return 40; },
+  'noodle:crouch'(T, t) { T.y = -0.3; T.lL = T.lR = 0.8; T.kL = T.kR = -1.5; T.aL = T.aR = 0.9; T.abL = T.abR = 1.0; T.eL = T.eR = 1.6; T.lean = -0.2; return 30; },
+  'noodle:charge'(T, t) { const s = Math.sin(t * 24); T.lean = -0.6; T.aL = T.aR = -1.2; T.eL = T.eR = 0.2 + s * 0.3; T.abL = T.abR = 0.3; T.lL = s; T.lR = -s; T.kL = T.kR = -0.6; T.y = -0.06; return 40; },
+  'noodle:taunt'(T, t) { const s = Math.sin(t * 9); T.aL = 2.4 + s * 0.5; T.aR = 2.4 - s * 0.5; T.eL = 0.6 + s * 0.6; T.eR = 0.6 - s * 0.6; T.abL = T.abR = 0.4; T.y = Math.abs(s) * 0.1; T.lean = s * 0.12; T.headZ = s * 0.2; T.lL = 0.2; T.lR = -0.2; T.kL = T.kR = -0.3; return 24; },
+
+  // ---- Gold Devil: axe resting on the shoulder, gem held out. Heavy chops, and curses called down with the gem.
+  'golddevil:idle'(T, t) { const b = Math.sin(t * 2.6); T.y = -0.08 + b * 0.015; T.aR = 0.95; T.eR = 2.3; T.aL = 0.9; T.eL = 0.9 + b * 0.06; T.abL = 0.35; T.lean = 0.02; T.twist = -0.15; T.lL = 0.4; T.kL = -0.5; T.lR = -0.35; T.kR = -0.3; },
+  'golddevil:walk'(T, t) { const s = Math.sin(t * 8.5); T.lL = s * 0.55; T.lR = -s * 0.55; T.kL = -(0.2 + 0.5 * Math.max(0, -s)); T.kR = -(0.2 + 0.5 * Math.max(0, s)); T.aR = 0.95; T.eR = 2.3; T.aL = 0.6 - s * 0.3; T.eL = 0.9; T.abL = 0.3; T.twist = s * 0.18; T.lean = -0.08; T.y = -0.05 + Math.abs(s) * 0.05; return 24; },
+  'golddevil:windup'(T) { T.aR = 3.0; T.eR = 0.5; T.twist = 0.5; T.lean = 0.2; T.aL = 1.2; T.eL = 0.4; T.y = -0.04; T.lL = 0.3; T.lR = -0.3; T.kL = T.kR = -0.3; return 22; },
+  'golddevil:atk1'(T, t, p) { const d = Math.min(1, p * 2.5); T.aR = 3.0 - 2.5 * d; T.eR = 0.15; T.twist = 0.5 - 1.0 * d; T.lean = 0.2 - 0.65 * d; T.aL = -0.3; T.eL = 0.9; T.y = -0.04 - 0.16 * d; T.lL = 0.3 + 0.5 * d; T.kL = -0.3 - 0.6 * d; T.lR = -0.4; T.kR = -0.3; return 55; },
+  'golddevil:aim'(T) { T.aL = 1.55; T.eL = 0.05; T.twist = 0.45; T.aR = 0.95; T.eR = 2.3; T.lean = -0.05; T.y = -0.08; T.lL = 0.5; T.kL = -0.5; T.lR = -0.4; T.kR = -0.3; return 24; },
+  'golddevil:special'(T, t, p, sw) { POSE['golddevil:aim'](T); T.aL = 1.55 + sw * 0.3; T.lean = -0.05 + sw * 0.15; return 50; },
+  'golddevil:super'(T, t) { T.aL = 2.85; T.eL = 0.1; T.abL = 0.2; T.aR = 0.95; T.eR = 2.3; T.lean = 0.15; T.headZ = -0.25; T.y = -0.02 + Math.sin(t * 24) * 0.01; T.lL = 0.25; T.lR = -0.25; T.kL = T.kR = -0.25; return 24; },
+  'golddevil:crouch'(T) { T.y = -0.34; T.lL = T.lR = 0.85; T.kL = T.kR = -1.5; T.aR = 0.6; T.eR = 2.4; T.aL = -0.4; T.eL = 0.6; T.lean = -0.35; return 30; },
+  'golddevil:air'(T) { T.aR = 3.0; T.eR = 0.3; T.aL = 2.6; T.eL = 0.3; T.lL = 0.9; T.kL = -1.4; T.lR = 0.4; T.kR = -1.2; T.y = 0; T.lean = 0.15; return 26; },
+  'golddevil:charge'(T, t) { const s = Math.sin(t * 22); T.lean = -0.5; T.aR = -0.9; T.eR = 0.2; T.aL = 0.6; T.eL = 1.6; T.lL = s * 0.9; T.lR = -s * 0.9; T.kL = T.kR = -0.5; T.y = -0.06; return 40; },
+  'golddevil:taunt'(T, t) { const s = Math.sin(t * 16); T.aR = 2.9; T.eR = 0.2; T.aL = 1.5; T.eL = 0.1; T.abL = 0.4; T.lean = 0.15; T.headZ = -0.25 + s * 0.1; T.y = Math.abs(s) * 0.03; T.lL = 0.3; T.lR = -0.3; T.kL = T.kR = -0.3; return 30; },
 };
 
 // name: pose id, t: running clock, p: 0..1 progress through a timed pose

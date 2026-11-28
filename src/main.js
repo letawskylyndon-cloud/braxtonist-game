@@ -744,11 +744,19 @@ const SHOTS = {
   shell: { color: 0xffaa22, size: [0.44, 0.44, 0.44], speed: 8.5, explode: 1.7, ball: true, trail: 0xffd27a },
   pellet: { color: 0xff5533, size: [0.26, 0.12, 0.12], speed: 13, life: 0.5 },
   orb: { color: 0xff3a2a, size: [0.44, 0.44, 0.44], speed: 7.5, ball: true, trail: 0xffaa66, down: true },
+  // a thrown bowl of noodles, spinning flat
+  bowl: { color: 0xf4efe0, size: [0.5, 0.2, 0.5], speed: 8.5, down: true, spin: 'flat', splat: 0xf2d16b, build() {
+    const g = new THREE.Group();
+    g.add(P(0.3, 0.16, 0.2, 0xf4efe0, 0, 0, 0, 8, true)); g.add(P(0.31, 0.31, 0.04, 0xd02020, 0, 0.1, 0, 8, true)); g.add(P(0.26, 0.26, 0.05, 0xf2d16b, 0, 0.13, 0, 8, true));
+    for (const [x, z] of [[0.16, 0.05], [-0.1, 0.14], [-0.05, -0.16]]) g.add(B(0.04, 0.2, 0.04, 0xf2d16b, x, 0.02, z, true));
+    return g;
+  } },
 };
 
 function shoot(o) {
   const s = { vy: 0, vz: 0, r: 0.3, life: 3, grav: 0, pierce: 0, knock: 2, hit: new Set(), ...o };
-  s.mesh = o.ball ? Ball(o.size[0] / 2, o.color, s.x, s.y, s.z, true) : B(...(o.size || [0.3, 0.3, 0.3]), o.color || 0xffffff, s.x, s.y, s.z, true);
+  s.mesh = o.build ? o.build() : o.ball ? Ball(o.size[0] / 2, o.color, s.x, s.y, s.z, true) : B(...(o.size || [0.3, 0.3, 0.3]), o.color || 0xffffff, s.x, s.y, s.z, true);
+  s.mesh.position.set(s.x, s.y, s.z);
   scene.add(s.mesh);
   G.shots.push(s);
   return s;
@@ -757,7 +765,7 @@ function shoot(o) {
 function enemyShoot(f, kind, dmg, vz = 0) {
   const k = SHOTS[kind];
   const x = f.x + f.face * 0.9 * f.scale, y = f.y + 1.15 * f.scale;
-  shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3 });
+  shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
   flash(x, y, f.z, k.color, 0.9, { life: 0.1 });
   sfx('shoot');
 }
@@ -792,12 +800,14 @@ function updateShots(dt) {
       }
     }
     if (dead) {
+      if (s.splat) burst(s.x, s.y, s.z, s.splat, 9, 4, 0.1, false);
       if (s.splash) splash(s.x, s.y, s.z, 10); else { burst(s.x, s.y, s.z, s.color || 0xffffff, 4, 3, 0.12, true); flash(s.x, s.y, s.z, s.color || 0xffffff, 0.8, { tex: 'soft', life: 0.12 }); }
       scene.remove(s.mesh); G.shots.splice(i, 1); continue;
     }
     if (s.trail && Math.random() < 0.8) part(s.x + rand(-0.2, 0.2), s.y + rand(-0.2, 0.2), s.z + rand(-0.2, 0.2), s.trail, 0, rand(0, 1), 0, 0.08, 0.28, true, 0.5);
     s.mesh.position.set(s.x, s.y, s.z);
-    if (s.spin) { s.mesh.rotation.z += dt * 12; s.mesh.rotation.x += dt * 9; }
+    if (s.spin === 'flat') { s.mesh.rotation.y += dt * 14; s.mesh.rotation.z = Math.sin(s.life * 9) * 0.25; }
+    else if (s.spin) { s.mesh.rotation.z += dt * 12; s.mesh.rotation.x += dt * 9; }
   }
 }
 
@@ -820,14 +830,19 @@ function strike(o) {
     case 'fire': s.prop = Ball(0.45, 0xff8822, 0, 0, 0, true); break;
     case 'bomb': s.prop = Ball(0.4, 0x151515); break;
     case 'missile': s.prop = B(0.3, 1.1, 0.3, 0xe8e8e8); s.prop.add(B(1.2, 0.3, 1.2, 0xff3322, 0, 0.6, 0)); break;
-    case 'beam': s.prop = B(0.5, 30, 0.5, 0x35e0ff, 0, 0, 0, true); s.prop.visible = false; break;
+    case 'beam': s.prop = B(0.5, 30, 0.5, s.beam || 0x35e0ff, 0, 0, 0, true); s.prop.visible = false; break;
     case 'tentacle': {
+      // one of the kraken's arms: thick at the rail, tapering to a curled tip, pale suckers underneath
       s.prop = new THREE.Group();
-      s.prop.add(B(0.9, 0.9, 9.5, 0x6b3fa0, 0, 0, 4.75));
-      for (let i = 1; i < 9; i++) s.prop.add(B(0.5, 0.2, 0.5, 0xd9a0e8, 0, -0.5, i));
+      for (let i = 0; i < 10; i++) {
+        const w = 1.25 - i * 0.095;
+        s.prop.add(B(w, w * 0.8, 1.02, i % 2 ? 0x7a45a0 : 0x5a2f7a, 0, 0, 0.5 + i));
+        s.prop.add(B(w * 0.45, 0.14, 0.4, 0xd9a0e8, 0, -w * 0.42, 0.5 + i));
+      }
+      const tip = B(0.3, 0.3, 0.7, 0x7a45a0, 0, 0.3, 10.1); tip.rotation.x = -0.9; s.prop.add(tip);
       s.prop.position.set(s.x, 0.5, -5.4);
       s.prop.rotation.x = -Math.PI / 2;
-      s.linger = 0.5;
+      s.linger = 0.6;
       break;
     }
     case 'laser': {
@@ -849,8 +864,12 @@ function updateStrikes(dt) {
     s.mark.material.uniforms.p.value = p; s.mark.material.uniforms.t.value = s.t;
     if (s.prop) {
       if (s.kind === 'tentacle') {
-        const q = clamp((p - 0.75) / 0.25, 0, 1);
-        s.prop.rotation.x = (-Math.PI / 2) * (1 - q * q);
+        // rises over the rail and sways, then crashes down
+        const q = clamp((p - 0.75) / 0.25, 0, 1), up = clamp(p / 0.3, 0, 1);
+        s.prop.position.y = -6 + 6.5 * up * (2 - up);
+        s.prop.rotation.x = (-Math.PI / 2) * (1 - q * q) + Math.sin(s.t * 5) * 0.06 * (1 - q);
+        s.prop.rotation.z = Math.sin(s.t * 3.4) * 0.08 * (1 - q);
+        if (s.done && !s.splashed) { s.splashed = true; for (let z = -3; z < 4; z += 1.4) splash(s.x + rand(-0.6, 0.6), 0.3, z, 5); G.shake = Math.max(G.shake, 0.45); }
       } else if (s.kind === 'laser') {
         const on = s.done ? 0.4 : 0.05;
         s.prop.scale.x = on; s.prop.scale.y = on;
@@ -862,7 +881,7 @@ function updateStrikes(dt) {
     }
     if (!s.done && s.t >= s.delay) {
       s.done = true;
-      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, slam: 0xc9b89a, beam: 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff }[s.kind];
+      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff }[s.kind];
       if (s.hw) { for (let z = s.z0; z < s.z1; z += 1) burst(s.x, 0.4, z, col, 2, 3, 0.2, s.kind === 'laser'); sfx(s.kind === 'laser' ? 'laser' : 'boom'); }
       else { burst(s.x, 0.4, s.z, col, 14, 7, 0.28, s.kind !== 'slam'); sfx('boom'); }
       G.shake = Math.max(G.shake, s.kind === 'slam' ? 0.4 : 0.15);
@@ -1307,7 +1326,7 @@ function startMove(f, forced) {
   if (m === 'summon' && G.fighters.filter((e) => e.team === 'enemy' && e.alive).length > 3) m = 'swing';
   if (!forced) f.lastMove = m;
   setState(f, 'move');
-  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' };
+  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' };
   f.pose = 'walk';
 }
 
@@ -1332,7 +1351,11 @@ function updateMove(f, dt) {
         if (!m.did && m.t > 0.12) {
           m.did = true; sfx('swing');
           meleeHit(f, { range: range + 0.3, dmg: D.dmg, knock: 8, down: true, zr: 1.0 });
-          if (m.type === 'whip') fx(B(range, 0.2, 0.2, 0xf2d16b, f.x + f.face * range / 2, 1.5 * S, f.z, true), 0.12);
+          if (m.type === 'whip') {
+            // the arm stretches out in a long wobbly lash
+            for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9; fx(B(range / 9 + 0.04, 0.2 - u * 0.1, 0.2 - u * 0.1, i % 2 ? 0xf2d16b : 0xffe9a0, f.x + f.face * u * range, 1.5 * S + Math.sin(u * Math.PI * 2) * 0.3, f.z + Math.sin(u * 7) * 0.12, true), 0.1 + u * 0.08); }
+            flash(f.x + f.face * range, 1.5 * S, f.z, 0xffe9a0, 1.4, { life: 0.12 }); sfx('special');
+          }
         }
         if (m.t > 0.45) done();
       }
@@ -1379,7 +1402,9 @@ function updateMove(f, dt) {
         if (m.fired < volleys && m.t >= m.fired * 0.42 && t) {
           const v = m.fired++;
           f.st = 0; sfx('shoot'); G.shake = Math.max(G.shake, 0.12);
-          const gx = f.x + f.face * 1.3 * S, gy = f.y + 2.4 * S, gz = f.z + (v % 2 ? -0.4 : 0.4);
+          // Gold Devil signals the other ship instead, and its cannons answer
+          const far = D.broadside, gx = far ? t.x + rand(-7, 7) : f.x + f.face * 1.3 * S, gy = far ? 1.5 : f.y + 2.4 * S, gz = far ? -13 : f.z + (v % 2 ? -0.4 : 0.4);
+          if (far) { sfx('boom'); flash(f.x, f.y + 2.5 * S, f.z, 0xff2a2a, 1.8, { life: 0.15 }); }
           flash(gx, gy, gz, 0xffaa22, 1.6, { life: 0.12 }); steam(gx, gy, gz, 3);
           for (let i = 0; i < 3; i++) {
             const aimed = i === 0 && v === 0;
@@ -1396,11 +1421,25 @@ function updateMove(f, dt) {
         if (m.t > 0.4) done();
       }
       break;
+    // The Noodle whirls across the deck with both arms out, then staggers, dizzy
+    case 'spin':
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.55) { next('spin', 1); m.tick = 0; sfx('special'); } }
+      else if (m.ph === 1) {
+        if (t) { const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1; f.vx = (dx / d) * 5.2; f.vz = (dz / d) * 3.4; }
+        m.tick -= dt;
+        if (m.tick <= 0) {
+          m.tick = 0.4; m.hit.clear(); sfx('swing'); groundRing(f.x, f.z, 0xf2d16b, 2.6 * S, 0.3);
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, (e.z - f.z) * 1.6) < 1.75 * S && e.y < 1.6) damage(e, D.dmg * 0.7, e.x >= f.x ? 1 : -1, { down: true, knock: 8 });
+        }
+        if (Math.random() < 0.5) burst(f.x + rand(-1, 1) * S, 0.2, f.z + rand(-0.6, 0.6), 0xe8dcc0, 1, 2, 0.16);
+        if (m.t > 1.9) { next('hurt', 1); m.armored = false; }
+      } else { f.face = Math.sin(m.t * 9) > 0 ? 1 : -1; if (m.t > 0.9) done(); }
+      break;
     // Proberman calls beams down on wherever the hero is standing
     case 'probes':
       if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.5) { next('super', 1); m.fired = 0; } }
       else {
-        if (m.fired < 4 && m.t >= m.fired * 0.38 && t) { m.fired++; sfx('laser'); strike({ x: t.x + rand(-0.3, 0.3), z: t.z + rand(-0.2, 0.2), r: 1.25, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: 'beam', color: 0x35ff9a }); }
+        if (m.fired < 4 && m.t >= m.fired * 0.38 && t) { m.fired++; sfx('laser'); strike({ x: t.x + rand(-0.3, 0.3), z: t.z + rand(-0.2, 0.2), r: 1.25, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: 'beam', color: D.probeColor || 0x35ff9a, beam: D.probeColor }); if (D.probeColor) flash(f.x - f.face * 0.2 * S, f.y + 2.5 * S, f.z, D.probeColor, 1.6, { life: 0.15 }); }
         if (m.t > 4 * 0.38 + 0.4 || !t) done();
       }
       break;
@@ -1696,7 +1735,9 @@ function updateHazards(dt) {
       strike({ x, hw: 0.7, z1: 1.2, delay: 1.0, dur: 1.3, dmg: 8, kind: 'steam', color: 0xffffff, down: false }); sfx('break');
     }
   } else if (kind === 'tentacle') {
-    strike({ x: p.x + rand(-1.5, 1.5), hw: 0.8, z1: 4.2, delay: 1.1, dmg: 14, kind: 'tentacle', color: 0x9a6ad0 });
+    const tx = p.x + rand(-1.5, 1.5);
+    strike({ x: tx, hw: 0.8, z1: 4.2, delay: 1.3, dmg: 14, kind: 'tentacle', color: 0x9a6ad0 });
+    W.krakenAlert = 1.6; W.krakenX = tx; sfx('warn');
     G.hzT = rand(8, 12);   // kraken slams are rare
   } else if (kind === 'tsunami') {
     if (G.hzN % 2 === 0) { banner('TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); addWave(G.camX + 17, -1, 9, 14, 'all', 0x2a8fd6); G.hzT = 7; }
@@ -1786,7 +1827,13 @@ function updatePlay(dt) {
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
-  W.camX = G.camX;
+  W.camX = G.camX; W.heroX = G.player.x;
+  if (W.burn !== undefined) {
+    // the ship catches fire as the captain loses
+    const a = G.arena, on = a && a.type === 'boss' && G.boss;
+    const want = on ? 0.2 + 0.8 * (1 - clamp(G.boss.hp / G.boss.maxHp, 0, 1)) : G.arenaIdx > 5 ? 1 : 0;
+    W.burn += (want - W.burn) * Math.min(1, dt * 1.5);
+  }
   W.update(dt);
   for (const b of W.breakables) { if (b.shake > 0) { b.shake -= dt; b.mesh.position.x = b.x + Math.sin(G.time * 80) * 0.06; } else b.mesh.position.x = b.x; }
 }
@@ -1871,6 +1918,7 @@ function frame(now) {
     camera.fov = 38 - 15 * zoom; camera.updateProjectionMatrix();
     camera.position.set(cx + sx, 5.3 - 2.0 * zoom + sy, 10.4 - 1.2 * zoom);
     camera.lookAt(cx + sx, 1.25 + (fy - 1.25) * zoom + sy, 0);
+    if (G.world && G.world.roll) camera.rotateZ(G.world.roll);                         // the deck rocks at sea
   }
   renderer.info.reset();
   renderer.setRenderTarget(RT);
