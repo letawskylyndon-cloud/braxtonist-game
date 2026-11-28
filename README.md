@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard, and so are the Flying Evil Shark Robot and the finale. The HUD, character select, story cards and title screen follow.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard, and so are the Flying Evil Shark Robot and the finale. The HUD, title screen, character select and story cards are done too; a play-through on a phone is the last step.
 
 ## Play
 
@@ -25,7 +25,15 @@ Then open http://localhost:8000.
 | Super   | L or V (needs POWER MAX) | SUPER |
 | Pause / mute | P / M          | II |
 
-Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter, `&arena=5` jumps to the final boss of that stage.
+Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter, `&arena=5` jumps to the final boss of that stage. `?select` opens character select and `?card=robbery` previews one story card (the names are in the `CARDS` table in `src/main.js`).
+
+## Screens
+
+- **Title:** the logo over a slow flight down Neon Retro City.
+- **Character select:** the six heroes on lit pedestals. The chosen one steps down and runs through their moves; a side panel shows stats and move names.
+- **Story cards:** each story beat is a posed scene set in the stage it belongs to, with the words on a strip underneath.
+- **HUD:** metal-framed bars with the hero's portrait, flames on the power bar at POWER MAX, a boss bar with the boss's portrait, a small bar over a regular enemy when it is hit, the stage name sliding in, and a clear screen with score, time, hits taken and a rank.
+- **Touch:** round buttons with icons for hit, jump, special and super.
 
 ## What's in
 
@@ -43,6 +51,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 - `src/factory.js` - The Factory: furnaces, conveyor, welding arms, robot dispensers and Nick's control room.
 - `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
 - `src/beach.js` - The Beach: surf and tide, palms, boats, the burning wreck offshore, crab burrows and the rocky point.
+- `src/ui.js` - the painted title logo and the portraits rendered from each character's head.
 - `src/robot.js` - the Flying Evil Shark Robot: hull, jaw, cockpits, fins, missile pods, searchlight.
 - `src/seafront.js` - Beachside City: seafront shops, the afternoon-to-night light change, manholes, window snipers and the plaza.
 - `src/kit.js` - shared stage helpers (textures, ground planes, lights).

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { CHARACTERS, ENEMIES, BOSSES, LEVELS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
+import { paintLogo, portrait, snapshot } from './ui.js';
 import { buildWorld } from './world.js';
+import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
@@ -75,10 +77,10 @@ const G = {
   mode: 'title', levelIdx: 0, charIdx: 0, score: 0, lives: 2, power: 0, time: 0, hitstop: 0, shake: 0,
   fighters: [], shots: [], strikes: [], waves: [], parts: [], pickups: [], emitters: [], rides: [], lamps: [], cine: null, clearZoom: 0, slowT: 0, white: 0,
   world: null, level: null, player: null, camX: 8, arenaIdx: 0, arena: null, boss: null, finale: null,
-  minX: 0, maxX: 0, hzT: 5, hzN: 0, bannerT: 0, clearT: 0, lineup: null, storyNext: null, levelStartScore: 0,
+  minX: 0, maxX: 0, hzT: 5, hzN: 0, bannerT: 0, clearT: 0, menu: null, story: null, levelStartScore: 0,
 };
 window.__G = G;
-G.info = renderer.info;
+G.info = renderer.info; G.renderer = renderer;
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -91,6 +93,8 @@ function setMode(m) {
   $('pause').classList.toggle('hide', m !== 'pause');
   $('over').classList.toggle('hide', m !== 'over');
   $('hud').classList.toggle('hide', !['play', 'clear', 'pause', 'over'].includes(m));
+  $('clear').classList.toggle('hide', m !== 'clear');
+  if (m !== 'play') document.body.dataset.power = '';
 }
 
 function banner(text, sub = '', t = 2.2) {
@@ -99,47 +103,238 @@ function banner(text, sub = '', t = 2.2) {
   G.bannerT = t;
 }
 
-function showStory(title, lines, next) {
-  $('stitle').textContent = title;
-  $('slines').innerHTML = lines.map((l) => `<p>${l}</p>`).join('');
-  G.storyNext = next;
-  G.storyT = 0.8;   // brief lock so button-mashing does not skip the text
-  setMode('story');
-}
-
 function clearScene() { while (scene.children.length) scene.remove(scene.children[0]); }
 
-function buildLineup() {
+// ---------------------------------------------------------------- menus: title, character select and story cards
+// All three are small 3D scenes of their own. G.menu says which one is showing.
+function emptyStage() {
   clearScene();
-  scene.background = new THREE.Color(0x150d2b);
-  scene.fog = null;
-  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
-  const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 6, 8); scene.add(d);
-  scene.add(B(60, 0.2, 14, 0x2a1f4a, 0, -0.1, 0));
-  scene.add(B(60, 0.12, 0.3, 0xff3df2, 0, 0.02, -3, true));
-  scene.add(B(60, 0.12, 0.3, 0x35e0ff, 0, 0.02, 3, true));
-  G.lineup = CHARACTERS.map((c, i) => {
-    const r = makeRig(c.look);
-    r.root.position.set((i - 2.5) * 2.4, 0, 0);
-    r.root.rotation.y = -Math.PI / 2 + 0.5;
-    scene.add(r.root);
-    return r;
+  if (camera.view) camera.clearViewOffset();
+  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
+  G.player = null; G.finale = null; G.arena = null; G.boss = null; G.cine = null; G.world = null; G.lamps = []; G.shake = 0;
+}
+// a stage's scenery with nobody in it
+function stageSet(i) {
+  emptyStage();
+  G.world = buildWorld(scene, LEVELS[i]);
+  setShadowDir(G.world.sunOff);
+  G.world.fx = FXAPI;
+  G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
+}
+// a posed figure with proper shadows: the same fighter object the game uses, just never given a turn
+function extra(def, x, z, face, pose, p = 0, o = {}) {
+  const f = spawnFighter({ hp: 1, ...def }, 'enemy', x, z);
+  f.face = face; f.state = 'move'; f.pose = pose; f.dur = 1; f.st = p; f.y = o.y || 0; f.sink = o.sink || 0;
+  if (o.yaw !== undefined) f.yaw = o.yaw;
+  if (o.blade) f.bladeOn = true;
+  return f;
+}
+
+// ---- title: the logo over a slow flight down Neon Retro City
+function buildTitle() {
+  stageSet(0);
+  G.menu = { kind: 'title', t: 0 };
+}
+
+// ---- character select: six heroes on lit pedestals; the chosen one steps down and shows off
+const GAP = 1.65, SHOW = [['idle', 0.7], ['atk1', 0.28], ['atk2', 0.3], ['atk3', 0.55], ['idle', 0.35], ['special', 0.8], ['idle', 0.3], ['victory', 1.6]];
+const SHOW_T = SHOW.reduce((a, s) => a + s[1], 0);
+function buildSelect() {
+  emptyStage();
+  scene.background = new THREE.Color(0x0a0716); scene.fog = new THREE.Fog(0x0a0716, 18, 44);
+  scene.add(new THREE.AmbientLight(0xc8ceff, 1.3));
+  const d = new THREE.DirectionalLight(0xffffff, 2.0); d.position.set(-4, 9, 8); scene.add(d);
+  setShadowDir([-3, 12, 5]);
+  const floorT = mkTex('sel-floor', 64, 64, (g) => { g.fillStyle = '#17122e'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#231b46'; g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64); g.fillStyle = '#1c1638'; g.fillRect(8, 8, 48, 48); });
+  floorT.repeat.set(24, 9);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 18), new THREE.MeshLambertMaterial({ map: floorT })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const wallT = mkTex('sel-wall', 64, 128, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#07050f'); gr.addColorStop(0.7, '#1c1440'); gr.addColorStop(1, '#3a1f6a'); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+    g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 6, 128);
   });
-  G.lineCam = 0;
+  wallT.repeat.set(10, 1);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(48, 13), new THREE.MeshBasicMaterial({ map: wallT, fog: false })); wall.position.set(0, 6.5, -5.2); scene.add(wall);
+  scene.add(B(48, 0.1, 0.16, 0xff3df2, 0, 0.05, -5.0, true), B(48, 0.1, 0.16, 0x35e0ff, 0, 0.05, 4.2, true));
+  const peds = CHARACTERS.map((c, i) => {
+    const x = (i - 2.5) * GAP, col = RING[c.id];
+    scene.add(P(0.7, 0.8, 0.3, 0x2a2740, x, 0.15, 0, 8), P(0.56, 0.56, 0.02, 0x15131f, x, 0.305, 0, 8));
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.06, 16), new THREE.MeshBasicMaterial({ color: col })); ring.position.set(x, 0.29, 0); scene.add(ring);
+    const lit = pool(scene, x, 0.02, 0.6, 1.5, 1.7, col, 0.2);
+    const f = extra({ ...c }, x, 0, 1, 'idle', 0, { yaw: -Math.PI / 2 + 0.5 });
+    f.fwd = 0;
+    return { f, ring: ring.material, lit: lit.material, col: new THREE.Color(col), x };
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 1.25, 7, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.renderOrder = 5; scene.add(beam);
+  const halo = pool(scene, 0, 2.2, -5.1, 4.2, 3.4, 0xffffff, 0.4, true);
+  G.menu = { kind: 'select', t: 0, selT: 0, peds, beam, halo };
+  showSelect();
 }
 
 function showSelect() {
-  const c = CHARACTERS[G.charIdx];
+  const c = CHARACTERS[G.charIdx], col = RING[c.id];
+  $('stage').style.setProperty('--hero', css(col));
   $('cname').textContent = c.name;
   $('creal').textContent = c.real;
   $('cdesc').textContent = c.desc;
-  $('cmoves').textContent = `SPECIAL: ${c.special}   SUPER: ${c.super}${c.fly ? '   CAN FLY (hold jump)' : ''}`;
+  $('cface').style.backgroundImage = `url(${portrait(renderer, c.look, col)})`;
+  const pips = (v) => `<div class="pips">${[1, 2, 3, 4, 5].map((i) => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</div>`;
+  const rate = (v, lo, hi) => clamp(Math.round(1 + ((v - lo) / (hi - lo)) * 4), 1, 5);
+  $('cstats').innerHTML = `<span>HEALTH</span>${pips(rate(c.hp, 95, 135))}<span>SPEED</span>${pips(rate(c.speed, 4.2, 6.6))}<span>POWER</span>${pips(rate(c.power, 0.9, 1.3))}<span>REACH</span>${pips(rate(c.reach, 1.3, 1.75))}`;
+  const mv = c.moves;
+  $('cmoves').innerHTML = [['COMBO', mv.combo], ['HEAVY', mv.heavy], ['DASH', mv.dash], ['AIR', mv.air], ['SPECIAL', c.special], ['SUPER', c.super]].map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('') + (c.fly ? '<em>CAN FLY: HOLD JUMP</em>' : '');
+  $('cdots').innerHTML = CHARACTERS.map((_, i) => `<i${i === G.charIdx ? ' class="on"' : ''}></i>`).join('');
+  if (G.menu && G.menu.kind === 'select') G.menu.selT = 0;
+}
+
+// ---- story cards: each one is a posed scene set in the stage it belongs to
+// cast: [who, x offset, z, facing, pose, how far through the pose, { y, sink, v }]. 'hero' is the chosen fighter.
+const HERO_ROW = [[-1.6, -0.6], [0.2, 0.9], [2.1, -1.0], [3.6, 0.7], [-3.2, 1.2], [5.2, -0.4]];
+const CARDS = {
+  robbery: { level: 0, x: 31, cam: [-0.6, 2.7, 10.6], at: [0.4, 1.25, -1.2], fov: 40,
+    cast: [['hero', -3.3, 0.9, 1, 'idle'], ['bikerGun', -0.2, -0.2, -1, 'windup', 0.6, { v: 1 }], ['biker', 1.6, 1.0, -1, 'taunt', 0.5], ['biker', 3.3, -2.0, 1, 'walk', 0, { v: 2 }], ['bikerGun', 4.6, -0.4, -1, 'idle', 0, { v: 0 }]],
+    setup(W, m) {
+      // loot spilling out of the shop
+      for (let i = 0; i < 7; i++) scene.add(B(0.26, 0.26, 0.08, 0xffd23f, m.def.x + 2.2 + rand(-1.6, 1.6), 0.06, -2.4 + rand(-0.6, 1.4), true).rotateX(Math.PI / 2));
+      scene.add(Ball(0.34, 0x8a6a3a, m.def.x + 3.0, 0.3, -1.2), B(0.2, 0.16, 0.2, 0x6a4a22, m.def.x + 3.0, 0.62, -1.2));
+    } },
+  usb: { level: 0, x: 130, cam: [-0.8, 2.3, 8.8], at: [0.3, 0.95, 0], fov: 38,
+    cast: [['hero', -2.4, 0.2, 1, 'idle'], ['tribomb', 2.7, -0.7, -1, 'down', 1]],
+    setup(W, m) {
+      const u = new THREE.Group(); u.add(B(0.3, 0.6, 0.12, 0xffffff, 0, 0, 0, true), B(0.2, 0.2, 0.1, 0x9aa0a8, 0, 0.4, 0)); u.scale.setScalar(1.3); u.position.set(m.def.x - 0.4, 0.9, 0.9); scene.add(u);
+      const ring = flatMesh(TEX.ring, 0xffffff, 1.6); ring.position.set(m.def.x - 0.4, 0.05, 0.9); scene.add(ring);
+      m.usb = u;
+    },
+    tick(m) { m.usb.rotation.y = m.t * 2; m.usb.position.y = 0.9 + Math.sin(m.t * 3) * 0.1; if (Math.random() < 0.2) part(m.usb.position.x + rand(-0.3, 0.3), m.usb.position.y, m.usb.position.z, 0xffffff, 0, rand(0.5, 1.5), 0, 0.05, 0.5, true, 0); } },
+  factory: { level: 1, x: 40, cam: [-1.0, 2.5, 10.6], at: [0.8, 1.3, -1.0], fov: 40,
+    cast: [['hero', -3.2, 0.6, 1, 'idle'], ['robot', 0.6, -0.8, -1, 'walk', 0], ['robotGun', 2.2, 1.0, -1, 'windup', 0.5, { v: 1 }], ['robot', 3.8, -1.6, -1, 'walk', 0, { v: 2 }], ['robot', 5.4, 0.3, -1, 'walk', 0, { v: 1 }]] },
+  nick: { level: 1, x: 130, cam: [-0.4, 2.4, 10.8], at: [0.2, 1.5, -0.6], fov: 40,
+    cast: [['hero', -2.6, 0.4, 1, 'idle'], ['nick', 1.8, -0.2, -1, 'crouch', 0.5]] },
+  boarding: { level: 2, x: 20, cam: [-0.8, 2.5, 10.8], at: [0.8, 1.5, -1.0], fov: 40,
+    cast: [['hero', -3.0, 0.4, 1, 'air', 0.6, { y: 0.9 }], ['pirate', 0.8, -0.4, -1, 'windup', 0.5], ['pirateGun', 2.6, 1.0, -1, 'windup', 0.6, { v: 1 }], ['pirate', 4.2, -1.6, -1, 'taunt', 0.4, { v: 2 }]] },
+  explode: { level: 2, x: 126, cam: [0, 3.0, 13.5], at: [0, 2.0, -2], fov: 42,
+    cast: [['hero', -3.4, 1.6, -1, 'air', 0.3, { y: 1.5 }], [1, -0.6, 2.4, -1, 'air', 0.5, { y: 0.8 }], [2, 2.2, 1.8, -1, 'air', 0.4, { y: 1.9 }]],
+    setup(W) { W.burn = 1; },
+    tick(m, dt) {
+      m.next = (m.next || 0) - dt;
+      if (m.next > 0) return;
+      m.next = rand(0.12, 0.3);
+      const x = m.def.x + rand(-9, 9), y = rand(1, 6), z = rand(-5, -1);
+      flash(x, y, z, pick([0xffaa22, 0xff7a1a, 0xffe14a]), rand(3, 6), { tex: 'soft', life: 0.35 }); flash(x, y, z, 0xffffff, rand(1.5, 3), { life: 0.2 });
+      for (let i = 0; i < 4; i++) part(x, y, z, pick([0x8a5a2e, 0x3a2414, 0xffd23f]), rand(-6, 6), rand(2, 9), rand(0, 5), rand(0.15, 0.35), 1.2);
+    } },
+  washup: { level: 3, x: 52, cam: [0.4, 2.7, 10.4], at: [0.8, 0.6, -0.6], fov: 38,
+    cast: [['hero', -2.2, -0.4, 1, 'down', 1], [1, 0.8, 1.0, -1, 'down', 1], [2, 2.6, -1.3, 1, 'down', 1], ['crab', 5.4, 0.4, -1, 'walk', 0], ['crabSpit', 6.4, -1.9, -1, 'idle', 0, { v: 1 }]] },
+  crabs: { level: 3, x: 20, cam: [-0.4, 2.4, 10.6], at: [1.0, 1.25, -0.8], fov: 40,
+    cast: [['hero', -2.6, 0.5, 1, 'idle'], ['crab', 0.8, -0.6, -1, 'windup', 0.5], ['crab', 2.6, 1.2, -1, 'walk', 0, { v: 2 }], ['crabSpit', 4.0, -1.8, -1, 'windup', 0.6, { v: 1 }], ['crab', 5.4, 0.2, -1, 'idle', 0, { v: 1 }]] },
+  flyoff: { level: 3, x: 130, cam: [-1.6, 1.5, 11.5], at: [0.6, 2.5, -2], fov: 44,
+    cast: [['hero', -2.8, 0.6, 1, 'idle'], ['evilshark', 2.6, -2.4, 1, 'air', 0.5, { y: 3.0 }]],
+    tick(m) { const f = m.cast[1]; f.y = 3.0 + Math.sin(m.t * 2) * 0.15; part(f.x - 0.4, f.y + 1.6, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-5, -2), rand(-0.5, 0.5), 0.18, 0.45, true, 0); } },
+  crocs: { level: 4, x: 30, cam: [-1.0, 2.5, 10.6], at: [0.8, 1.4, -1.0], fov: 40,
+    cast: [['hero', -3.2, 0.6, 1, 'idle'], ['crocbot', 0.4, -0.8, -1, 'walk', 0], ['sharkbot', 2.0, 1.1, -1, 'windup', 0.6], ['crocbot', 3.6, -1.8, -1, 'windup', 0.5, { v: 1 }], ['crocbot', 5.0, 0.4, -1, 'walk', 0, { v: 2 }]] },
+  wreck: { level: 4, x: 130, cam: [-3.6, 1.5, 9.6], at: [1.0, 3.6, -6], fov: 40,
+    cast: [['hero', -3.2, 0.8, 1, 'idle']],
+    setup(W, m) {
+      if (W.smashFountain) W.smashFountain();
+      const R = makeSharkRobot(); R.burn(); R.root.position.set(m.def.x + 3, 6.2, -19); R.root.rotation.set(0.25, -Math.PI * 1.42, 0.12); R.thrust = 0.6; R.jaw = 0.3;
+      scene.add(R.root, R.shadow); m.R = R;
+    },
+    tick(m, dt) {
+      const R = m.R, p = R.root.position;
+      R.thrust = 0.3 + Math.random() * 0.7; p.y = 6.2 + Math.sin(m.t * 1.3) * 0.25; R.root.rotation.x = 0.25 + Math.sin(m.t * 5) * 0.06;
+      R.update(m.t, dt);
+      if (Math.random() < 0.6) smoke(p.x + rand(-2, 2), p.y + 1.5, p.z, rand(1.6, 2.6));
+      if (Math.random() < 0.06) flash(p.x + rand(-3, 3), p.y + rand(-1, 1), p.z + 1, 0xffaa22, rand(2, 4), { tex: 'soft', life: 0.25 });
+    } },
+  sewer: { level: 4, x: 124.4, cam: [3.6, 2.2, 4.8], at: [0.2, 1.9, -5.0], fov: 42,
+    cast: [['sharkpilot', 0, -5.0, 1, 'air', 0.5, { y: 0.7, yaw: -Math.PI / 2 - 0.3 }], ['hero', 4.8, -2.4, -1, 'walk', 0]],
+    setup(W) { if (W.smashFountain) W.smashFountain(); },
+    tick(m) { if (Math.random() < 0.3) part(m.def.x + rand(-0.9, 0.9), 0.3, -5.2 + rand(-0.5, 0.5), 0x7dff6b, 0, rand(1, 2.5), 0, 0.07, 0.6, true, 0); } },
+  end: { level: 4, x: 124.4, cam: [1.2, 1.2, 0.6], at: [0, 0.3, -5.0], fov: 34, cast: [],
+    setup(W) { if (W.smashFountain) W.smashFountain(); },
+    tick(m) { if (Math.random() < 0.4) part(m.def.x + rand(-0.9, 0.9), 0.3, -5.2 + rand(-0.5, 0.5), 0x7dff6b, 0, rand(1, 2.5), 0, 0.07, 0.7, true, 0); } },
+};
+
+function showCards(title, cards, next) {
+  G.story = { title, cards, i: 0, next };
+  setMode('story');
+  openCard();
+}
+
+function openCard() {
+  const S = G.story, c = S.cards[S.i], def = CARDS[c.card];
+  $('stitle').textContent = S.title;
+  $('scount').textContent = S.cards.length > 1 ? `${S.i + 1} / ${S.cards.length}` : '';
+  $('slines').innerHTML = c.lines.map((l) => `<p${c.big ? ' class="big"' : ''}>${l}</p>`).join('');
+  G.storyT = 0.7;                                   // brief lock so button-mashing does not skip the card
+  stageSet(def.level);
+  const W = G.world;
+  for (const b of W.breakables) if (Math.abs(b.x - def.x) < 10) b.mesh.visible = false;
+  const m = G.menu = { kind: 'card', def, t: 0 };
+  m.cast = def.cast.map(([who, dx, z, face, pose, p, o = {}]) => {
+    const base = who === 'hero' ? CHARACTERS[G.charIdx] : typeof who === 'number' ? CHARACTERS[(G.charIdx + who) % CHARACTERS.length] : BOSSES[who] || ENEMIES[who];
+    const look = base.variants ? { ...base.look, ...(base.looks ? base.looks[o.v || 0] : null), v: o.v || 0 } : base.look;
+    return extra({ ...base, look, boss: !!BOSSES[who] }, def.x + dx, z, face, pose, p, o);
+  });
+  G.camX = W.camX = W.heroX = def.x;
+  if (def.setup) def.setup(W, m);
+  G.white = 0.5;
+}
+
+function nextCard() {
+  const S = G.story;
+  if (++S.i < S.cards.length) { openCard(); return; }
+  G.story = null; G.menu = null;
+  S.next();
+}
+
+// runs the menu scene for this frame and aims the camera at it
+function updateMenu(dt) {
+  const m = G.menu, W = G.world;
+  G.time += dt; m.t += dt;
+  if (camera.view && m.kind !== 'card') camera.clearViewOffset();
+  if (m.kind === 'title') {
+    // glide along the street; a white flash covers the jump back to the start
+    const span = 104, x = 12 + ((m.t * 1.7) % span);
+    if (m.lastX !== undefined && x < m.lastX) G.white = 1;
+    m.lastX = x; G.camX = x;
+    camera.fov = 44; camera.position.set(x - 1, 2.3 + Math.sin(m.t * 0.4) * 0.25, 8.2); camera.lookAt(x + 5.5, 2.1, -2);
+  } else if (m.kind === 'select') {
+    m.selT += dt;
+    let t = m.selT % SHOW_T, pose = 'idle', p = 0;
+    for (const [n, d] of SHOW) { if (t < d) { pose = n; p = t / d; break; } t -= d; }
+    m.peds.forEach((q, i) => {
+      const f = q.f, sel = i === G.charIdx;
+      f.fwd += ((sel ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
+      f.z = f.fwd * 1.5; f.y = 0.3 * (1 - f.fwd) + Math.sin(f.fwd * Math.PI) * 0.3;
+      f.pose = sel && f.fwd > 0.9 ? pose : 'idle'; f.st = sel ? p : 0; f.bladeOn = sel && pose !== 'idle';
+      const k = sel ? 1 : 0.3;
+      q.ring.color.copy(q.col).multiplyScalar(k + (sel ? Math.sin(m.t * 6) * 0.15 : 0)); q.lit.opacity = sel ? 0.5 : 0.14;
+      if (sel) { m.beam.position.set(q.x, 3.5, f.z); m.beam.material.color.copy(q.col); m.halo.position.x = q.x; m.halo.material.color.copy(q.col); }
+    });
+    camera.fov = 38; camera.position.set(2.75, 2.5, 14.0); camera.lookAt(2.75, 1.2, 0.4);
+  } else {
+    const d = m.def, k = Math.min(1, m.t / 10), e = k * (2 - k) * 0.08;      // a slow push-in keeps the still alive
+    W.heroX = d.x; G.camX = d.x;
+    if (d.tick) d.tick(m, dt);
+    camera.fov = d.fov || 34;
+    camera.setViewOffset(RW, RH, 0, Math.round(RH * 0.065), RW, RH);          // centre the picture between the two strips
+    camera.position.set(d.x + d.cam[0] + (d.at[0] - d.cam[0]) * e, d.cam[1] + (d.at[1] - d.cam[1]) * e, d.cam[2] + (d.at[2] - d.cam[2]) * e);
+    camera.lookAt(d.x + d.at[0], d.at[1], d.at[2]);
+    if (W.roll) camera.rotateZ(W.roll);
+  }
+  camera.updateProjectionMatrix();
+  if (W) { W.camX = G.camX; W.update(dt); updateLamps(); }
+  updateParts(dt);
+  for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+  for (const f of G.fighters) { f.anim += dt; syncFighter(f); }
 }
 
 // ---------------------------------------------------------------- level setup
 function loadLevel(i) {
   clearScene();
-  G.lineup = null;
+  if (camera.view) camera.clearViewOffset();
+  G.menu = null;
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
   G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; $('boss').classList.remove('waves');
@@ -160,11 +355,21 @@ function loadLevel(i) {
   G.player = p;
   G.camX = 8;
   $('pname').textContent = c.name;
+  $('stage').style.setProperty('--hero', css(RING[c.id]));
+  $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
   $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}`;
   $('boss').classList.add('hide');
+  G.hits = 0; G.levelT = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
   setMode('play');
-  banner(`STAGE ${i + 1}`, G.level.name, 2.5);
+  $('banner').classList.add('hide'); G.bannerT = 0;
+  // the stage name slides in across the level
+  $('intro-n').textContent = `STAGE ${i + 1}`; $('intro-name').textContent = G.level.name;
+  $('intro').classList.remove('go'); void $('intro').offsetWidth; $('intro').classList.add('go');
 }
+
+const css = (c) => '#' + c.toString(16).padStart(6, '0');
+const HUD = { score: null, lives: null };
+function bossFace(url, name) { $('bface').style.backgroundImage = `url(${url})`; $('bossname').textContent = name; G.bossGhost = 1; }
 
 // Each hero's basic attacks. Timing, damage and the extra effect that fires on the hit.
 const COMBOS = {
@@ -367,26 +572,31 @@ const MOVES = {
 function startGame(levelIdx = 0) {
   G.score = 0; G.lives = 2; G.power = 0;
   const L = LEVELS[levelIdx];
-  showStory(`STAGE ${levelIdx + 1}: ${L.name}`, L.intro, () => loadLevel(levelIdx));
+  showCards(`STAGE ${levelIdx + 1}: ${L.name}`, L.intro, () => loadLevel(levelIdx));
 }
 
 function levelComplete() {
   if (G.mode !== 'play') return;
   setMode('clear');
-  G.clearT = 3.4;
+  G.clearT = 0;
   const p = G.player;
   if (isTarget(p) && p.y <= 0) { setState(p, 'victory'); p.vx = p.vz = 0; p.face = 1; }
-  banner('STAGE CLEAR!', `SCORE ${G.score}`, 3);
+  const secs = Math.round(G.levelT), h = G.hits;
+  $('clscore').textContent = String(G.score).padStart(6, '0');
+  $('cltime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  $('clhits').textContent = h;
+  $('clrank').textContent = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
+  $('banner').classList.add('hide'); G.bannerT = 0;
   sfx('super');
 }
 
 function afterClear() {
   const L = G.level, n = G.levelIdx + 1;
-  showStory(n < LEVELS.length ? 'STAGE CLEAR' : 'THE END?', L.outro, () => {
+  showCards(n < LEVELS.length ? 'STAGE CLEAR' : 'THE END?', L.outro, () => {
     if (n < LEVELS.length) {
       const N = LEVELS[n];
-      showStory(`STAGE ${n + 1}: ${N.name}`, N.intro, () => loadLevel(n));
-    } else { buildLineup(); setMode('title'); }
+      showCards(`STAGE ${n + 1}: ${N.name}`, N.intro, () => loadLevel(n));
+    } else { buildTitle(); setMode('title'); }
   });
 }
 
@@ -424,8 +634,22 @@ function spawnEnemy(type, x, z, entering) {
   return f;
 }
 
+// a little health bar that shows over a regular enemy for a moment after it is hit
+const FOE_BACK = new THREE.SpriteMaterial({ color: 0x07070d, depthTest: false, fog: false });
+const FOE_FILL = [0xff4a3a, 0xffc21f, 0x6be04a].map((color) => new THREE.SpriteMaterial({ color, depthTest: false, fog: false }));
+function showFoeBar(f) {
+  if (!f.bar) {
+    const back = new THREE.Sprite(FOE_BACK), fill = new THREE.Sprite(FOE_FILL[2]);
+    fill.center.set(0, 0.5); back.renderOrder = 8; fill.renderOrder = 9;
+    scene.add(back, fill);
+    f.bar = { back, fill };
+  }
+  f.barT = 1.8;
+}
+
 function removeFighter(f) {
   f.alive = false;
+  if (f.bar) { scene.remove(f.bar.back, f.bar.fill); f.bar = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
 }
@@ -481,6 +705,7 @@ function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
   t.hp -= dmg; t.flashT = 0.1;
+  if (t.isPlayer) G.hits++; else if (t.team === 'enemy' && !t.boss) showFoeBar(t);
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
   if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
@@ -1729,7 +1954,7 @@ function startArena(a) {
   G.cine = { t: 0, dur: 2.2, f: b };                           // the camera pushes in on the boss for its entrance
   G.boss = b;
   $('boss').classList.remove('hide');
-  $('bossname').textContent = b.def.name;
+  bossFace(portrait(renderer, b.def.look, 0xc01818), b.def.name);
   banner(a.type === 'mid' ? 'MID BOSS' : 'BOSS', b.def.name, 2.2);
   sfx('warn');
   if (a.type === 'boss') queueWave(a, [L.mooks[0], L.mooks[1]]);
@@ -1782,7 +2007,8 @@ function startFinale(a) {
     light: { x: a.cx, y: 2.6, z: 1.5, color: 0xfff2c0, power: 0 },
   };
   G.world.lights.push(G.finale.light);
-  $('boss').classList.remove('hide'); $('boss').classList.add('waves'); $('bossname').textContent = 'SHARK ROBOT';
+  $('boss').classList.remove('hide'); $('boss').classList.add('waves');
+  bossFace(snapshot(renderer, 'robot', makeSharkRobot().root, [4.0, 0, 0], [7.4, 1.2, 8.6], 0xc01818), 'SHARK ROBOT');
   banner('FINAL BOSS', 'FLYING EVIL SHARK ROBOT', 3);
   sfx('flyover');
 }
@@ -1915,7 +2141,7 @@ function updateFinale(dt) {
           const s = seatOf(R);
           const b = spawnEnemy('sharkpilot', s.x, s.z, 'bay');
           b.y = s.y; b.state = 'air'; b.bayT = 0; b.bay = [s.x, s.y, s.z, F.cx - 2.4, -1.2, 1.0, 2.6]; b.cd = 1.6;
-          G.boss = b; $('bossname').textContent = b.def.name; $('boss').classList.remove('waves');
+          G.boss = b; bossFace(portrait(renderer, b.def.look, 0xc01818), b.def.name); $('boss').classList.remove('waves');
           G.cine = { t: 0, dur: 2.0, f: b };
           F.ph = 'duel'; F.t = 0; banner('EVIL SHARK', 'comes out to fight!', 2.2); sfx('warn');
         }
@@ -2085,7 +2311,7 @@ function syncFighter(f) {
   const r = f.rig.root;
   const rise = f.state === 'rise' ? -1.9 * (1 - f.st / f.dur) : 0;
   r.position.set(f.x, f.y + rise - (f.sink || 0), f.z);
-  r.rotation.y = f.face > 0 ? 0 : Math.PI;
+  r.rotation.y = f.yaw ?? (f.face > 0 ? 0 : Math.PI);
   const [pose, p] = poseOf(f);
   poseRig(f.rig, pose, f.anim, p);
   setFlash(f.rig, f.flashT > 0 || (f.telegraph && Math.floor(G.time * 14) % 2 === 0));
@@ -2102,8 +2328,18 @@ function syncFighter(f) {
     f.ring.material.opacity = (0.55 + 0.2 * Math.sin(G.time * 3)) * Math.max(0, 1 - f.y * 0.5);
     f.ring.visible = f.state !== 'dead';
   }
+  if (f.bar) {
+    f.barT -= 1 / 60;
+    const on = f.barT > 0 && f.alive && f.state !== 'dead', k = clamp(f.hp / f.maxHp, 0, 1), w = 1.05, y = f.y + 2.2 * f.scale + (f.def.look.kind === 'crab' ? -0.5 : 0);
+    f.bar.back.visible = f.bar.fill.visible = on;
+    if (on) {
+      f.bar.back.position.set(f.x, y, f.z); f.bar.back.scale.set(w + 0.07, 0.17, 1);
+      f.bar.fill.position.set(f.x - w / 2, y, f.z); f.bar.fill.scale.set(Math.max(0.001, w * k), 0.1, 1);
+      f.bar.fill.material = FOE_FILL[k > 0.6 ? 2 : k > 0.3 ? 1 : 0];
+    }
+  }
   const tags = f.rig.tags;
-  if (tags.blade) { const on = f.state === 'attack' || (f.state === 'air' && f.airAtk) || f.state === 'victory'; for (const m of tags.blade) m.visible = on; }
+  if (tags.blade) { const on = f.bladeOn || f.state === 'attack' || (f.state === 'air' && f.airAtk) || f.state === 'victory'; for (const m of tags.blade) m.visible = on; }
   if (tags.flame) for (const m of tags.flame) { m.visible = true; m.scale.y = 0.7 + Math.random() * 0.6; }
   if (tags.jet) { const on = f.y > 0.05 || f.state === 'super' || (f.state === 'attack' && f.atk.lunge > 7); for (const m of tags.jet) { m.visible = on; m.scale.y = 0.75 + Math.random() * 0.5; } }
   // glowing parts (goggles, chest emblem) burn brighter as the power bar fills
@@ -2127,6 +2363,7 @@ function updateLamps() {
 
 function updatePlay(dt) {
   G.time += dt;
+  if (G.mode === 'play') G.levelT += dt;
   const p = G.player, W = G.world, A = W.arenas;
   // camera + walkable range
   const next = A[G.arenaIdx];
@@ -2159,20 +2396,27 @@ function updatePlay(dt) {
 
 const SEGS = [...document.querySelectorAll('#bosssegs i')];
 function updateHud() {
-  const p = G.player;
-  $('hpfill').style.width = clamp((p.hp / p.maxHp) * 100, 0, 100) + '%';
+  const p = G.player, hp = clamp(p.hp / p.maxHp, 0, 1), max = G.power >= 100;
+  // the white part of a bar is the health just lost; it drains away a moment after the hit
+  G.hpGhost = hp >= G.hpGhost ? hp : Math.max(hp, G.hpGhost - 0.006);
+  $('hpfill').style.width = hp * 100 + '%'; $('hpghost').style.width = G.hpGhost * 100 + '%';
   $('pwfill').style.width = G.power + '%';
-  $('pw').classList.toggle('max', G.power >= 100);
-  $('pwlabel').textContent = G.power >= 100 ? 'POWER MAX!' : 'POWER';
-  $('lives').textContent = `LIVES x${G.lives}`;
-  $('score').textContent = `SCORE ${G.score}`;
+  $('pw').classList.toggle('max', max); $('pwlabel').classList.toggle('max', max);
+  $('pwlabel').textContent = max ? 'POWER MAX!' : 'POWER';
+  if (G.mode === 'play') document.body.dataset.power = max ? 'max' : '';
+  if (HUD.lives !== G.lives) { HUD.lives = G.lives; $('lives').textContent = `x${G.lives}`; }
+  if (HUD.score !== G.score) { HUD.score = G.score; $('score').innerHTML = `<small>SCORE</small>${String(G.score).padStart(6, '0')}`; }
   const F = G.finale;
   if (F && $('boss').classList.contains('waves')) {
     // the robot's bar is five segments, one for each wave, emptying from the right
     const a = G.arena, left = a ? a.queue.length + G.fighters.filter((f) => f.team === 'enemy' && f.alive).length : 0;
     const now = F.ph === 'wave' ? 0.3 + 0.7 * clamp(left / F.total, 0, 1) : F.ph === 'missiles' ? 0.3 * (1 - F.shots / Math.max(1, F.list.length)) : 1;
     SEGS.forEach((el, i) => { const w = 5 - i; el.style.width = (w < F.wave || F.ph === 'slam' ? 0 : w === F.wave ? now : 1) * 100 + '%'; });
-  } else if (G.boss) $('bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%';
+  } else if (G.boss) {
+    const k = clamp(G.boss.hp / G.boss.maxHp, 0, 1);
+    G.bossGhost = k >= G.bossGhost ? k : Math.max(k, G.bossGhost - 0.006);
+    $('bossfill').style.width = k * 100 + '%'; $('bossghost').style.width = G.bossGhost * 100 + '%';
+  }
   if (G.bannerT > 0) { G.bannerT -= 1 / 60; if (G.bannerT <= 0) $('banner').classList.add('hide'); }
 }
 
@@ -2188,7 +2432,7 @@ function frame(now) {
   if (input.pressed('mute')) toggleMute();
   switch (G.mode) {
     case 'title':
-      if (input.any()) { sfx('ui'); showSelect(); setMode('select'); }
+      if (input.any()) { sfx('ui'); buildSelect(); setMode('select'); }
       break;
     case 'select':
       if (input.pressed('left')) { G.charIdx = (G.charIdx + CHARACTERS.length - 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
@@ -2197,7 +2441,7 @@ function frame(now) {
       break;
     case 'story':
       G.storyT -= dt;
-      if (G.storyT <= 0 && input.any()) { sfx('ui'); const n = G.storyNext; G.storyNext = null; n && n(); }
+      if (G.storyT <= 0 && input.any()) { sfx('ui'); nextCard(); }
       break;
     case 'play':
       if (input.pressed('pause')) { setMode('pause'); break; }
@@ -2205,8 +2449,8 @@ function frame(now) {
       break;
     case 'clear':
       updatePlay(dt);
-      G.clearT -= dt;
-      if (G.clearT <= 0) afterClear();
+      G.clearT += dt;
+      if (G.clearT > 9 || (G.clearT > 2.2 && input.any())) afterClear();      // stays up long enough to read; a button moves on
       break;
     case 'pause':
       if (input.pressed('pause') || input.pressed('start')) setMode('play');
@@ -2217,14 +2461,8 @@ function frame(now) {
   }
   input.endFrame();
 
-  if (G.lineup) {
-    G.time += dt;
-    const sel = G.mode === 'select';
-    G.lineCam += ((sel ? (G.charIdx - 2.5) * 2.4 : Math.sin(G.time * 0.3) * 3) - G.lineCam) * Math.min(1, dt * 6);
-    camera.fov = 38; camera.updateProjectionMatrix();
-    camera.position.set(G.lineCam, sel ? 1.6 : 2.4, sel ? 7.5 : 9.5);
-    camera.lookAt(G.lineCam, sel ? 0.2 : 1.2, 0);
-    G.lineup.forEach((r, i) => poseRig(r, sel && i === G.charIdx ? 'dance' : 'idle', G.time + i, 0));
+  if (G.menu) {
+    updateMenu(dt);
   } else if (G.player) {
     for (const f of G.fighters) syncFighter(f);
     updateHud();
@@ -2255,12 +2493,15 @@ function frame(now) {
 
 // ---------------------------------------------------------------- boot
 initInput(initAudio);
-buildLineup();
+paintLogo($('logo'));
+buildTitle();
 setMode('title');
 const q = new URLSearchParams(location.search);
 if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length - 1);
 // testing shortcuts: ?level=3 starts on stage 3, &char=0..5 picks the fighter, &arena=5 skips to that fight (5 = final boss)
-if (q.has('level')) {
+if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });
+else if (q.has('select')) { buildSelect(); setMode('select'); }
+else if (q.has('level')) {
   loadLevel(clamp((+q.get('level') || 1) - 1, 0, LEVELS.length - 1));
   if (q.has('arena')) {
     G.arenaIdx = clamp(+q.get('arena') || 0, 0, 5);
