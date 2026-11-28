@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-All characters are **placeholder low-poly models** for now. The look is PS1-era: faceted jointed fighters, 480x270 rendering, vertex wobble, 15-bit dithering and baked-style coloured light pools.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. The Fish and Neon Retro City are finished to the full standard as the look test; the other heroes, enemies and stages follow.
 
 ## Play
 
@@ -34,7 +34,9 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 ## Where things live
 
 - `src/data.js` - characters, enemies, bosses, levels and story text. Start here to rename or rebalance.
-- `src/models.js` - the placeholder box rig and animations. Swap `makeRig()` for real models later.
-- `src/world.js` - level scenery, spawners and breakables.
+- `src/models.js` - character models, painted texture atlases, outlines and the blended animation system.
+- `src/world.js` - level scenery, spawners and breakables for stages 2 to 4.
+- `src/city.js` - Neon Retro City and Beachside City: storefronts, neon, vans, bikes and detailed props.
+- `src/kit.js` - shared stage helpers (textures, ground planes, lights).
 - `src/main.js` - game loop, combat, AI, bosses, hazards and HUD.
 - `vendor/` - three.js r170 (MIT).

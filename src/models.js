@@ -1,16 +1,16 @@
-// Placeholder low-poly characters in a PS1-era style (tapered prism limbs, faceted shading). Every fighter in the game uses the same rig,
-// so real models can replace makeRig() later without touching gameplay code.
+// Low-poly characters in a polished PS1-to-PS2 style. Every fighter uses the same jointed rig. Parts are built from simple
+// shapes, then baked into one mesh per bone (vertex colours plus an optional painted texture atlas) with a dark outline shell.
 import * as THREE from 'three';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const ICO = new THREE.IcosahedronGeometry(0.5, 0);
+const ICO = new THREE.IcosahedronGeometry(0.5, 1);
 const mats = new Map();
 
 export function M(color, glow = false) {
   const key = color + (glow ? 'g' : '');
   let m = mats.get(key);
   if (!m) {
-    m = glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color, flatShading: true });
+    m = glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color });
     mats.set(key, m);
   }
   return m;
@@ -34,16 +34,17 @@ export const WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
 const geos = new Map();
 function cyl(rt, rb, h, seg) {
-  const k = `c${rt},${rb},${h},${seg}`;
-  if (!geos.has(k)) geos.set(k, new THREE.CylinderGeometry(rt, rb, h, seg));
+  const n = seg >= 5 ? 8 : seg;                    // round limbs get 8 sides; 3 and 4 stay as prisms and spikes
+  const k = `c${rt},${rb},${h},${n}`;
+  if (!geos.has(k)) geos.set(k, new THREE.CylinderGeometry(rt, rb, h, n));
   return geos.get(k);
 }
 function sph(r, half) {
   const k = `s${r},${half}`;
-  if (!geos.has(k)) geos.set(k, new THREE.SphereGeometry(r, 7, half ? 3 : 5, 0, Math.PI * 2, 0, half ? Math.PI / 2 : Math.PI));
+  if (!geos.has(k)) geos.set(k, new THREE.SphereGeometry(r, 10, half ? 4 : 7, 0, Math.PI * 2, 0, half ? Math.PI / 2 : Math.PI));
   return geos.get(k);
 }
-// tapered low-poly prism (the PS1-era limb shape)
+// tapered low-poly limb segment
 export function P(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 6, glow = false) {
   const m = new THREE.Mesh(cyl(rt, rb, h, seg), M(color, glow));
   m.position.set(x, y, z);
@@ -55,62 +56,225 @@ function dome(r, color, x, y, z, half = true, glow = false) {
   return m;
 }
 
+// ---------------------------------------------------------------- baking: many parts -> one mesh per bone
+const LIT = new THREE.MeshLambertMaterial({ vertexColors: true });
+const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
+// dark outline: the same geometry drawn inside-out and pushed slightly outwards
+const OUTLINE = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: { w: { value: 0.026 } },
+  vertexShader: 'attribute vec3 odir; uniform float w; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position + odir * w, 1.0); }',
+  fragmentShader: 'void main() { gl_FragColor = vec4(0.03, 0.02, 0.05, 1.0); }',
+});
+const BONES = ['body', 'upper', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'kneeL', 'kneeR'];
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3(), _nm = new THREE.Matrix3();
+
+function mergeParts(parts) {
+  const pos = [], nor = [], uv = [], col = [], od = [];
+  for (const [mesh, m] of parts) {
+    const g = mesh.geometry, PA = g.attributes.position, NA = g.attributes.normal, UA = g.attributes.uv, I = g.index;
+    if (!g.boundingBox) g.computeBoundingBox();
+    g.boundingBox.getCenter(_c).applyMatrix4(m);
+    const cx = _c.x, cy = _c.y, cz = _c.z;
+    _nm.getNormalMatrix(m);
+    const c = mesh.material.color, tex = mesh.userData.tex, cap = mesh.userData.cap || c;
+    const isCyl = g.type === 'CylinderGeometry';
+    const n = I ? I.count : PA.count;
+    for (let i = 0; i < n; i++) {
+      const k = I ? I.getX(i) : i;
+      _v.fromBufferAttribute(PA, k).applyMatrix4(m);
+      pos.push(_v.x, _v.y, _v.z);
+      _v.set(_v.x - cx, _v.y - cy, _v.z - cz).normalize();
+      od.push(_v.x, _v.y, _v.z);
+      const flatCap = isCyl && Math.abs(NA.getY(k)) > 0.99;
+      _n.fromBufferAttribute(NA, k).applyMatrix3(_nm).normalize();
+      nor.push(_n.x, _n.y, _n.z);
+      if (tex && !flatCap) { uv.push(tex[0] + UA.getX(k) * (tex[2] - tex[0]), tex[1] + UA.getY(k) * (tex[3] - tex[1])); col.push(1, 1, 1); }
+      else { uv.push(0.985, 0.015); const cc = tex ? cap : c; col.push(cc.r, cc.g, cc.b); }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('odir', new THREE.Float32BufferAttribute(od, 3));
+  return geo;
+}
+
+function bake(bones, litMat) {
+  const set = new Set(bones);
+  for (const bone of bones) {
+    const lit = [], glow = [], kill = [];
+    const walk = (o, mat) => {
+      for (const c of o.children) {
+        if (set.has(c)) continue;
+        c.updateMatrix();
+        const m = new THREE.Matrix4().multiplyMatrices(mat, c.matrix);
+        if (c.isMesh && !c.userData.keep) { (c.material.isMeshBasicMaterial ? glow : lit).push([c, m]); kill.push(c); }
+        walk(c, m);
+      }
+    };
+    walk(bone, new THREE.Matrix4());
+    for (const c of kill) c.parent.remove(c);
+    if (lit.length) {
+      const g = mergeParts(lit);
+      const mesh = new THREE.Mesh(g, litMat);
+      mesh.castShadow = true;
+      bone.add(mesh);
+      const shell = new THREE.Mesh(g, OUTLINE);
+      shell.userData.outline = true;
+      bone.add(shell);
+    }
+    if (glow.length) bone.add(new THREE.Mesh(mergeParts(glow), GLOW));
+  }
+}
+
+// ---------------------------------------------------------------- painted texture atlases (128 x 128, one per character)
+const atlases = new Map();
+function atlas(kind) {
+  if (atlases.has(kind)) return atlases.get(kind);
+  const S = 128, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+  const rects = PAINT[kind](g);
+  g.fillStyle = '#fff'; g.fillRect(S - 4, 0, 4, S); g.fillRect(S - 4, S - 4, 4, 4);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+  const rect = {};
+  for (const [name, [x, y, w, h]] of Object.entries(rects)) rect[name] = [(x + 0.5) / S, 1 - (y + h - 0.5) / S, (x + w - 0.5) / S, 1 - (y + 0.5) / S];
+  const a = { rect, mat: new THREE.MeshLambertMaterial({ vertexColors: true, map: t }) };
+  atlases.set(kind, a);
+  return a;
+}
+
+const PAINT = {
+  // The Fish: face, chest armour, belt, ribbed arms, gauntlets, shin guards and thigh panels
+  fish(g) {
+    const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const poly = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
+    const SKIN = '#d9a070', HAIR = '#5a5048', BLK = '#22242a', LINE = '#3d414c', GOLD = '#e0a81c', GOLD2 = '#a87a10', TEAL = '#35d8d0', TEAL2 = '#1f9a96';
+    // face: wraps the whole head, the front is the middle column
+    R(SKIN, 0, 0, 64, 64); R('#c98f60', 0, 46, 64, 18);
+    R(HAIR, 0, 0, 64, 15); R(HAIR, 0, 0, 7, 40); R(HAIR, 57, 0, 7, 40); R('#4a423c', 0, 0, 64, 3);                // hair on top and at the back
+    for (const x of [16, 48]) { R(HAIR, x - 5, 15, 6, 12); R('#c98f60', x - 1, 26, 5, 8); R('#a8734a', x, 28, 2, 4); R('#c98f60', x - 9, 40, 20, 2); }   // sideburns, ears, jaw line
+    R('#e39a80', 22, 37, 4, 2); R('#e39a80', 38, 37, 4, 2);                       // cheeks
+    R('#5a2a1a', 25, 40, 14, 6); R('#ffffff', 26, 41, 12, 3); R('#b8553f', 27, 44, 10, 1);   // grin
+    R('#5a2a1a', 24, 39, 2, 2); R('#5a2a1a', 38, 39, 2, 2); R('#c98f60', 30, 50, 4, 1);
+    // chest: black suit, gold collar and V, teal side panels, panel lines
+    R(BLK, 64, 0, 60, 64);
+    R(GOLD, 64, 0, 60, 7); R(GOLD2, 64, 7, 60, 1);
+    poly(GOLD, [[68, 7], [92, 7], [80, 30]]); poly(BLK, [[72, 7], [88, 7], [80, 23]]); poly(TEAL, [[74, 9], [86, 9], [80, 21]]);
+    for (const x of [64, 92, 119]) { R(TEAL, x, 22, x === 92 ? 9 : 5, 26); R(GOLD, x, 20, x === 92 ? 9 : 5, 2); R(GOLD, x, 48, x === 92 ? 9 : 5, 2); }
+    R(LINE, 71, 36, 18, 1); R(LINE, 80, 32, 1, 20); R(LINE, 71, 44, 18, 1);
+    R(GOLD, 70, 53, 20, 6); R(GOLD2, 70, 58, 20, 1); R(BLK, 78, 54, 4, 4);
+    R(GOLD, 109, 8, 5, 46); R(GOLD2, 111, 8, 1, 46); R(LINE, 100, 30, 9, 1); R(LINE, 114, 30, 6, 1);
+    // belt: teal squares between gold rails, black buckle at the front
+    R('#15161a', 0, 64, 64, 16); R(GOLD, 0, 64, 64, 2); R(GOLD, 0, 78, 64, 2);
+    for (let x = 1; x < 64; x += 8) R(TEAL, x, 68, 6, 8);
+    R('#15161a', 12, 66, 8, 12); R(GOLD, 13, 67, 6, 1); R(GOLD, 13, 76, 6, 1);
+    // ribbed upper arm
+    R(BLK, 0, 80, 32, 48); for (let y = 84; y < 120; y += 7) R(LINE, 0, y, 32, 3); R(GOLD, 0, 122, 32, 3);
+    // gauntlet
+    R(TEAL, 32, 80, 32, 48); R(TEAL2, 32, 96, 32, 2); R(TEAL2, 32, 106, 32, 2); R(GOLD, 32, 80, 32, 6); R(GOLD, 32, 120, 32, 8); R(GOLD2, 32, 86, 32, 1);
+    // shin guard: teal front, black back, gold edging
+    R(BLK, 64, 64, 32, 64); R(TEAL, 64, 64, 17, 64); R(GOLD, 64, 64, 17, 5); R(GOLD, 80, 64, 2, 64); R(GOLD, 64, 64, 1, 64);
+    poly(BLK, [[64, 76], [72, 86], [80, 76], [80, 70], [72, 80], [64, 70]]); R(TEAL2, 64, 110, 17, 2); R(GOLD, 64, 122, 17, 6);
+    // thigh: black with a teal chevron edged in gold
+    R(BLK, 96, 64, 28, 64);
+    poly(GOLD, [[96, 84], [110, 72], [124, 84], [124, 98], [110, 86], [96, 98]]); poly(TEAL, [[96, 87], [110, 75], [124, 87], [124, 95], [110, 83], [96, 95]]);
+    R(LINE, 96, 108, 28, 1); R(GOLD2, 96, 64, 28, 2);
+    return { face: [0, 0, 64, 64], chest: [64, 0, 60, 64], belt: [0, 64, 64, 16], rib: [0, 80, 32, 48], gaunt: [32, 80, 32, 48], shin: [64, 64, 32, 64], thigh: [96, 64, 28, 64] };
+  },
+};
+
 // Model faces +X. Width is along Z. Joints swing by rotating around Z.
 // Limbs are two tapered segments each (shoulder/elbow, hip/knee) so fighters can hold a real stance.
+const templates = new Map();
+const STYLES = { fish: 'fish' };
+
 export function makeRig(look) {
+  const key = JSON.stringify(look);
+  if (!templates.has(key)) templates.set(key, buildRig(look));
+  const root = templates.get(key).clone(true);
+  const rig = { root, weapon: !!look.weapon, style: STYLES[look.kind] || null, flashed: false, meshes: [], pulse: [] };
+  for (const n of BONES) rig[n] = root.getObjectByName(n);
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.outline) return;
+    if (o.userData.pulse) { o.material = o.material.clone(); rig.pulse.push({ mat: o.material, base: o.material.color.clone() }); }
+    o.userData.m = o.material;
+    rig.meshes.push(o);
+  });
+  return rig;
+}
+
+function buildRig(look) {
   const L = { skin: 0xe0a070, shirt: 0x888888, pants: 0x333344, shoes: 0x222222, wide: 1, armLen: 1, fist: 1, legLen: 1, scale: 1, ...look };
+  const grp = (name) => { const g = new THREE.Group(); g.name = name; return g; };
   const root = new THREE.Group();
-  const body = new THREE.Group();
+  const body = grp('body');
   root.add(body);
   const hipY = 0.92 * L.legLen, seg = 0.46 * L.legLen;
+  let litMat = LIT;
+  const thighs = [], shinParts = [], upperArms = [], foreParts = [];
 
-  const mkLeg = (s) => {
-    const hip = new THREE.Group();
+  const mkLeg = (s, n) => {
+    const hip = grp('leg' + n);
     hip.position.set(0, hipY, s * 0.17 * L.wide);
-    hip.add(P(0.17, 0.13, seg, L.pants, 0, -seg / 2, 0, 5));
-    const knee = new THREE.Group();
+    thighs.push(P(0.17, 0.135, seg, L.pants, 0, -seg / 2, 0, 8));
+    hip.add(thighs.at(-1));
+    const knee = grp('knee' + n);
     knee.position.y = -seg;
-    knee.add(P(0.13, 0.095, seg - 0.06, L.pants, 0, -(seg - 0.06) / 2, 0, 5));
-    knee.add(B(0.44, 0.15, 0.26, L.shoes, 0.08, -seg + 0.075, 0));
+    knee.add(Ball(0.128, L.pants));
+    shinParts.push(P(0.135, 0.1, seg - 0.06, L.pants, 0, -(seg - 0.06) / 2, 0, 8));
+    knee.add(shinParts.at(-1));
+    knee.add(B(0.44, 0.12, 0.26, L.shoes, 0.08, -seg + 0.09, 0));
+    knee.add(B(0.46, 0.04, 0.28, 0x121216, 0.08, -seg + 0.02, 0));
     hip.add(knee);
     body.add(hip);
     return [hip, knee];
   };
-  const [legL, kneeL] = mkLeg(-1), [legR, kneeR] = mkLeg(1);
+  const [legL, kneeL] = mkLeg(-1, 'L'), [legR, kneeR] = mkLeg(1, 'R');
 
-  const upper = new THREE.Group();
+  const upper = grp('upper');
   upper.position.y = hipY;
   body.add(upper);
   const flat = (m) => { m.scale.x = 0.62; m.scale.z = L.wide; return m; };
   upper.add(flat(P(0.3, 0.27, 0.24, L.pants, 0, 0.08, 0)));
-  upper.add(flat(P(0.42, 0.3, 0.6, L.shirt, 0, 0.5, 0)));
+  const chest = flat(P(0.42, 0.3, 0.6, L.shirt, 0, 0.5, 0));
+  upper.add(chest);
   upper.add(P(0.09, 0.1, 0.1, L.skin, 0, 0.84, 0));
   // a band wrapped around the tapered chest (belts, stripes, ribs)
   const band = (y, h, c, glow = false) => { const r = (0.3 + ((y - 0.2) / 0.6) * 0.12) * 1.06; upper.add(flat(P(r, r, h, c, 0, y, 0, 6, glow))); };
 
-  const head = new THREE.Group();
+  const head = grp('head');
   head.position.set(0, 0.84, 0);
   const skull = dome(0.24, L.skin, 0, 0.25, 0, false);
   skull.scale.y = 1.12;
   head.add(skull);
   upper.add(head);
 
-  const mkArm = (s) => {
-    const sh = new THREE.Group();
+  const mkArm = (s, n) => {
+    const sh = grp('arm' + n);
     sh.position.set(0, 0.72, s * (0.4 * L.wide + 0.1));
     const a = new THREE.Group();
     a.scale.y = L.armLen;
-    a.add(P(0.13, 0.1, 0.36, L.sleeve ?? L.shirt, 0, -0.18, 0, 5));
-    const elbow = new THREE.Group();
+    a.add(Ball(0.138, L.sleeve ?? L.shirt));
+    upperArms.push(P(0.13, 0.1, 0.36, L.sleeve ?? L.shirt, 0, -0.18, 0, 8));
+    a.add(upperArms.at(-1));
+    const elbow = grp('fore' + n);
     elbow.position.y = -0.36;
-    elbow.add(P(0.1, 0.085, 0.32, L.fore ?? L.skin, 0, -0.16, 0, 5));
+    elbow.add(Ball(0.104, L.fore ?? L.skin));
+    foreParts.push(P(0.1, 0.085, 0.32, L.fore ?? L.skin, 0, -0.16, 0, 8));
+    elbow.add(foreParts.at(-1));
     elbow.add(Ball(0.15 * L.fist, L.fistColor ?? L.skin, 0, -0.4, 0));
     a.add(elbow);
     sh.add(a);
     upper.add(sh);
     return [sh, elbow];
   };
-  const [armL, foreL] = mkArm(-1), [armR, foreR] = mkArm(1);
+  const [armL, foreL] = mkArm(-1, 'L'), [armR, foreR] = mkArm(1, 'R');
 
   const eyes = (c = 0x111111, glow = false) => {
     head.add(B(0.05, 0.07, 0.08, c, 0.215, 0.29, 0.09, glow));
@@ -135,15 +299,52 @@ export function makeRig(look) {
   const hood = (c) => { head.add(dome(0.29, c, -0.05, 0.25, 0)); head.add(P(0.29, 0.25, 0.2, c, -0.07, 0.16, 0)); };
 
   switch (L.kind) {
-    case 'fish':
-      hair(0x5a5048);
-      for (const z of [-0.1, 0.1]) { head.add(Ball(0.085, 0x15161a, 0.19, 0.3, z)); head.add(Ball(0.06, 0x35e8e0, 0.225, 0.3, z, true)); }
-      upper.add(B(0.36, 0.18, 0.98, GOLD, 0, 0.76, 0)); pads(GOLD, 0.2);   // gold shoulder armour
-      upper.add(B(0.1, 0.3, 0.5, GOLD, 0.24, 0.6, 0));
-      upper.add(B(0.06, 0.16, 0.2, 0x35e8e0, 0.3, 0.6, 0, true));       // teal chest triangle
-      band(0.24, 0.1, 0x35d8d0); band(0.34, 0.06, GOLD);
-      shins(0x35d8d0); cuffs(GOLD);
+    case 'fish': {
+      // Built to the full standard: painted textures, layered gold armour, glowing goggles and chest triangle.
+      const TEAL = 0x35d8d0, LENS = 0x5ff5ee, BLK = 0x1c1d22, DARK = 0x15161a, HAIR = 0x5a5048;
+      const A = atlas('fish');
+      litMat = A.mat;
+      const tx = (m, r, cap) => { m.userData.tex = A.rect[r]; if (cap !== undefined) m.userData.cap = new THREE.Color(cap); return m; };
+      const live = (m, c) => { m.material = new THREE.MeshBasicMaterial({ color: c }); m.userData.keep = true; m.userData.pulse = true; return m; };
+      tx(skull, 'face'); tx(chest, 'chest', BLK);
+      thighs.forEach((m) => tx(m, 'thigh', BLK)); shinParts.forEach((m) => tx(m, 'shin', BLK));
+      upperArms.forEach((m) => tx(m, 'rib', BLK)); foreParts.forEach((m) => tx(m, 'gaunt', TEAL));
+      // head: swept-back hair, ears, nose, goggles
+      head.add(dome(0.257, HAIR, -0.015, 0.3, 0));
+      for (const z of [-0.11, 0, 0.11]) { const h = B(0.36, 0.09, 0.1, HAIR, -0.07, 0.53 - Math.abs(z) * 0.5, z); h.rotation.z = 0.3; head.add(h); }
+      head.add(B(0.07, 0.08, 0.06, L.skin, 0.245, 0.2, 0));
+      for (const z of [-0.24, 0.24]) head.add(B(0.07, 0.1, 0.04, L.skin, 0, 0.26, z));
+      head.add(P(0.25, 0.25, 0.07, DARK, 0, 0.31, 0, 8));                           // goggle strap
+      head.add(B(0.05, 0.03, 0.1, DARK, 0.225, 0.31, 0));
+      for (const z of [-0.105, 0.105]) {
+        head.add(P(0.092, 0.092, 0.09, DARK, 0.2, 0.31, z, 8).rotateZ(Math.PI / 2));
+        head.add(live(P(0.066, 0.066, 0.03, LENS, 0.243, 0.31, z, 8, true).rotateZ(Math.PI / 2), LENS));
+      }
+      // torso: gold collar, V plates, layered shoulder armour, glowing chest triangle, belt
+      upper.add(P(0.14, 0.17, 0.1, GOLD, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        const v = B(0.1, 0.34, 0.16, GOLD, 0.2, 0.67, s * 0.12); v.rotation.x = s * 0.5; upper.add(v);
+        const p1 = B(0.42, 0.1, 0.42, GOLD, 0, 0.86, s * 0.5); p1.rotation.x = s * 0.35; upper.add(p1);
+        const p2 = B(0.36, 0.08, 0.3, GOLD, 0, 0.75, s * 0.67); p2.rotation.x = s * 0.75; upper.add(p2);
+        const inset = B(0.22, 0.03, 0.24, TEAL, 0.02, 0.915, s * 0.5); inset.rotation.x = s * 0.35; upper.add(inset);
+        const rim = B(0.44, 0.04, 0.06, 0xa87a10, 0, 0.8, s * 0.7); rim.rotation.x = s * 0.35; upper.add(rim);
+      }
+      upper.add(live(P(0.15, 0.15, 0.05, LENS, 0.262, 0.57, 0, 3, true).rotateZ(Math.PI / 2).rotateY(-Math.PI / 2), LENS));
+      upper.add(tx(flat(P(0.318, 0.3, 0.11, 0xffffff, 0, 0.19, 0, 8)), 'belt', GOLD));
+      // arms: gold bands, dark fins and knuckle plates on the gauntlets
+      for (const f of [foreL, foreR]) {
+        f.add(P(0.12, 0.112, 0.05, GOLD, 0, -0.04, 0, 8)); f.add(P(0.108, 0.1, 0.05, GOLD, 0, -0.28, 0, 8));
+        for (let i = 0; i < 3; i++) { const fn = B(0.17, 0.07, 0.03, DARK, -0.08, -0.1 - i * 0.07, 0); fn.rotation.z = 0.55; f.add(fn); }
+        f.add(B(0.18, 0.1, 0.2, DARK, 0.02, -0.44, 0));
+      }
+      // legs: gold knee points, teal toe caps, gold boot trim
+      for (const k of [kneeL, kneeR]) {
+        k.add(P(0.005, 0.08, 0.17, GOLD, 0.11, 0.0, 0, 4));
+        k.add(B(0.18, 0.11, 0.25, TEAL, 0.2, -seg + 0.095, 0));
+        k.add(B(0.47, 0.03, 0.285, GOLD, 0.08, -seg + 0.055, 0));
+      }
       break;
+    }
     case 'necro':
       hood(L.shirt);
       head.add(P(0.3, 0.3, 0.04, GOLD, -0.03, 0.27, 0));                // gold hood rim
@@ -377,9 +578,8 @@ export function makeRig(look) {
   }
 
   root.scale.setScalar(L.scale);
-  const meshes = [];
-  root.traverse((o) => { if (o.isMesh) { o.userData.m = o.material; meshes.push(o); } });
-  return { root, body, upper, head, armL, armR, foreL, foreR, legL, legR, kneeL, kneeR, meshes, weapon: !!L.weapon, flashed: false };
+  bake([body, upper, head, armL, armR, foreL, foreR, legL, legR, kneeL, kneeR], litMat);
+  return root;
 }
 
 export function setFlash(rig, on) {
@@ -388,53 +588,121 @@ export function setFlash(rig, on) {
   for (const m of rig.meshes) m.material = on ? WHITE : m.userData.m;
 }
 
+// ---------------------------------------------------------------- animation
+// Each pose fills in target joint angles; the rig then eases toward them, so every change of pose blends smoothly.
+// a = shoulder swing, e = elbow, ab = arm raised sideways, l = hip, k = knee (L/R); y = body height, lean/twist = torso,
+// roll = whole body tipping over, spin = whole body turning (not blended).
+const REST = { aL: 0.9, eL: 1.5, aR: 0.45, eR: 1.75, abL: 0, abR: 0, lL: 0.55, kL: -0.75, lR: -0.45, kR: -0.3, y: -0.1, lean: -0.12, twist: 0, roll: 0, headZ: 0, headY: 0 };
+const KEYS = Object.keys(REST);
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Each function may return a blend speed (default 16; higher = snappier).
+const POSE = {
+  idle(T, t) { T.y += Math.sin(t * 4) * 0.02; T.eL += Math.sin(t * 4) * 0.06; },
+  walk(T, t) {
+    const s = Math.sin(t * 11);
+    T.lL = s * 0.75; T.lR = -s * 0.75; T.kL = -(0.2 + 0.7 * Math.max(0, -s)); T.kR = -(0.2 + 0.7 * Math.max(0, s));
+    T.aL = -s * 0.7; T.aR = s * 0.7; T.eL = T.eR = 1.2; T.y = -0.04 + Math.abs(s) * 0.05; T.lean = -0.2; T.twist = s * 0.14;
+    return 30;
+  },
+  // p runs 1 (rising) to 0 (falling)
+  air(T, t, p) {
+    if (p > 0.5) { T.lL = 0.5; T.kL = -1.0; T.lR = -0.3; T.kR = -0.5; T.aL = T.aR = 2.3; T.eL = T.eR = 0.5; T.lean = -0.1; }
+    else { T.lL = 1.0; T.kL = -1.4; T.lR = 0.6; T.kR = -1.3; T.aL = T.aR = 0.6; T.abL = T.abR = 0.9; T.eL = T.eR = 0.6; T.lean = -0.2; }
+    T.y = 0;
+  },
+  airkick(T) { T.lR = 1.4; T.kR = 0; T.lL = 0.3; T.kL = -1.6; T.aL = 0.3; T.aR = -0.5; T.eL = T.eR = 0.8; T.y = 0; T.lean = 0.25; return 40; },
+  atk1(T, t, p, sw, r) {
+    if (r.weapon) { T.aR = 2.7 - 2.3 * p; T.eR = 0.3; T.twist = 0.5 - p; } else { T.aR = 0.5 + sw * 1.05; T.eR = 1.7 * (1 - sw); T.twist = 0.4 * sw; }
+    T.lean = -0.12 - 0.2 * sw; return 45;
+  },
+  atk2(T, t, p, sw, r) {
+    if (r.weapon) { T.aR = 0.4 + 2.2 * p; T.eR = 0.3; T.twist = -0.5 + p; }
+    T.aL = 0.7 + sw * 0.85; T.eL = 1.5 * (1 - sw); T.twist -= 0.4 * sw;
+    T.lean = -0.12 - 0.2 * sw; return 45;
+  },
+  atk3(T, t, p, sw) { T.lR = sw * 1.5; T.kR = -(1 - sw) * 1.2; T.lL = 0.1; T.kL = -0.3; T.y = -0.03; T.lean = 0.3 * sw; T.aL = 0.3; T.aR = -0.4; return 45; },
+  windup(T) { T.aR = -1.0; T.eR = 1.2; T.aL = 1.0; T.eL = 1.0; T.lean = 0.2; T.twist = 0.4; return 22; },
+  special(T) { T.aL = T.aR = 1.5; T.eL = T.eR = 0.1; T.lean = -0.15; return 30; },
+  super(T, t, p, sw) { T.aL = T.aR = 2.9; T.eL = T.eR = 0.1; T.y = -0.1 + 0.12 * sw; T.lean = 0.05; return 24; },
+  hurt(T) { T.lean = 0.45; T.headZ = 0.45; T.aL = T.aR = -0.3; T.eL = T.eR = 0.6; T.y = -0.05; return 40; },      // head snaps back
+  hurt2(T) { T.lean = -0.6; T.headZ = -0.3; T.aL = T.aR = 0.5; T.eL = T.eR = 1.9; T.y = -0.18; T.kL = -1.0; return 40; },   // body folds
+  down(T, t, p) { T.roll = (Math.PI / 2) * p; T.y = 0.22 * p; T.aL = T.aR = 2.6; T.eL = T.eR = 0; T.lL = T.lR = 0.1; T.kL = T.kR = -0.1; T.lean = 0; return 60; },
+  getup(T, t, p) { T.roll = (Math.PI / 2) * (1 - p); T.y = 0.22 * (1 - p) - 0.25 * p; T.lL = T.lR = 0.8 * p; T.kL = T.kR = -1.5 * p; T.lean = 0; return 60; },
+  charge(T, t) {
+    const s = Math.sin(t * 22);
+    T.lean = -0.5; T.aL = T.aR = -0.8; T.eL = T.eR = 0.5; T.lL = s * 0.9; T.lR = -s * 0.9; T.kL = T.kR = -0.5; T.y = -0.05; return 40;
+  },
+  crouch(T) { T.y = -0.27; T.lL = T.lR = 0.8; T.kL = T.kR = -1.5; T.aL = T.aR = -0.4; T.eL = T.eR = 0.6; T.lean = -0.3; return 30; },
+  dance(T, t) {
+    const s = Math.sin(t * 10);
+    T.aL = 2.2 + s; T.aR = 2.2 - s; T.eL = T.eR = 0.6; T.y = -0.1 + Math.abs(s) * 0.15; T.lL = 0.3 + s * 0.4; T.lR = 0.3 - s * 0.4; T.kL = T.kR = -0.6; T.lean = 0; return 40;
+  },
+  victory(T, t) { const s = Math.sin(t * 9); T.aL = T.aR = 2.8; T.eL = T.eR = 0.4 + s * 0.3; T.y = Math.abs(s) * 0.1; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.1; T.lean = 0; },
+
+  // ---- The Fish: a quick boxer. Jab, cross, spin kick; throws water; slams the ground for the tidal wave.
+  'fish:idle'(T, t) {
+    const b = Math.abs(Math.sin(t * 6.5));
+    T.y = -0.11 + b * 0.04; T.aL = 1.05; T.eL = 1.6 + Math.sin(t * 6.5) * 0.08; T.aR = 0.55; T.eR = 1.95; T.twist = -0.3; T.lean = -0.16;
+    T.lL = 0.55 + b * 0.05; T.kL = -0.8; T.lR = -0.5; T.kR = -0.35 - b * 0.1; T.headY = 0.25;
+  },
+  'fish:walk'(T, t) {
+    const s = Math.sin(t * 13);
+    T.lL = s * 0.85; T.lR = -s * 0.85; T.kL = -(0.25 + 0.9 * Math.max(0, -s)); T.kR = -(0.25 + 0.9 * Math.max(0, s));
+    T.aL = -s * 0.9; T.aR = s * 0.9; T.eL = T.eR = 1.5; T.y = -0.05 + Math.abs(s) * 0.06; T.lean = -0.3; T.twist = s * 0.2;
+    return 34;
+  },
+  'fish:atk1'(T, t, p, sw) {      // jab with the lead hand
+    T.aL = 1.05 + sw * 0.52; T.eL = 1.6 * (1 - sw); T.twist = -0.3 - 0.4 * sw; T.lean = -0.16 - 0.1 * sw; T.aR = 0.55; T.eR = 2.0; T.lL = 0.65; T.kL = -0.85; T.headY = 0.25 + 0.3 * sw;
+    return 55;
+  },
+  'fish:atk2'(T, t, p, sw) {      // cross: the whole body turns into it
+    T.aR = 0.55 + sw * 1.0; T.eR = 1.95 * (1 - sw); T.twist = -0.3 + 0.95 * sw; T.lean = -0.16 - 0.22 * sw; T.aL = 0.6; T.eL = 2.0;
+    T.lL = 0.7; T.kL = -0.9; T.lR = -0.6; T.kR = -0.3 - 0.5 * sw; T.y = -0.13; T.headY = -0.4 * sw;
+    return 55;
+  },
+  'fish:atk3'(T, t, p) {          // spinning kick
+    const ext = sstep(0.18, 0.4, p) * (1 - sstep(0.72, 1, p));
+    T.spin = Math.PI * 2 * Math.min(1, p / 0.4);
+    T.lR = 1.55 * ext; T.kR = -1.4 * (1 - ext); T.lL = 0.05; T.kL = -0.2; T.y = -0.02; T.lean = 0.4 * ext;
+    T.aL = T.aR = 0.3; T.eL = T.eR = 0.5; T.abL = T.abR = 0.9;
+    return 55;
+  },
+  'fish:special'(T, t, p) {       // wind up, then hurl the water ball
+    if (p < 0.34) { T.aR = -1.3; T.eR = 1.0; T.twist = 0.65; T.lean = 0.1; T.aL = 1.3; T.eL = 0.3; T.lR = -0.7; }
+    else { T.aR = 1.6; T.eR = 0.05; T.twist = -0.55; T.lean = -0.32; T.aL = 0.1; T.eL = 1.4; T.lL = 0.8; T.kL = -0.9; }
+    return 38;
+  },
+  'fish:super'(T, t, p) {         // both fists up, then slammed into the ground
+    if (p < 0.36) { T.aL = T.aR = 3.0; T.eL = T.eR = 0.2; T.y = 0.12; T.lean = 0.2; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.1; }
+    else { T.aL = T.aR = 0.75; T.eL = T.eR = 0.05; T.y = -0.36; T.lean = -0.6; T.lL = T.lR = 0.95; T.kL = T.kR = -1.7; }
+    return 34;
+  },
+  'fish:victory'(T, t) {          // adjusts the goggles and grins at the camera
+    T.aR = 2.35; T.eR = 2.25 + Math.sin(t * 5) * 0.08; T.abR = 0.35; T.aL = 0.15; T.eL = 1.4; T.abL = 0.6;
+    T.y = 0; T.lean = 0.04; T.twist = -0.7; T.headY = -0.5; T.headZ = 0.08; T.lL = 0.12; T.lR = -0.1; T.kL = T.kR = -0.06;
+    return 10;
+  },
+};
+
 // name: pose id, t: running clock, p: 0..1 progress through a timed pose
-// a = shoulder, e = elbow, l = hip, k = knee (L/R). Default is a bent-knee guard stance.
 export function poseRig(r, name, t, p = 0) {
-  const { body, upper, head } = r;
-  body.rotation.z = 0; head.rotation.z = 0;
-  let aL = 0.9, eL = 1.5, aR = 0.45, eR = 1.75, lL = 0.55, kL = -0.75, lR = -0.45, kR = -0.3, y = -0.1, lean = -0.12;
   p = Math.max(0, Math.min(1, p));
-  const sw = Math.sin(Math.PI * p);
-  switch (name) {
-    case 'idle': y += Math.sin(t * 4) * 0.02; eL += Math.sin(t * 4) * 0.06; break;
-    case 'walk': {
-      const s = Math.sin(t * 11);
-      lL = s * 0.7; lR = -s * 0.7; kL = -(0.2 + 0.6 * Math.max(0, -s)); kR = -(0.2 + 0.6 * Math.max(0, s));
-      aL = -s * 0.6; aR = s * 0.6; eL = eR = 1.0; y = -0.04 + Math.abs(s) * 0.04; lean = -0.15;
-      break;
-    }
-    case 'air': lL = 0.9; kL = -1.3; lR = 0.2; kR = -1.0; aL = aR = 2.2; eL = eR = 0.4; y = 0; lean = 0; break;
-    case 'airkick': lR = 1.4; kR = 0; lL = 0.3; kL = -1.6; aL = 0.3; aR = -0.5; eL = eR = 0.8; y = 0; lean = 0.25; break;
-    case 'atk1':
-      if (r.weapon) { aR = 2.7 - 2.3 * p; eR = 0.3; } else { aR = 0.5 + sw * 1.05; eR = 1.7 * (1 - sw); }
-      lean = -0.12 - 0.2 * sw; break;
-    case 'atk2':
-      if (r.weapon) { aR = 0.4 + 2.2 * p; eR = 0.3; }
-      aL = 0.7 + sw * 0.85; eL = 1.5 * (1 - sw);
-      lean = -0.12 - 0.2 * sw; break;
-    case 'atk3': lR = sw * 1.5; kR = -(1 - sw) * 1.2; lL = 0.1; kL = -0.3; y = -0.03; lean = 0.3 * sw; aL = 0.3; aR = -0.4; break;
-    case 'windup': aR = -1.0; eR = 1.2; aL = 1.0; eL = 1.0; lean = 0.2; break;
-    case 'special': aL = aR = 1.5; eL = eR = 0.1; lean = -0.15; break;
-    case 'super': aL = aR = 2.9; eL = eR = 0.1; y = -0.1 + 0.12 * sw; lean = 0.05; break;
-    case 'hurt': lean = 0.4; head.rotation.z = 0.3; aL = aR = -0.3; eL = eR = 0.6; break;
-    case 'down': body.rotation.z = (Math.PI / 2) * p; y = 0.22 * p; aL = aR = 2.6; eL = eR = 0; lL = lR = 0.1; kL = kR = -0.1; lean = 0; break;
-    case 'getup': body.rotation.z = (Math.PI / 2) * (1 - p); y = 0.22 * (1 - p) - 0.25 * p; lL = lR = 0.8 * p; kL = kR = -1.5 * p; lean = 0; break;
-    case 'charge': {
-      const s = Math.sin(t * 22);
-      lean = -0.5; aL = aR = -0.8; eL = eR = 0.5; lL = s * 0.9; lR = -s * 0.9; kL = kR = -0.5; y = -0.05;
-      break;
-    }
-    case 'crouch': y = -0.27; lL = lR = 0.8; kL = kR = -1.5; aL = aR = -0.4; eL = eR = 0.6; lean = -0.3; break;
-    case 'dance': {
-      const s = Math.sin(t * 10);
-      aL = 2.2 + s; aR = 2.2 - s; eL = eR = 0.6; y = -0.1 + Math.abs(s) * 0.15; lL = 0.3 + s * 0.4; lR = 0.3 - s * 0.4; kL = kR = -0.6; lean = 0;
-      break;
-    }
-  }
-  body.position.y = y; upper.rotation.z = lean;
-  r.armL.rotation.z = aL; r.armR.rotation.z = aR; r.foreL.rotation.z = eL; r.foreR.rotation.z = eR;
-  r.legL.rotation.z = lL; r.legR.rotation.z = lR; r.kneeL.rotation.z = kL; r.kneeR.rotation.z = kR;
+  const T = { ...REST, spin: 0 };
+  const fn = (r.style && POSE[r.style + ':' + name]) || POSE[name] || POSE.idle;
+  const rate = fn(T, t, p, Math.sin(Math.PI * p), r) || 16;
+  let J = r.j;
+  if (!J) J = r.j = { ...T };
+  const dt = r.lastT === undefined ? 1 : Math.max(0, Math.min(0.05, t - r.lastT));
+  r.lastT = t;
+  const k = 1 - Math.exp(-rate * dt);
+  for (const key of KEYS) J[key] += (T[key] - J[key]) * k;
+  r.body.position.y = J.y; r.body.rotation.z = J.roll; r.body.rotation.y = T.spin;
+  r.upper.rotation.z = J.lean; r.upper.rotation.y = J.twist;
+  r.head.rotation.z = J.headZ; r.head.rotation.y = J.headY;
+  r.armL.rotation.z = J.aL; r.armR.rotation.z = J.aR; r.armL.rotation.x = J.abL; r.armR.rotation.x = -J.abR;
+  r.foreL.rotation.z = J.eL; r.foreR.rotation.z = J.eR;
+  r.legL.rotation.z = J.lL; r.legR.rotation.z = J.lR; r.kneeL.rotation.z = J.kL; r.kneeR.rotation.z = J.kR;
 }
 
 export function makeTrain() {

@@ -75,7 +75,7 @@ export const ENEMIES = {
 export const BOSSES = {
   gorilla:   { name: 'ROBOT GORILLA', hp: 240, speed: 2.4, dmg: 12, range: 1.7, cd: 1.6, score: 2000, moves: ['swing', 'slam', 'charge'],
                look: { kind: 'gorilla', scale: 1.55, skin: 0x3a3432, shirt: 0x2a2624, pants: 0x2a2624, shoes: 0x5a4a48, fore: 0x2a2624, wide: 1.5, armLen: 1.3, fist: 1.5, legLen: 0.8 } },
-  tribomb:   { name: 'TRI BOMB', hp: 340, speed: 2.6, dmg: 13, range: 1.5, cd: 1.5, score: 4000, moves: ['bombs', 'bombs', 'swing', 'shoot'], shot: 'fire',
+  tribomb:   { name: 'TRI BOMB', dropIn: true, hp: 340, speed: 2.6, dmg: 13, range: 1.5, cd: 1.5, score: 4000, moves: ['bombs', 'bombs', 'swing', 'shoot'], shot: 'fire',
                look: { kind: 'tribomb', scale: 1.45, skin: 0x4a4a54, shirt: 0x3a3a44, pants: 0x34343c, shoes: 0x26262c, fore: 0x3a3a44, fistColor: 0x4a4a54, wide: 1.15 } },
   prober:    { name: 'PROBERMAN', hp: 290, speed: 2.9, dmg: 13, range: 1.6, cd: 1.5, score: 2500, moves: ['shoot', 'charge', 'swing'], shot: 'probe', shots: 3,
                look: { kind: 'prober', scale: 1.5, skin: 0x1c1c1c, shirt: 0xe0352f, pants: 0xe0352f, shoes: 0xd02a25, fore: 0xe0352f, fistColor: 0x1c1c1c, wide: 1.1 } },
