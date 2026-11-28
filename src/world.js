@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { B, Ball, M } from './models.js';
 import { rand, pick, mkTex, speckle, plane, glow, sun } from './kit.js';
-import { buildCity, CITY_BREAK, makeVan } from './city.js';
+import { buildCity, CITY_BREAK } from './city.js';
+import { buildFactory, FACTORY_BREAK } from './factory.js';
 
 const FLOORS = {
   asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
@@ -28,15 +29,6 @@ function floorTex(kind, rx, ry) {
   return t;
 }
 
-function wallTex() {
-  return mkTex('factory-wall', 64, 64, (g, w, h) => {
-    speckle(g, w, h, '#4a4038');
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h); g.fillRect(0, 40, w, 2);
-    g.fillStyle = '#c9a227'; for (let x = 0; x < w; x += 12) { g.fillRect(x, 56, 6, 8); }
-    g.fillStyle = '#6b5a4a'; g.fillRect(10, 10, 20, 16); g.fillStyle = '#ff8a2a'; g.fillRect(40, 14, 12, 8);
-  });
-}
-
 // ---------- breakables ----------
 // parts: [w,h,d,color,x,y,z,glow]
 const BREAK = {
@@ -58,7 +50,7 @@ const BREAK = {
 };
 const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
 
-Object.assign(BREAK, CITY_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
 
 function makeBreakable(kind, x, z) {
   const def = BREAK[kind];
@@ -75,34 +67,7 @@ function makeBreakable(kind, x, z) {
 const THEMES = {
   city: buildCity,
 
-  factory(scene, W) {
-    scene.background = new THREE.Color(0x1a1410);
-    scene.fog = new THREE.Fog(0x1a1410, 24, 55);
-    scene.add(new THREE.AmbientLight(0xffd0a0, 1.25));
-    sun(scene, W, 0xffb070, 1.8, 6, 12, 2.5);
-    const L = W.length;
-    scene.add(plane(L + 60, 13, new THREE.MeshLambertMaterial({ map: floorTex('metal', (L + 60) / 2.5, 5) }), L / 2, 0, 0.5));
-    const wt = wallTex(); wt.repeat.set((L + 60) / 4.5, 2);
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(L + 60, 9), new THREE.MeshBasicMaterial({ map: wt }));
-    wall.position.set(L / 2, 4.5, -5.6); scene.add(wall);
-    scene.add(B(L + 60, 0.5, 1.0, 0x2a2a2a, L / 2, 0.25, -5.0));
-    scene.add(B(L + 60, 0.06, 0.8, 0xc9a227, L / 2, 0.52, -5.0));
-    scene.add(B(L + 60, 0.3, 0.3, 0xb5651d, L / 2, 4.4, -5.3));
-    scene.add(B(L + 60, 0.2, 0.2, 0x8a9099, L / 2, 3.7, -5.35));
-    for (let x = 9; x < L; x += 11) {
-      scene.add(B(0.5, 5, 0.5, 0x8a4a1d, x, 2.5, -5.2));
-      scene.add(B(0.36, 0.36, 1.2, 0x9aa0a8, x, 0.9, -4.5));
-      scene.add(B(0.5, 0.5, 0.2, 0x5a6068, x, 0.9, -3.9));
-      W.steamXs.push(x);
-    }
-    for (let x = 3, i = 0; x < L; x += 11, i++) {
-      scene.add(B(1.6, 1.0, 0.1, 0xff7a1a, x, 2.4, -5.5, true));
-      glow(scene, x, -2.6, 4.5, 0xff7a1a, 0.6);
-      glow(scene, x, -5.45, 3.2, 0xff7a1a, 0.5, 2.4);
-      glow(scene, x + 5.5, 1.5, 4.5, i % 2 ? 0x35c0a0 : 0xc0a035, 0.22);
-    }
-    W.doorColor = 0x55606a; W.signColor = 0xffaa00;
-  },
+  factory: buildFactory,
 
   ship(scene, W) {
     const sky = 0xf2a65a;
@@ -182,7 +147,7 @@ export function buildWorld(scene, level) {
     length: 142, zMin: -3.4, zMax: 3.6, doorZ: -4.4,
     gaps: [], steamXs: [], boats: [], blocked: [], arenas: [], breakables: [],
     doorColor: 0x555555, signColor: 0xffffff,
-    lights: [], anim: [], sunOff: [-6, 12, 2.5], vans: false,
+    lights: [], anim: [], sunOff: [-6, 12, 2.5], vans: false, spawner: null, steamPipes: [], fx: null, camX: 0,
   };
   for (let i = 0; i < 6; i++) {
     const cx = 20 + 22 * i;
@@ -192,7 +157,7 @@ export function buildWorld(scene, level) {
   THEMES[level.theme](scene, W, level);
 
   // the "4 spawners" that bring the enemies in
-  for (const a of W.arenas) if (a.spawnX !== null) { (W.vans ? makeVan : makeSpawner)(scene, a.spawnX, W); W.blocked.push(a.spawnX); }
+  for (const a of W.arenas) if (a.spawnX !== null) { (W.spawner || makeSpawner)(scene, a.spawnX, W); W.blocked.push(a.spawnX); }
 
   // breakables
   const used = [];

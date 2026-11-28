@@ -142,6 +142,7 @@ function loadLevel(i) {
   G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0;
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff);
+  G.world.fx = FXAPI;
   for (const b of G.world.breakables) { const sh = new THREE.Mesh(CIRCLE, SHADOW); sh.rotation.x = -Math.PI / 2; sh.position.set(b.x + 0.2, 0.03, b.z); sh.scale.set(b.r * 1.3, b.r * 0.7, 1); scene.add(sh); }
   // three movable lights follow the camera and take on the nearest street lamps and neon signs
   G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
@@ -479,6 +480,7 @@ function damage(t, dmg, dirx, o = {}) {
   t.hp -= dmg; t.flashT = 0.1;
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
+  if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
   if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx('hit');
   if (t.hp <= 0) { kill(t, dirx); return true; }
   if (t.boss) {
@@ -741,6 +743,7 @@ const SHOTS = {
   probe: { color: 0x66ff99, size: [0.34, 0.34, 0.34], speed: 7.5 },
   shell: { color: 0xffaa22, size: [0.44, 0.44, 0.44], speed: 8.5, explode: 1.7, ball: true, trail: 0xffd27a },
   pellet: { color: 0xff5533, size: [0.26, 0.12, 0.12], speed: 13, life: 0.5 },
+  orb: { color: 0xff3a2a, size: [0.44, 0.44, 0.44], speed: 7.5, ball: true, trail: 0xffaa66, down: true },
 };
 
 function shoot(o) {
@@ -868,7 +871,8 @@ function updateStrikes(dt) {
     }
     if (s.done && s.t < s.delay + s.dur) {
       hurtArea(s);
-      if (s.kind === 'steam' && Math.random() < 0.8) burst(s.x + rand(-0.4, 0.4), 0.9, rand(s.z0, s.z1), 0xf0f0f0, 1, 1.5, 0.35, true, -0.4);
+      if (s.kind === 'steam' && Math.random() < 0.9) steam(s.x + rand(-0.4, 0.4), 0.9, rand(s.z0, s.z1), 1);
+      if (s.kind === 'fire') { part(s.x + rand(-1, 1) * s.r * 0.7, 0.1, s.z + rand(-0.6, 0.6) * s.r, Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, rand(-0.5, 0.5), rand(2, 5), 0, rand(0.1, 0.2), 0.4, true, 0); s.mark.material.uniforms.p.value = 1; }
     }
     if (s.t >= s.delay + Math.max(s.dur, s.linger || 0, s.kind === 'beam' ? 0.12 : 0)) {
       scene.remove(s.mark); if (s.prop) scene.remove(s.prop);
@@ -1211,7 +1215,16 @@ function updateAI(f, dt) {
     case 'hurt': f.vx = f.vz = 0; if (f.st >= f.dur) setState(f, 'idle'); break;
     case 'down': f.vx = f.vz = 0; if (f.groundT > 0.7) setState(f, 'getup', 0.35); break;
     case 'getup': if (f.st >= f.dur) setState(f, 'idle'); break;
-    case 'dead': f.vx = f.vz = 0; if (f.groundT > 1.1) removeFighter(f); break;
+    case 'dead':
+      f.vx = f.vz = 0;
+      if (f.groundT > 1.1) {
+        if (f.def.look.kind === 'robot') {          // scrapped: a pop, a puff of smoke and loose parts
+          flash(f.x, 0.5, f.z, 0xffaa22, 1.8, { tex: 'soft', life: 0.2 }); steam(f.x, 0.6, f.z, 3); sfx('break');
+          for (let i = 0; i < 7; i++) part(f.x, 0.4, f.z, pick([0x6f7f78, 0x4f5c57, 0x1c1e20]), rand(-4, 4), rand(2, 6), rand(-2, 3), rand(0.12, 0.24), 0.8);
+        }
+        removeFighter(f);
+      }
+      break;
     case 'flyoff':
       f.y += dt * (2 + f.st * 9); f.invuln = 9;
       burst(f.x, f.y, f.z, 0xffaa22, 1, 2, 0.25, true);
@@ -1263,6 +1276,18 @@ function think(f, dt) {
   const dx = t.x - f.x, dz = t.z - f.z;
   f.face = dx >= 0 ? 1 : -1;
   f.cd -= dt;
+  if (f.boss && f.def.helmet && !f.unmasked && f.hp < f.maxHp * 0.5) {
+    f.unmasked = true;
+    for (const m of f.rig.tags.helmet || []) m.visible = false;
+    for (const m of f.rig.tags.hair || []) m.visible = true;
+    const hy = f.y + 2.3 * f.scale;
+    for (let i = 0; i < 8; i++) part(f.x, hy, f.z, i % 2 ? 0x4a5856 : 0x23292a, rand(-5, 5), rand(3, 8), rand(-2, 3), rand(0.16, 0.3), 1.0);
+    flash(f.x, hy, f.z, 0xffffff, 2.2, { life: 0.2 }); G.shake = Math.max(G.shake, 0.3); sfx('break');
+    banner(f.def.name, 'loses the helmet!', 1.8);
+    f.def.cd *= 0.7; f.def.speed *= 1.15;            // angrier from here on
+    setState(f, 'hurt', 0.6);
+    return;
+  }
   if (f.boss) {
     if (f.def.taunt && !f.taunted) { f.taunted = true; startMove(f, 'taunt'); return; }      // shows off once before the fight
     if (f.cd <= 0) { startMove(f); return; }
@@ -1369,6 +1394,41 @@ function updateMove(f, dt) {
       else {
         if (!m.did) { m.did = true; sfx('warn'); const cx = G.arena ? G.arena.cx : G.camX; for (const s of [-1, 1]) spawnEnemy(G.level.mooks[0], cx + s * (VIEW + 2.5), rand(-2, 3), 'side'); }
         if (m.t > 0.4) done();
+      }
+      break;
+    // Proberman calls beams down on wherever the hero is standing
+    case 'probes':
+      if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.5) { next('super', 1); m.fired = 0; } }
+      else {
+        if (m.fired < 4 && m.t >= m.fired * 0.38 && t) { m.fired++; sfx('laser'); strike({ x: t.x + rand(-0.3, 0.3), z: t.z + rand(-0.2, 0.2), r: 1.25, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: 'beam', color: 0x35ff9a }); }
+        if (m.t > 4 * 0.38 + 0.4 || !t) done();
+      }
+      break;
+    // Proberman vanishes and reappears behind the hero, then swings
+    case 'teleport':
+      if (m.ph === 0) {
+        f.pose = 'crouch'; f.telegraph = true;
+        if (m.t > 0.4) { next('crouch', 1); f.hidden = true; f.invuln = 0.6; flash(f.x, f.y + 1.4 * S, f.z, 0x35ff9a, 3, { tex: 'ring', life: 0.3, grow: -0.85 }); groundRing(f.x, f.z, 0x35ff9a, 2.5, 0.3); sfx('special'); }
+      } else if (m.t > 0.35) {
+        if (t) {
+          const cx = G.arena ? G.arena.cx : G.camX;
+          f.x = clamp(t.x - t.face * 1.8, cx - VIEW, cx + VIEW); f.z = t.z; f.face = t.x >= f.x ? 1 : -1;
+        }
+        f.hidden = false;
+        flash(f.x, f.y + 1.4 * S, f.z, 0x35ff9a, 0.6, { tex: 'ring', life: 0.3, grow: 4 }); groundRing(f.x, f.z, 0x35ff9a, 2.5, 0.3);
+        m.type = 'swing'; m.ph = 1; m.t = 0.15; f.st = 0; f.dur = 0.5; f.pose = 'windup';      // straight into the wind-up
+      }
+      break;
+    // Nick sweeps the floor with three laser lines from the rifles
+    case 'barrage':
+      if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.5) next('special', 1.2); }
+      else {
+        if (!m.did && t) {
+          m.did = true; sfx('laser');
+          [-2.4, 0, 2.4].forEach((dx, i) => strike({ x: clamp(t.x + dx + rand(-0.4, 0.4), G.minX, G.maxX), hw: 0.5, z1: 4, delay: 0.7 + i * 0.28, dur: 0.25, dmg: D.dmg, hurts: 'player', kind: 'laser' }));
+          for (const z of [-1, 1]) flash(f.x + f.face * 2 * S, f.y + 2.1 * S, f.z + z * 1.1 * S, 0xffaa22, 1.2, { life: 0.12 });
+        }
+        if (m.t > 1.2) done();
       }
       break;
     // showing off before the fight: a chest beat, or wings thrown open
@@ -1627,10 +1687,14 @@ function updateHazards(dt) {
   const kind = hz[G.hzN % hz.length];
   const nearX = () => clamp(p.x + rand(-4, 4), G.camX - VIEW, G.camX + VIEW);
   if (kind === 'fire') {
-    for (let i = 0; i < 2; i++) strike({ x: i ? nearX() : p.x, z: i ? rand(-3, 3.2) : p.z, r: 1.2, delay: 1.2 + i * 0.3, dmg: 10, kind: 'fire', color: 0xff7a1a });
+    for (let i = 0; i < 2; i++) strike({ x: i ? nearX() : p.x, z: i ? rand(-3, 3.2) : p.z, r: 1.2, delay: 1.2 + i * 0.3, dur: 1.1, dmg: 10, kind: 'fire', color: 0xff7a1a });   // lands and keeps burning for a moment
   } else if (kind === 'steam') {
     const xs = W.steamXs.filter((x) => Math.abs(x - G.camX) < VIEW + 1);
-    if (xs.length) { const x = pick(xs); strike({ x, hw: 0.7, z1: 1.2, delay: 0.9, dur: 1.3, dmg: 8, kind: 'steam', color: 0xffffff, down: false }); sfx('break'); }
+    if (xs.length) {
+      const x = pick(xs), pipe = W.steamPipes.find((sp) => sp.x === x);
+      if (pipe) pipe.shake = 1.0;                       // the pipe rattles and hisses before it blows
+      strike({ x, hw: 0.7, z1: 1.2, delay: 1.0, dur: 1.3, dmg: 8, kind: 'steam', color: 0xffffff, down: false }); sfx('break');
+    }
   } else if (kind === 'tentacle') {
     strike({ x: p.x + rand(-1.5, 1.5), hw: 0.8, z1: 4.2, delay: 1.1, dmg: 14, kind: 'tentacle', color: 0x9a6ad0 });
     G.hzT = rand(8, 12);   // kraken slams are rare
@@ -1681,6 +1745,7 @@ function syncFighter(f) {
   }
   const tags = f.rig.tags;
   if (tags.blade) { const on = f.state === 'attack' || (f.state === 'air' && f.airAtk) || f.state === 'victory'; for (const m of tags.blade) m.visible = on; }
+  if (tags.flame) for (const m of tags.flame) { m.visible = true; m.scale.y = 0.7 + Math.random() * 0.6; }
   if (tags.jet) { const on = f.y > 0.05 || f.state === 'super' || (f.state === 'attack' && f.atk.lunge > 7); for (const m of tags.jet) { m.visible = on; m.scale.y = 0.75 + Math.random() * 0.5; } }
   // glowing parts (goggles, chest emblem) burn brighter as the power bar fills
   if (f.rig.pulse.length) {
@@ -1721,6 +1786,7 @@ function updatePlay(dt) {
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
+  W.camX = G.camX;
   W.update(dt);
   for (const b of W.breakables) { if (b.shake > 0) { b.shake -= dt; b.mesh.position.x = b.x + Math.sin(G.time * 80) * 0.06; } else b.mesh.position.x = b.x; }
 }

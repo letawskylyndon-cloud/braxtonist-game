@@ -64,3 +64,21 @@ export function glow(scene, x, z, r, color, opacity = 0.5, wallY = null) {
   m.renderOrder = 1;
   scene.add(m);
 }
+
+let poolTex = null;
+// soft additive light on any surface: furnace glow, lamp pools, light spilling from screens
+export function pool(scene, x, y, z, rx, rz, color, opacity, upright = false) {
+  if (!poolTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.45, '#777'); gr.addColorStop(1, '#000');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    poolTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(rx * 2, rz * 2), new THREE.MeshBasicMaterial({ map: poolTex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  if (!upright) m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y, z);
+  m.renderOrder = 1;
+  scene.add(m);
+  return m;
+}

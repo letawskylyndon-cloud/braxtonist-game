@@ -264,7 +264,7 @@ export const CITY_BREAK = {
 export function buildCity(scene, W, level) {
   const night = !!level.night;
   const L = W.length;
-  W.night = night; W.vans = true;
+  W.night = night; W.vans = true; W.spawner = makeVan;
   const sky = night ? 0x160d2a : 0x9fd3e8;
   scene.background = new THREE.Color(sky);
   scene.fog = new THREE.Fog(sky, 30, 70);
