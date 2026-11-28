@@ -38,6 +38,10 @@ const SOUNDS = {
   super: () => { tone('sawtooth', 120, 900, 0.6, 0.16); hiss(0.6, 0.15, 2500); },
   warn: () => { tone('square', 500, 500, 0.12, 0.08); setTimeout(() => ctx && tone('square', 500, 500, 0.12, 0.08), 180); },
   flyover: () => { hiss(1.3, 0.2, 600); tone('sawtooth', 110, 55, 1.2, 0.09); },
+  roar: () => { tone('sawtooth', 90, 38, 1.1, 0.2); tone('square', 61, 30, 1.1, 0.1); hiss(1.0, 0.25, 420); },
+  launch: () => { hiss(0.35, 0.16, 2200); tone('sawtooth', 500, 140, 0.3, 0.05); },
+  crash: () => { hiss(0.9, 0.5, 380); tone('sine', 90, 22, 0.9, 0.4); tone('square', 140, 40, 0.35, 0.12); },
+  splash: () => hiss(0.5, 0.25, 2600),
   ui: () => tone('square', 520, 780, 0.08, 0.07),
 };
 

@@ -139,6 +139,6 @@ export const LEVELS = [
     breakables: ['bike', 'car', 'phonebooth', 'busstop', 'hydrant', 'trashcan'],
     hazards: ['laser'],
     intro: ['Evil Shark\'s Croc Bots have taken over the city.', 'Sharks are shooting lasers out of the windows. End this!'],
-    outro: ['Evil Shark climbs back into his robot and flies off...', '...escaping into the sewers.', 'TO BE CONTINUED'],
+    outro: ['Evil Shark climbs back into his robot and flies off...', '...but the robot is finished. He bails out, escaping into the sewers.', 'TO BE CONTINUED'],
   },
 ];

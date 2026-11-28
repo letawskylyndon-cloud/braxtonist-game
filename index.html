@@ -23,6 +23,11 @@
   #pw > i { background: linear-gradient(#6fe0ff, #2a7fff); }
   #pw.max > i { background: linear-gradient(#fff, #ff3df2); animation: blink .25s steps(2) infinite; }
   #boss .bar > i { background: linear-gradient(#ff6a4a, #c01818); }
+  /* the robot's bar: five wave segments */
+  #bosssegs { display: none; position: absolute; inset: 0; gap: .3cqw; background: #000; }
+  #boss.waves #bosssegs { display: flex; }
+  #bosssegs b { flex: 1; position: relative; background: #6b0f0f; }
+  #bosssegs b i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffd23f, #e0731c); }
   .name { color: #ff9a2e; font-size: 1.5em; letter-spacing: .04em; margin-top: .5em; text-shadow: .12em .12em 0 #5a1a00, -.08em -.08em 0 #000, .08em -.08em 0 #000, -.08em .08em 0 #000; }
   .small { font-size: .75em; color: #ddd; }
   #info { position: absolute; bottom: 2.5%; left: 2.5%; }
@@ -60,7 +65,7 @@
   <canvas id="c"></canvas>
 
   <div id="hud" class="layer hide">
-    <div id="boss" class="hide"><div class="bar"><i id="bossfill"></i></div><div class="name" id="bossname"></div></div>
+    <div id="boss" class="hide"><div class="bar"><i id="bossfill"></i><div id="bosssegs"><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div></div><div class="name" id="bossname"></div></div>
     <div id="me">
       <div class="bar"><i id="hpfill"></i></div>
       <div class="bar" id="pw"><i id="pwfill"></i></div>

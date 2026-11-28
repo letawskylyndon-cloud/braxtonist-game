@@ -1,7 +1,8 @@
 // BRAXTONIST - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
 import { CHARACTERS, ENEMIES, BOSSES, LEVELS } from './data.js';
-import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain, makeSharkRobot } from './models.js';
+import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
+import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { buildWorld } from './world.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
@@ -14,6 +15,8 @@ const $ = (id) => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (a) => a[(Math.random() * a.length) | 0];
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false });
 renderer.setSize(RW, RH, false);
@@ -139,7 +142,7 @@ function loadLevel(i) {
   G.lineup = null;
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
-  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0;
+  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; $('boss').classList.remove('waves');
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff);
   G.world.fx = FXAPI;
@@ -819,6 +822,7 @@ function updateShots(dt) {
 }
 
 // ---------------------------------------------------------------- strikes (telegraphed area attacks + hazards)
+const _dir = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function strike(o) {
   const s = { t: 0, dur: 0, hurts: 'all', kind: 'fire', z0: G.world.zMin - 0.5, z1: 5, ...o, done: false, hitCd: new Map() };
   const mat = warnMat(o.color || 0xff2a2a, !!s.hw);
@@ -836,7 +840,12 @@ function strike(o) {
   switch (s.kind) {
     case 'fire': s.prop = Ball(0.45, 0xff8822, 0, 0, 0, true); break;
     case 'bomb': s.prop = Ball(0.4, 0x151515); break;
-    case 'missile': s.prop = B(0.3, 1.1, 0.3, 0xe8e8e8); s.prop.add(B(1.2, 0.3, 1.2, 0xff3322, 0, 0.6, 0)); break;
+    case 'missile': {
+      s.prop = new THREE.Group();
+      s.prop.add(P(0.16, 0.16, 0.95, 0xf2f2f2, 0, 0, 0, 8), P(0.0, 0.16, 0.36, 0xff2a2a, 0, 0.65, 0, 8), P(0.17, 0.17, 0.12, 0xe0a81c, 0, 0.3, 0, 8), B(0.62, 0.3, 0.05, 0xe0a81c, 0, -0.36, 0), B(0.05, 0.3, 0.62, 0xe0a81c, 0, -0.36, 0), P(0.13, 0.0, 0.5, 0xffc84a, 0, -0.72, 0, 8, true));
+      s.last = new THREE.Vector3(0, 99, 0);
+      break;
+    }
     case 'beam': s.prop = B(0.5, 30, 0.5, s.beam || 0x35e0ff, 0, 0, 0, true); s.prop.visible = false; break;
     case 'tentacle': {
       // one of the kraken's arms: thick at the rail, tapering to a curled tip, pale suckers underneath
@@ -883,8 +892,16 @@ function updateStrikes(dt) {
       } else if (s.kind === 'beam') {
         s.prop.visible = s.done; s.prop.position.set(s.x, 15, s.z);
       } else if (s.from) {
-        s.prop.position.set(s.from[0] + (s.x - s.from[0]) * p, s.from[1] * (1 - p * p) + Math.sin(p * Math.PI) * 4, s.from[2] + (s.z - s.from[2]) * p);
+        s.prop.position.set(s.from[0] + (s.x - s.from[0]) * p, s.from[1] * (1 - p * p) + Math.sin(p * Math.PI) * (s.arc ?? 4), s.from[2] + (s.z - s.from[2]) * p);
       } else s.prop.position.set(s.x, 15 * (1 - p * p), s.z);
+      if (s.kind === 'missile' && !s.done) {
+        // nose first along its path, trailing smoke
+        _dir.copy(s.prop.position).sub(s.last);
+        if (s.last.y < 90 && _dir.lengthSq() > 1e-6) s.prop.quaternion.setFromUnitVectors(_up, _dir.normalize());
+        else if (!s.from) s.prop.rotation.z = Math.PI;
+        s.last.copy(s.prop.position);
+        if (Math.random() < 0.7) flash(s.last.x, s.last.y, s.last.z, 0xd8d8d8, 0.4, { tex: 'soft', solid: true, life: 0.35, grow: 1.6, op: 0.5 });
+      }
     }
     if (!s.done && s.kind === 'geyser' && Math.random() < 0.5) part(s.x + rand(-0.8, 0.8), 0.05, s.z + rand(-0.5, 0.5), 0xbfe9ff, 0, rand(0.5, 1.5), 0, 0.07, 0.35, true, 0);   // bubbling up before it blows
     if (!s.done && s.t >= s.delay) {
@@ -1275,13 +1292,7 @@ function updateAI(f, dt) {
       part(f.x - 0.3, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-4, -1), rand(-0.5, 0.5), 0.16, 0.4, true, 0);
       if (f.st > 3) removeFighter(f);
       break;
-    case 'reboard': {
-      const F = G.finale;
-      const k = clamp(f.st / 0.9, 0, 1);
-      f.x += (F.x - 1 - f.x) * dt * 5; f.z += (F.z + 1 - f.z) * dt * 5; f.y = Math.sin(k * Math.PI) * 3 + k * 1.5;
-      if (k >= 1) { removeFighter(f); F.ph = 'leave'; F.t = 0; banner('EVIL SHARK', 'gets back in and flies off!'); }
-      break;
-    }
+    case 'reboard': f.invuln = 0; f.vx = f.vz = f.vy = 0; break;      // beaten: the finale walks them through the escape
     case 'windup': f.vx = f.vz = 0; if (f.st >= f.dur) setState(f, 'attack', 0.35); break;
     case 'attack':
       f.vx = f.vz = 0;
@@ -1336,6 +1347,19 @@ function think(f, dt) {
     part(f.x + 0.4, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(1, 3), rand(-2, 0), rand(-0.5, 0.5), 0.14, 0.35, true, 0);
     if (f.z < -5.5 && Math.random() < 0.5) splash(f.x, 0.1, f.z, 2);
     if (k >= 1) { f.entering = null; f.y = 0; f.state = 'idle'; f.landT = 0.35; G.shake = 0.5; sfx('boom'); dust(f.x, f.z, 10); groundRing(f.x, f.z, 0xffd23f, 5, 0.5); }
+    return;
+  }
+  if (f.entering === 'bay') {
+    // thrown in along an arc: bots out of the robot's belly bay, Evil Shark out of its cockpit
+    const b = f.bay;
+    f.bayT += dt;
+    const k = clamp(f.bayT / b[5], 0, 1);
+    f.x = lerp(b[0], b[3], k); f.z = lerp(b[2], b[4], k); f.y = b[1] * (1 - k * k) + Math.sin(k * Math.PI) * b[6]; f.vy = 0;
+    f.state = 'air'; f.invuln = 0.2; f.face = Math.sign(G.player.x - f.x) || -1;
+    if (k >= 1) {
+      f.entering = null; f.y = 0; f.state = 'idle'; f.landT = 0.3; dust(f.x, f.z, f.boss ? 10 : 4);
+      if (f.boss) { G.shake = 0.5; sfx('boom'); groundRing(f.x, f.z, 0xffd23f, 5, 0.5); }
+    }
     return;
   }
   if (f.entering === 'drop') {
@@ -1721,7 +1745,8 @@ function updateArenas(dt) {
   a.qT += dt;
   while (a.queue.length && a.queue[0].t <= a.qT) {
     const q = a.queue.shift();
-    if (a.spawnX !== null && Math.random() < 0.65) spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door');
+    if (G.finale && G.finale.ph === 'wave') finaleSpawn(q.type);
+    else if (a.spawnX !== null && Math.random() < 0.65) spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door');
     else spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side');
   }
   if (G.finale && G.finale.ph !== 'done') return;
@@ -1737,70 +1762,258 @@ function updateArenas(dt) {
 }
 
 // ---------------------------------------------------------------- level 5 finale: Flying Evil Shark Robot
+// It hovers over the back of the plaza and sends down five waves of bots, with a missile barrage after each one. Then it
+// slams down on the plaza, Evil Shark jumps out to fight, and once beaten climbs back in for one last getaway.
+const HOVER_Y = 3.3, HOVER_Z = -9.6, LAND_Z = -8.6, REST_Y = 0.15 + 1.28 * ROBOT;
+const smoke = (x, y, z, size = 0.7, dark = true) => flash(x + rand(-0.2, 0.2), y, z, dark ? pick([0x2a2a30, 0x3a3a42, 0x4a4a52]) : 0xd8d8d8, size, { tex: 'soft', solid: true, life: rand(0.7, 1.2), grow: 2.2, op: 0.6, vx: rand(-0.4, 0.4), vy: rand(0.9, 1.9) });
+const pop = (x, y, z, size) => {
+  flash(x, y, z, 0xffaa22, size, { tex: 'soft', life: 0.28 }); flash(x, y, z, 0xffffff, size * 0.6, { life: 0.18 }); flash(x, y, z, 0xffd27a, size * 0.5, { tex: 'ring', life: 0.3, grow: 2.5 });
+  for (let i = 0; i < 6; i++) part(x, y, z, pick([0xffd23f, 0xff8a1a, 0xf2f2f2, 0x6a6470]), rand(-5, 5), rand(1, 7), rand(-3, 3), size * 0.07, 0.9, i < 3);
+  sfx('boom'); G.shake = Math.max(G.shake, 0.3);
+};
+const seatOf = (R) => { const a = R.at('seatA'), b = R.at('seatB'); return a.z > b.z ? a : b; };     // the cockpit on the side facing the fight
+
 function startFinale(a) {
-  const robot = makeSharkRobot();
-  scene.add(robot);
-  G.finale = { ph: 'arrive', t: 0, wave: 0, robot, x: a.cx + 18, y: 10, z: -4.6, cx: a.cx, shots: 0, landed: false };
-  $('boss').classList.remove('hide');
-  banner('FINAL BOSS', 'FLYING EVIL SHARK ROBOT', 2.5);
-  sfx('warn');
+  const R = makeSharkRobot();
+  scene.add(R.root, R.beam, R.pool, R.shadow);
+  G.finale = {
+    ph: 'arrive', t: 0, wave: 0, R, cx: a.cx, hx: a.cx + 1, x: a.cx + 16, y: 9, z: -58, yaw: -Math.PI / 2 - 0.3, pitch: 0, roll: 0,
+    ax: G.player.x, az: G.player.z, shots: 0, list: [], total: 1, potT: 9, fxT: 0, landed: false, pilot: null, gone: false,
+    light: { x: a.cx, y: 2.6, z: 1.5, color: 0xfff2c0, power: 0 },
+  };
+  G.world.lights.push(G.finale.light);
+  $('boss').classList.remove('hide'); $('boss').classList.add('waves'); $('bossname').textContent = 'SHARK ROBOT';
+  banner('FINAL BOSS', 'FLYING EVIL SHARK ROBOT', 3);
+  sfx('flyover');
 }
 
 function finaleWave() {
   const F = G.finale, L = G.level;
-  F.wave++; F.ph = 'wave'; F.t = 0;
+  F.wave++; F.ph = 'wave'; F.t = 0; F.potT = rand(4, 6);
   const types = [];
   for (let i = 0; i < 2 + F.wave; i++) types.push(i % 3 === 2 ? L.mooks[1] : L.mooks[0]);
+  F.total = types.length;
   queueWave(G.arena, types);
   banner(`WAVE ${F.wave} / 5`, '', 1.5);
+}
+
+// the bots drop out of its belly bay, climb up out of the storm drain, or run in from the street
+function finaleSpawn(type) {
+  const F = G.finale, sw = G.world.sewer, r = Math.random();
+  if (r < 0.5) {
+    const b = F.R.at('bay');
+    const f = spawnEnemy(type, b.x, b.z, 'bay');
+    f.y = b.y; f.state = 'air'; f.bayT = 0;
+    f.bay = [b.x, b.y, b.z, clamp(b.x + rand(-4.5, 4.5), F.cx - VIEW + 1, F.cx + VIEW - 1), rand(-2.6, 2.4), 0.95, 1.0];
+    F.bayT = 0.8;
+  } else if (r < 0.72 && sw) spawnEnemy(type, sw.x + rand(-0.5, 0.5), sw.z + 0.2, 'door');
+  else spawnEnemy(type, F.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(3.4, 4.6)), rand(-2.5, 3), 'side');
+}
+
+function robotMissile(x, z, from, delay = 1.15) {
+  const m = G.finale.R.at(from);
+  flash(m.x, m.y, m.z, 0xffc84a, 2.4, { tex: 'soft', life: 0.15 });
+  for (let i = 0; i < 3; i++) smoke(m.x, m.y, m.z, 0.6, false);
+  sfx('launch');
+  strike({ x, z, r: 1.4, delay, dmg: 14, hurts: 'player', kind: 'missile', from: [m.x, m.y, m.z], arc: 2.6 });
 }
 
 function updateFinale(dt) {
   const F = G.finale;
   if (!F || F.ph === 'done') return;
-  F.t += dt;
-  const hover = () => { F.x += (F.cx + Math.sin(G.time * 0.6) * 4 - F.x) * dt * 1.5; F.y += (4.8 + Math.sin(G.time * 2) * 0.25 - F.y) * dt * 2; };
-  const p = G.player;
+  F.t += dt; F.fxT -= dt;
+  const R = F.R, p = G.player, W = G.world, t = G.time;
+  const to = (k, want, sp) => { F[k] += (want - F[k]) * Math.min(1, dt * sp); };
+  const hover = () => {
+    to('x', F.hx + Math.sin(t * 0.5) * 2.2, 1.5); to('y', HOVER_Y + Math.sin(t * 1.7) * 0.18, 2); to('z', HOVER_Z, 2);
+    to('yaw', -Math.PI, 3); to('roll', Math.sin(t * 1.1) * 0.05, 3); to('pitch', Math.sin(t * 0.8) * 0.03, 3);
+    R.thrust = 1; R.spot = 1; R.sway = 1;
+  };
+  const wreckSmoke = (rate) => {
+    if (F.fxT > 0) return;
+    F.fxT = rate;
+    const e = R.at(pick(['engineA', 'engineB', 'top', 'top']));
+    smoke(e.x + rand(-0.6, 0.6), e.y, e.z, rand(0.8, 1.4));
+    if (Math.random() < 0.25) { const n = R.at(pick(['top', 'mouth', 'engineA'])); spark(n.x + rand(-1, 1), n.y, n.z + 0.4, false, 0xffe14a); }
+  };
+  to('ax', clamp(p.x, F.cx - VIEW, F.cx + VIEW), 2.5); to('az', p.z, 2.5);
+  R.bay = 0;
+
   switch (F.ph) {
-    case 'arrive': hover(); if (F.t > 2.2) finaleWave(); break;
+    case 'arrive': {
+      // in from far out over the sea, banking round to hang over the plaza
+      const k = clamp(F.t / 3.2, 0, 1), e = 1 - Math.pow(1 - k, 3), turn = smooth((k - 0.45) / 0.55);
+      F.x = lerp(F.cx + 16, F.hx, e); F.z = lerp(-58, HOVER_Z, e); F.y = lerp(9, HOVER_Y, e) + Math.sin(k * Math.PI) * 1.2;
+      F.yaw = lerp(-Math.PI / 2 - 0.3, -Math.PI, turn); F.roll = Math.sin(clamp((k - 0.45) / 0.55, 0, 1) * Math.PI) * 0.4; F.pitch = -0.12 * (1 - k);
+      R.thrust = 1; R.spot = k > 0.75 ? 1 : 0;
+      if (k >= 1) { F.ph = 'roar'; F.t = 0; sfx('roar'); G.shake = 0.7; }
+      break;
+    }
+    case 'roar':
+      hover(); R.jaw = F.t < 1.2 ? 1 : 0; R.heat = F.t < 1.2 ? 0.8 : 0;
+      if (F.t < 1.2) G.shake = Math.max(G.shake, 0.2);
+      if (F.t > 1.7) finaleWave();
+      break;
     case 'wave':
       hover();
-      if (!G.arena.queue.length && !foesAlive() && F.t > 1) { F.ph = 'missiles'; F.t = 0; F.shots = 0; banner('MISSILES!', '', 1.2); sfx('warn'); }
+      F.bayT = (F.bayT || 0) - dt; R.bay = G.arena.queue.length || F.bayT > 0 ? 1 : 0;
+      // from the third wave on it takes pot shots while its troops fight
+      F.potT = F.wave >= 3 ? F.potT - dt : 9;
+      R.jaw = F.potT < 0.5 ? 1 : 0; R.heat = F.potT < 0.5 ? 0.8 : 0;
+      if (F.potT <= 0) { F.potT = rand(5, 7); robotMissile(p.x, p.z, 'mouth', 1.25); }
+      if (!G.arena.queue.length && !foesAlive() && F.t > 1) {
+        F.ph = 'missiles'; F.t = 0; F.shots = 0; F.pods = F.wave % 2 === 0;
+        if (F.pods) {
+          // the wing pods lay a pattern across the whole plaza: stand in the gaps
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          F.list = [];
+          for (let i = 0; i < 6; i++) for (const z of i % 2 ? [0.2] : [-2.2, 2.6]) F.list.push([F.cx + dir * (-5.25 + i * 2.1), z]);
+        } else F.list = Array(4 + F.wave * 2).fill(null);
+        banner(F.pods ? 'MISSILE PODS!' : 'MISSILES!', '', 1.2); sfx('warn');
+      }
       break;
     case 'missiles': {
       hover();
-      const n = 4 + F.wave * 2;
-      if (F.shots < n && F.t > 0.7 + F.shots * 0.3) {
-        F.shots++; sfx('shoot');
-        strike({ x: clamp(p.x + rand(-3, 3), F.cx - VIEW, F.cx + VIEW), z: clamp(p.z + rand(-2, 2), -3.2, 3.4), r: 1.4, delay: 1.1, dmg: 14, hurts: 'player', kind: 'missile', from: [F.x - 3, F.y - 1, F.z] });
+      const n = F.list.length, gap = F.pods ? 0.2 : 0.3, firing = F.shots < n;
+      R.jaw = !F.pods && firing ? 1 : 0; R.heat = firing ? 1 : 0;
+      if (firing && F.t > 0.9 + F.shots * gap) {
+        const q = F.list[F.shots];
+        if (q) robotMissile(q[0], q[1], F.shots % 2 ? 'podA' : 'podB', 1.3);
+        else robotMissile(clamp(p.x + rand(-3, 3), F.cx - VIEW, F.cx + VIEW), clamp(p.z + rand(-2, 2), -3.2, 3.4), 'mouth');
+        F.shots++;
       }
-      if (F.shots >= n && F.t > 0.7 + n * 0.3 + 1.7) {
-        if (F.wave >= 5) { F.ph = 'slam'; F.t = 0; banner('LOOK OUT!', '', 1.4); sfx('warn'); strike({ x: F.cx, z: -2.6, r: 4.4, delay: 1.6, dmg: 26, hurts: 'player', kind: 'slam' }); }
-        else finaleWave();
+      if (!firing && F.t > 0.9 + n * gap + 1.8) {
+        if (F.wave < 5) { finaleWave(); break; }
+        F.ph = 'slam'; F.t = 0; banner('LOOK OUT!', '', 1.6); sfx('warn'); sfx('roar');
+        strike({ x: F.hx, z: -3.6, r: 4.6, delay: 1.75, dmg: 26, hurts: 'player', kind: 'slam' });
       }
       break;
     }
     case 'slam':
-      F.x += (F.cx - F.x) * dt * 4;
-      if (F.t > 1.2) F.y = Math.max(1.6, F.y - dt * 15);
-      if (F.t > 1.6 && !F.landed) {
-        F.landed = true; F.y = 1.6;
-        const b = spawnEnemy('sharkpilot', F.cx - 1.5, -1.5, null);
-        b.vy = 9; b.y = 1.5; b.cd = 1.5;
-        G.boss = b; $('bossname').textContent = b.def.name;
-        F.ph = 'duel';
-        banner('EVIL SHARK', 'comes out to fight!', 2);
+      R.spot = 0;
+      if (!F.landed) {
+        to('x', F.hx, 4); to('z', LAND_Z, 4); to('yaw', -Math.PI, 4); to('roll', 0, 4);
+        if (F.t < 1.5) { to('y', 5.4, 3); to('pitch', 0.3, 4); R.jaw = 1; R.heat = 1; R.thrust = 1; }      // rears up...
+        else { F.y -= dt * 21; to('pitch', -0.12, 10); R.thrust = 0.2; }                                 // ...and drops
+        if (F.t >= 1.5 && F.y <= REST_Y) {
+          F.landed = true; F.landT = F.t; F.y = REST_Y; F.x = F.hx; F.z = LAND_Z;
+          R.thrust = 0; R.jaw = 0.45; R.heat = 0; R.sway = 0; R.burn();
+          G.shake = 1.1; G.white = 0.5; sfx('crash');
+          groundRing(F.x, -5.2, 0xffffff, 13, 0.6);
+          for (let i = 0; i < 14; i++) dust(F.x + rand(-7, 7), rand(-5.4, -3.8), 2);
+          for (let i = 0; i < 24; i++) part(F.x + rand(-6, 6), 0.4, LAND_Z + rand(1, 3.4), pick([0xd8cfc4, 0x9a9388, 0x6a6d76, 0xe0a81c]), rand(-6, 6), rand(4, 12), rand(1, 6), rand(0.15, 0.4), 1.5);
+          if (W.smashFountain) W.smashFountain();
+          const cr = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: TEX.soft, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+          cr.rotation.x = -Math.PI / 2; cr.position.set(F.x, 0.175, LAND_Z); cr.scale.set(19, 8, 1); cr.renderOrder = 1; scene.add(cr);
+        }
+      } else {
+        to('roll', -0.12, 6); to('pitch', -0.04, 6);
+        wreckSmoke(0.1);
+        if (F.t > F.landT + 0.5) R.canopy = 1;
+        if (F.t > F.landT + 1.0) {
+          // the cockpit lifts and Evil Shark jumps out
+          const s = seatOf(R);
+          const b = spawnEnemy('sharkpilot', s.x, s.z, 'bay');
+          b.y = s.y; b.state = 'air'; b.bayT = 0; b.bay = [s.x, s.y, s.z, F.cx - 2.4, -1.2, 1.0, 2.6]; b.cd = 1.6;
+          G.boss = b; $('bossname').textContent = b.def.name; $('boss').classList.remove('waves');
+          G.cine = { t: 0, dur: 2.0, f: b };
+          F.ph = 'duel'; F.t = 0; banner('EVIL SHARK', 'comes out to fight!', 2.2); sfx('warn');
+        }
       }
       break;
-    case 'duel': break;
-    case 'leave':
-      F.y += dt * (1 + F.t * 5); F.x += dt * F.t * F.t * 6;
-      burst(F.x + 2.6, F.y - 2, F.z, 0xffaa22, 2, 3, 0.35, true);
-      if (F.t > 2.8) { F.ph = 'done'; scene.remove(F.robot); }
+    case 'duel': {
+      wreckSmoke(0.16);
+      const b = G.boss;
+      if (b && b.state === 'reboard') {
+        F.ph = 'board'; F.t = 0; F.pilot = b; b.pose = 'hurt'; b.poseT = 0;
+        G.hitstop = 0.3; G.slowT = 1.1; G.white = 1; G.shake = 0.6; sfx('boom');
+        burst(b.x, 1.5, b.z, 0xffe14a, 24, 7, 0.25, true);
+        banner('EVIL SHARK', 'runs back to the robot!', 2.4);
+      }
       break;
+    }
+    case 'board': {
+      const f = F.pilot;
+      wreckSmoke(0.16);
+      if (F.t < 0.7) { f.pose = 'hurt'; f.y = Math.max(0, f.y - dt * 9); F.from = [f.x, f.y, f.z]; }
+      else if (!f.hidden) {
+        // jets back up into the cockpit
+        const k = clamp((F.t - 0.7) / 0.9, 0, 1), s = seatOf(R);
+        f.pose = 'air'; f.face = Math.sign(s.x - F.from[0]) || 1;
+        f.x = lerp(F.from[0], s.x, k); f.z = lerp(F.from[2], s.z, k); f.y = lerp(F.from[1], s.y - 1.2, k) + Math.sin(k * Math.PI) * 2.2;
+        part(f.x, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-4, -1), rand(-0.5, 0.5), 0.16, 0.4, true, 0);
+        if (k >= 1) { f.hidden = true; R.canopy = 0; sfx('pick'); }
+      }
+      if (F.t > 2.3) { F.ph = 'liftoff'; F.t = 0; sfx('roar'); }
+      break;
+    }
+    case 'liftoff': {
+      // it drags itself back into the air, smoking, and turns for the open sea
+      const k = clamp(F.t / 2.4, 0, 1);
+      R.thrust = 0.4 + Math.random() * 0.7; R.sway = 1; R.jaw = 0.2;
+      F.y = REST_Y + 3.2 * smooth(k) + Math.sin(t * 31) * 0.04;
+      to('roll', Math.sin(t * 7) * 0.09, 5); to('pitch', 0.1, 3);
+      F.yaw = -Math.PI - (Math.PI / 2) * smooth((k - 0.3) / 0.7);
+      wreckSmoke(0.07);
+      if (k < 0.5 && Math.random() < 0.5) dust(F.x + rand(-5, 5), rand(-5.4, -4), 1);
+      if (k >= 1) { F.ph = 'flee'; F.t = 0; F.pops = 0; F.hit = false; banner('EVIL SHARK', 'flies off in the robot...', 2); }
+      break;
+    }
+    case 'flee': {
+      if (!F.gone) {
+        if (!F.hit) {
+          // limping away over the water, coming apart as it goes
+          F.z -= dt * (3 + F.t * 9); F.y += dt * 0.5; F.roll = Math.sin(t * 6) * 0.14; R.thrust = 0.3 + Math.random() * 0.8;
+          wreckSmoke(0.05);
+          if (F.t > 0.5 + F.pops * 0.45 && F.pops < 2) { F.pops++; const e = R.at(F.pops % 2 ? 'engineA' : 'top'); pop(e.x, e.y, e.z, 4 + F.pops * 2); }
+          if (F.t > 1.6) {
+            F.hit = true; F.vy = 2.5; F.pt = 0; F.ej = [F.x, F.y + 1.5, F.z];
+            pop(F.x, F.y, F.z, 14); G.white = 0.7; G.shake = 0.8; sfx('crash');
+            banner('THE ROBOT IS GOING DOWN!', '', 2.2);
+          }
+        } else {
+          // engines gone: it noses over into the sea
+          F.vy -= dt * 9; F.y += F.vy * dt; F.z -= dt * 9; F.pitch -= dt * 0.75; F.roll += dt * 1.4; R.thrust = 0; R.sway = 0;
+          if (F.fxT <= 0) { F.fxT = 0.05; smoke(F.x, F.y + 1, F.z, 2.4); flash(F.x + rand(-2, 2), F.y + rand(-1, 1), F.z, 0xff8a1a, rand(2, 4), { tex: 'soft', life: 0.25 }); }
+          if (F.y < -0.6) {
+            F.gone = true; scene.remove(R.root, R.beam, R.pool, R.shadow);
+            flash(F.x, 1.5, F.z, 0xffffff, 16, { tex: 'soft', life: 0.4 }); flash(F.x, 0.5, F.z, 0x9fe0ff, 12, { tex: 'ring', life: 0.6, grow: 3 });
+            for (let i = 0; i < 26; i++) part(F.x + rand(-3, 3), 0, F.z, i % 3 ? 0xdff4ff : 0x9fe0ff, rand(-5, 5), rand(9, 22), rand(-2, 2), rand(0.4, 0.9), 1.8, true);
+            G.shake = 0.7; sfx('crash'); sfx('splash');
+          }
+        }
+      }
+      if (F.hit) {
+        // Evil Shark bails out, jets back to the plaza and dives down the storm drain
+        const f = F.pilot, sw = W.sewer, lx = sw.x + 2.2, lz = sw.z + 0.7, GY = 0.15;
+        F.pt += dt;
+        if (F.pt < 1.9) {
+          const k = F.pt / 1.9;
+          f.hidden = false; f.pose = 'air'; f.face = -1;
+          f.x = lerp(F.ej[0], lx, k); f.z = lerp(F.ej[2], lz, k); f.y = lerp(F.ej[1], GY, k * k) + Math.sin(k * Math.PI) * 2.2;
+          part(f.x + 0.3, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-3, 0), rand(-2, 0), 0.16, 0.4, true, 0);
+        } else if (!F.down) {
+          F.down = true; f.x = lx; f.z = lz; f.y = GY;
+          dust(lx, lz, 10); groundRing(lx, lz, 0xffd23f, 4, 0.5); G.shake = Math.max(G.shake, 0.4); sfx('boom');
+          banner('EVIL SHARK', 'escapes into the sewers!', 3);
+        } else if (F.pt < 3.3) { f.pose = F.pt < 2.2 ? 'crouch' : 'taunt'; f.poseT = clamp((F.pt - 2.2) / 1.1, 0, 1); f.face = Math.sign(p.x - f.x) || 1; f.y = GY; }
+        else if (F.pt < 3.9) {
+          const k = (F.pt - 3.3) / 0.6;
+          f.pose = 'air'; f.face = -1; f.x = lerp(lx, sw.x, k); f.z = lerp(lz, sw.z, k); f.y = GY + Math.sin(k * Math.PI) * 1.5;
+        } else {
+          f.x = sw.x; f.z = sw.z; f.y = GY; f.sink = (F.pt - 3.9) * 10;
+          if (!F.plop) { F.plop = true; burst(sw.x, 0.4, sw.z, 0x7dff6b, 16, 5, 0.16, true); flash(sw.x, 0.6, sw.z, 0x7dff6b, 3, { tex: 'soft', life: 0.3 }); sfx('splash'); }
+          if (f.sink > 4.6 && F.gone) { removeFighter(f); F.light.power = 0; F.ph = 'done'; }
+        }
+      }
+      break;
+    }
   }
-  F.robot.position.set(F.x, F.y, F.z);
-  F.robot.rotation.z = F.ph === 'leave' ? -0.25 : Math.sin(G.time * 1.3) * 0.04;
+  if (F.gone) return;
+  R.root.position.set(F.x, F.y, F.z); R.root.rotation.set(F.roll, F.yaw, F.pitch);
+  R.aim[0] = F.ax; R.aim[1] = F.az < -3.9 ? 0.15 : 0.02; R.aim[2] = F.az;
+  R.update(t, dt);
+  F.light.x = F.ax; F.light.z = F.az + 1.2; F.light.power = 0.55 * R.cur.spot;
 }
 
 // ---------------------------------------------------------------- level hazards (the "Dangers" list)
@@ -1862,7 +2075,8 @@ function poseOf(f) {
     case 'getup': return ['getup', f.st / f.dur];
     case 'special': case 'super': case 'move': return [f.pose, f.st / (f.dur || 1)];
     case 'rise': return ['super', 0];
-    case 'flyoff': case 'reboard': return ['air', 0];
+    case 'flyoff': return ['air', 0];
+    case 'reboard': return [f.pose || 'air', f.poseT || 0];
     default: return [f.state, 0];
   }
 }
@@ -1882,7 +2096,7 @@ function syncFighter(f) {
   for (const c of f.casts) { c.sm.visible = showCast; if (showCast) c.sm.matrix.multiplyMatrices(castM, c.src.matrixWorld); }
   const s = f.radius * 1.9 * Math.max(0.4, 1 - f.y * 0.12);
   f.shadow.position.set(f.x, 0.03, f.z); f.shadow.scale.setScalar(s);
-  f.shadow.visible = f.state !== 'rise' && f.state !== 'flyoff' && f.y < 3 && !(f.sink > 0.05);
+  f.shadow.visible = !f.hidden && f.state !== 'rise' && f.state !== 'flyoff' && f.y < 3 && !(f.sink > 0.05);
   if (f.ring) {
     f.ring.position.set(f.x, 0.045, f.z); f.ring.rotation.z += 0.012;
     f.ring.material.opacity = (0.55 + 0.2 * Math.sin(G.time * 3)) * Math.max(0, 1 - f.y * 0.5);
@@ -1943,6 +2157,7 @@ function updatePlay(dt) {
   for (const b of W.breakables) { if (b.shake > 0) { b.shake -= dt; b.mesh.position.x = b.x + Math.sin(G.time * 80) * 0.06; } else b.mesh.position.x = b.x; }
 }
 
+const SEGS = [...document.querySelectorAll('#bosssegs i')];
 function updateHud() {
   const p = G.player;
   $('hpfill').style.width = clamp((p.hp / p.maxHp) * 100, 0, 100) + '%';
@@ -1952,9 +2167,11 @@ function updateHud() {
   $('lives').textContent = `LIVES x${G.lives}`;
   $('score').textContent = `SCORE ${G.score}`;
   const F = G.finale;
-  if (F && F.ph !== 'duel' && F.ph !== 'leave' && F.ph !== 'done') {
-    $('bossname').textContent = `SHARK ROBOT  WAVE ${Math.max(1, F.wave)}/5`;
-    $('bossfill').style.width = ((6 - Math.max(1, F.wave)) / 5) * 100 + '%';
+  if (F && $('boss').classList.contains('waves')) {
+    // the robot's bar is five segments, one for each wave, emptying from the right
+    const a = G.arena, left = a ? a.queue.length + G.fighters.filter((f) => f.team === 'enemy' && f.alive).length : 0;
+    const now = F.ph === 'wave' ? 0.3 + 0.7 * clamp(left / F.total, 0, 1) : F.ph === 'missiles' ? 0.3 * (1 - F.shots / Math.max(1, F.list.length)) : 1;
+    SEGS.forEach((el, i) => { const w = 5 - i; el.style.width = (w < F.wave || F.ph === 'slam' ? 0 : w === F.wave ? now : 1) * 100 + '%'; });
   } else if (G.boss) $('bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%';
   if (G.bannerT > 0) { G.bannerT -= 1 / 60; if (G.bannerT <= 0) $('banner').classList.add('hide'); }
 }
@@ -2021,8 +2238,12 @@ function frame(now) {
     if (G.mode === 'clear') { G.clearZoom = Math.min(1, G.clearZoom + dt * 1.2); zoom = 0.8 * G.clearZoom * G.clearZoom * (3 - 2 * G.clearZoom); fx = G.player.x; fy = 2.5; }   // framed low so the banner does not cover the hero
     const cx = G.camX + (fx - G.camX) * zoom * 0.85;
     camera.fov = 38 - 15 * zoom; camera.updateProjectionMatrix();
-    camera.position.set(cx + sx, 5.3 - 2.0 * zoom + sy, 10.4 - 1.2 * zoom);
-    camera.lookAt(cx + sx, 1.25 + (fy - 1.25) * zoom + sy, 0);
+    // in the finale it pulls back and tilts up to take in the robot
+    const F = G.finale, wantLift = F && F.ph !== 'done' && F.ph !== 'duel' && F.ph !== 'board' && !F.gone ? 1 : 0;
+    G.camLift += (wantLift - G.camLift) * Math.min(1, dt * 1.6);
+    const lift = G.camLift * (1 - zoom);
+    camera.position.set(cx + sx, 5.3 - 2.0 * zoom + 0.3 * lift + sy, 10.4 - 1.2 * zoom + 2.6 * lift);
+    camera.lookAt(cx + sx, 1.25 + (fy - 1.25) * zoom + 1.25 * lift + sy, 0);
     if (G.world && G.world.roll) camera.rotateZ(G.world.roll);                         // the deck rocks at sea
   }
   renderer.info.reset();

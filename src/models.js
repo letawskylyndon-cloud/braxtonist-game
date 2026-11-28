@@ -1830,26 +1830,3 @@ export function makeTrain() {
   for (const x of [-0.95, 0, 0.95]) for (const z of [-0.7, 0.7]) { g.add(P(0.34, 0.34, 0.14, DK, x, 0.34, z, 8).rotateX(Math.PI / 2)); g.add(P(0.14, 0.14, 0.16, RED, x, 0.34, z, 8).rotateX(Math.PI / 2)); }
   return g;
 }
-
-// Level 5 final boss vehicle. Nose points toward -X.
-export function makeSharkRobot() {
-  const g = new THREE.Group();
-  const body = 0x5d6c7a, dark = 0x38434d;
-  g.add(B(6.5, 2.2, 2.6, body, 0, 0, 0));
-  g.add(B(1.6, 1.6, 2.2, body, -4, -0.1, 0));
-  g.add(B(1.0, 1.0, 1.6, body, -5.2, -0.2, 0));
-  g.add(B(6.4, 0.5, 2.4, 0xdfe6ec, -0.2, -1.1, 0));
-  g.add(B(1.6, 1.8, 0.25, dark, 0.4, 1.9, 0));
-  g.add(B(1.2, 2.6, 0.25, dark, 3.9, 0.6, 0));
-  g.add(B(1.6, 0.25, 2.2, dark, 0.5, -0.4, 2.2));
-  g.add(B(1.6, 0.25, 2.2, dark, 0.5, -0.4, -2.2));
-  g.add(B(1.4, 0.7, 0.1, 0x7fe0ff, -2.2, 0.6, 1.31, true));
-  g.add(B(0.3, 0.3, 0.1, 0xff2222, -4.2, 0.3, 1.12, true));
-  g.add(B(1.8, 0.2, 0.1, 0xffffff, -4.3, -0.7, 1.12));
-  for (const z of [-1, 1]) {
-    g.add(B(1.2, 0.8, 0.8, dark, 2.6, -1.3, z * 1.1));
-    g.add(B(0.5, 0.5, 0.5, 0xffaa22, 2.6, -1.85, z * 1.1, true));
-    g.add(B(0.9, 0.5, 0.5, 0x2a2f35, -1.5, -1.4, z * 1.0));
-  }
-  return g;
-}

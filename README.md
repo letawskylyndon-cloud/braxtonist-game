@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard; the Flying Evil Shark Robot and the finale follow.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard, and so are the Flying Evil Shark Robot and the finale. The HUD, character select, story cards and title screen follow.
 
 ## Play
 
@@ -32,7 +32,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 - **6 fighters:** The Fish, Necro, T-Train, Gundarax, Motion Man, Yannekinesis, each with a special and a super.
 - **5 stages:** Neon Retro City, Factory, Pirate Ship, Beach, Beachside City. Each has 4 enemy spawners, a mid boss and a final boss.
 - **Breakables and dangers** per stage (falling fire, steam pipes, kraken tentacles, broken rails, tsunami, boat propellers, window lasers).
-- **Finale:** the Flying Evil Shark Robot fires missiles after each of 5 waves, slams down, and Evil Shark climbs out to fight.
+- **Finale:** the Flying Evil Shark Robot hovers over the plaza and sends down 5 waves of bots (shown as 5 segments on its bar), with a missile barrage after each: aimed shots from its mouth, or a pattern across the plaza from its wing pods. Then it slams down, the cockpit lifts and Evil Shark jumps out to fight. Once beaten, Evil Shark climbs back in and flies off, the robot goes down in the sea, and Evil Shark bails out and escapes down the storm drain.
 
 ## Where things live
 
@@ -43,6 +43,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 - `src/factory.js` - The Factory: furnaces, conveyor, welding arms, robot dispensers and Nick's control room.
 - `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
 - `src/beach.js` - The Beach: surf and tide, palms, boats, the burning wreck offshore, crab burrows and the rocky point.
+- `src/robot.js` - the Flying Evil Shark Robot: hull, jaw, cockpits, fins, missile pods, searchlight.
 - `src/seafront.js` - Beachside City: seafront shops, the afternoon-to-night light change, manholes, window snipers and the plaza.
 - `src/kit.js` - shared stage helpers (textures, ground planes, lights).
 - `src/main.js` - game loop, combat, AI, bosses, hazards and HUD.

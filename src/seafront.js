@@ -380,9 +380,18 @@ export function buildSeafront(scene, W) {
     const uv2 = flat.geometry.attributes.uv; for (let i = 0; i < uv2.count; i++) uv2.setY(i, uv2.getY(i) * 0.553);
     scene.add(plaza, flat);
     // fountain
-    S.add(P(1.35, 1.45, 0.5, STONE, cx + 0.5, 0.39, -8.8, 8), P(1.4, 1.4, 0.1, WHT, cx + 0.5, 0.66, -8.8, 8), P(0.26, 0.34, 1.1, STONE, cx + 0.5, 1.0, -8.8, 8), P(0.7, 0.3, 0.2, WHT, cx + 0.5, 1.6, -8.8, 8));
+    // kept apart from the rest of the street so it can be flattened when the robot lands on it
+    const fount = new THREE.Group();
+    fount.add(P(1.35, 1.45, 0.5, STONE, cx + 0.5, 0.39, -8.8, 8), P(1.4, 1.4, 0.1, WHT, cx + 0.5, 0.66, -8.8, 8), P(0.26, 0.34, 1.1, STONE, cx + 0.5, 1.0, -8.8, 8), P(0.7, 0.3, 0.2, WHT, cx + 0.5, 1.6, -8.8, 8));
+    scene.add(fuse(fount));
     const water = disc(1.25, 0x58c8d8, cx + 0.5, 0.72, -8.8, 0.9); scene.add(water);
     W.fountain = [cx + 0.5, -8.8];
+    W.smashFountain = () => {
+      fount.visible = water.visible = false; W.fountain = null;
+      if (!W.fx) return;
+      for (let i = 0; i < 16; i++) W.fx.part(cx + 0.5 + rand(-1.2, 1.2), 0.5, -8.2, i % 2 ? 0xb9b2a6 : 0xf2f2f2, rand(-5, 5), rand(4, 10), rand(1, 6), rand(0.2, 0.45), 1.5);
+      for (let i = 0; i < 20; i++) W.fx.part(cx + 0.5 + rand(-1.5, 1.5), 0.4, -7.4, i % 2 ? 0xdff4ff : 0x9fe0ff, rand(-4, 4), rand(5, 11), rand(1, 5), 0.1, 1.0, true);
+    };
     for (const s of [-1, 1]) {                                                                     // tall lamps with three globes
       const lx = cx + s * 7.6;
       S.add(P(0.08, 0.12, 3.4, IRON, lx, 1.84, -5.2, 8), P(0.24, 0.28, 0.34, IRON, lx, 0.31, -5.2, 8), B(1.1, 0.07, 0.07, IRON, lx, 3.3, -5.2));
