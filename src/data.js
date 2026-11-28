@@ -53,9 +53,10 @@ export const CHARACTERS = [
 ];
 
 export const ENEMIES = {
-  biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100,
+  // extra: more attacks, each with the arena (counting from 0) where it first appears
+  biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100, extra: [['chain', 1], ['charge', 3]],
                look: { kind: 'biker', fore: 0x1c1c22, skin: 0xd9a066, shirt: 0x1c1c22, pants: 0x2c3e66, shoes: 0x111111 } },
-  bikerGun:  { name: 'Laser Biker', variants: 3, hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5,
+  bikerGun:  { name: 'Laser Biker', variants: 3, hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5, extra: [['burst', 1], ['rollback', 3]],
                look: { kind: 'biker', fore: 0x3a1c4a, gun: 0xff3df2, skin: 0xc68642, shirt: 0x3a1c4a, pants: 0x1f1f2a, shoes: 0x111111 } },
   robot:     { name: 'Robot', variants: 3, hp: 36, speed: 2.4, dmg: 8, range: 1.2, cd: 1.5, score: 120,
                look: { kind: 'robot', skin: 0x6f7f78, shirt: 0x6f7f78, pants: 0x4f5c57, shoes: 0x1c1e20, fore: 0x6f7f78, fistColor: 0x1c1e20, sleeve: 0x4f5c57 } },

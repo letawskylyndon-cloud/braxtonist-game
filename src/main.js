@@ -627,7 +627,7 @@ function spawnEnemy(type, x, z, entering) {
   const boss = !!BOSSES[type];
   const base = boss ? BOSSES[type] : ENEMIES[type];
   const k = G.levelIdx;
-  const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k)), dmg: base.dmg * (boss ? 1 : 1 + 0.08 * k) };
+  const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k)), dmg: base.dmg * (boss ? 1 : (1 + 0.08 * k) * (base.extra ? 0.9 : 1)) };
   if (base.variants) { const v = (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering;
@@ -657,7 +657,7 @@ function removeFighter(f) {
 function setState(f, s, dur = 0) {
   if (f.actEnd) { const e = f.actEnd; f.actEnd = null; e(); }
   f.actFn = null; f.actTick = null;
-  f.state = s; f.st = 0; f.dur = dur; f.hitDone = false; f.telegraph = false; f.bounced = false;
+  f.state = s; f.st = 0; f.dur = dur; f.hitDone = false; f.telegraph = false; f.bounced = false; f.tumble = 0;
   if (s === 'down' || s === 'dead') f.groundT = 0;
 }
 
@@ -1626,10 +1626,40 @@ function think(f, dt) {
   const ranged = !!f.def.ranged;
   const want = ranged ? f.def.keep : f.def.range * f.scale * 0.75 + t.radius;
   const inRange = ranged ? Math.abs(dz) < 0.5 && Math.abs(dx) < f.def.keep + 3 : Math.abs(dx) < f.def.range * f.scale + t.radius && Math.abs(dz) < 0.6;
-  if (!f.boss && inRange && f.cd <= 0) { setState(f, 'windup', 0.35); return; }
-  const tx = t.x - f.face * want, tz = t.z + (ranged ? 0 : f.zOff);
+  if (!f.boss && f.cd <= 0) {
+    if (f.plan === undefined) f.plan = Math.random() < 0.55;          // decided once per attack: one of the extra attacks, or the basic one
+    const ex = pickExtra(f, dx, dz);
+    if (ex || inRange) {
+      if (mayAttack(f)) { f.waiting = false; f.plan = undefined; if (ex) startMove(f, ex); else setState(f, 'windup', 0.35); return; }
+      f.cd = rand(0.25, 0.5); f.waiting = true;                        // someone else's turn: hang back
+    }
+  }
+  const tx = t.x - f.face * (want + (f.waiting && !ranged ? 0.9 : 0)), tz = t.z + (ranged ? 0 : f.zOff);
   const ex = tx - f.x, ez = tz - f.z, d = Math.hypot(ex, ez);
   if (d > 0.15) { const s = spd * (f.cd > 0.5 && d < 2 ? 0.5 : 1); f.vx = (ex / d) * s; f.vz = (ez / d) * s; f.state = 'walk'; } else f.state = 'idle';
+}
+
+// Taking turns: only a couple of regular enemies may be mid-attack at once, so a crowd cannot all hit together.
+function mayAttack(f) {
+  if (f.team !== 'enemy') return true;
+  let n = 0;
+  for (const e of G.fighters) if (e !== f && e.team === 'enemy' && !e.boss && e.alive && (e.state === 'windup' || e.state === 'attack' || e.state === 'move')) n++;
+  return n < (G.boss && G.boss.alive ? 1 : 2);
+}
+
+// A regular enemy's extra attacks unlock as the stage goes on; this picks one that suits where the target is standing.
+function pickExtra(f, dx, dz) {
+  const ex = f.def.extra;
+  if (!ex) return null;
+  const at = G.forceExtra ? 9 : G.arena && G.arena.type === 'boss' ? 9 : G.arenaIdx, ax = Math.abs(dx), az = Math.abs(dz), ok = [];
+  for (const [type, from] of ex) {
+    if (at < from || (G.forceExtra && G.forceExtra !== type)) continue;
+    if (type === 'rollback') { if (ax < 2.0 && az < 1.0 && (f.rollCd || 0) < G.time) return type; continue; }      // always backs off when crowded
+    if (type === 'chain' && ax < 3.6 && az < 1.0) ok.push(type);
+    if (type === 'charge' && ax > 1.8 && ax < 6.5 && az < 1.3) ok.push(type);
+    if (type === 'burst' && ax > 2.2 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
+  }
+  return ok.length && (f.plan || G.forceExtra) ? pick(ok) : null;
 }
 
 function startMove(f, forced) {
@@ -1647,7 +1677,7 @@ function updateMove(f, dt) {
   if (!m) { setState(f, 'idle'); return; }
   m.t += dt; f.vx = f.vz = 0;
   const next = (pose, dur = 0.5) => { m.ph++; m.t = 0; f.st = 0; f.dur = dur; f.pose = pose; f.telegraph = false; };
-  const done = () => { f.move = null; setState(f, 'idle'); f.cd = D.cd * rand(0.7, 1.3); };
+  const done = () => { f.move = null; setState(f, 'idle'); f.cd = D.cd * rand(0.7, 1.3); f.plan = undefined; };
   if (!t && m.ph === 0) return done();
   const aim = () => { if (t) f.face = t.x >= f.x ? 1 : -1; };
   switch (m.type) {
@@ -1673,14 +1703,68 @@ function updateMove(f, dt) {
       }
       break;
     }
-    case 'charge':
-      if (m.ph === 0) { aim(); f.pose = 'crouch'; f.telegraph = true; if (m.t > 0.7) next('charge', 0.8); }
+    case 'charge': {
+      const fast = f.boss ? 12 : 8.5, run = f.boss ? 0.8 : 0.5;
+      if (m.ph === 0) {
+        aim(); f.pose = 'crouch'; f.telegraph = true;
+        if (!f.boss && t) f.vz = clamp(t.z - f.z, -1, 1) * 2;                 // shuffles into the target's lane while winding up
+        if (m.t > (f.boss ? 0.7 : 0.6)) next('charge', run);
+      }
       else if (m.ph === 1) {
-        f.vx = f.face * 12;
+        f.vx = f.face * fast;
         if (Math.random() < 0.5) burst(f.x - f.face, 0.2, f.z, 0xcccccc, 1, 2, 0.2);
         for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - f.x) < 1.0 * S && Math.abs(e.z - f.z) < 0.9 && e.y < 1.5) { m.hit.add(e); damage(e, D.dmg * 1.2, f.face, { down: true, knock: 9 }); }
-        if (m.t > 0.8) next('idle', 0.5);
-      } else if (m.t > 0.5) done();
+        if (m.t > run) next(f.boss ? 'idle' : 'hurt', 0.5);               // a regular enemy stumbles to a stop, wide open
+      } else if (m.t > (f.boss ? 0.5 : 0.7)) done();
+      break;
+    }
+    case 'chain': {
+      // a biker's chain: whirled overhead, then swept low and wide. Jump it.
+      const reach = 2.7, link = (x, y, z) => fx(B(0.24, 0.13, 0.24, 0xc8ccd6, x, y, z), 0.07);
+      if (m.ph === 0) {
+        aim();
+        const dx = t.x - f.x, dz = t.z - f.z;
+        if ((Math.abs(dx) < reach * 0.8 && Math.abs(dz) < 0.6) || m.t > 1.5) { next('chainwind', 0.6); f.telegraph = true; }
+        else { const ex = t.x - f.face * reach * 0.6 - f.x, d = Math.hypot(ex, dz) || 1; f.vx = (ex / d) * D.speed * 1.3; f.vz = (dz / d) * D.speed * 1.3; f.pose = 'walk'; }
+      } else if (m.ph === 1) {
+        f.telegraph = true;
+        for (let i = 0; i < 8; i++) { const a = G.time * 22 - i * 0.42, u = 0.3 + i * 0.15; link(f.x + Math.cos(a) * u, f.y + 2.3 + i * 0.02, f.z + Math.sin(a) * u * 0.6); }
+        if (Math.random() < 0.25) sfx('swing');
+        if (m.t > 0.6) { next('chainswing', 0.45); sfx('swing'); }
+      } else {
+        const k = clamp(m.t / 0.24, 0, 1), a = 2.3 - k * 3.4;                   // round from the near side, across the front, to the far side
+        if (k < 1 || m.t < 0.3) for (let i = 1; i <= 9; i++) { const u = (i / 9) * reach; link(f.x + f.face * Math.cos(a) * u, f.y + 0.75 - (i / 9) * 0.25, f.z + Math.sin(a) * u); }
+        if (!m.did && m.t > 0.12) {
+          m.did = true;
+          flash(f.x + f.face * reach * 0.6, f.y + 0.6, f.z + 0.1, 0xd8dce6, 3.4, { tex: 'arc', life: 0.16, grow: 0.25, rot: -0.2 * f.face, flip: f.face });
+          for (const e of G.fighters) {
+            const ex = (e.x - f.x) * f.face;
+            if (e.team !== f.team && isTarget(e) && ex > -0.4 && ex < reach + e.radius && Math.abs(e.z - f.z) < 1.2 && e.y < 0.7) damage(e, D.dmg * 1.15, f.face, { down: true, knock: 6 });
+          }
+        }
+        if (m.t > 0.55) done();
+      }
+      break;
+    }
+    case 'burst':
+      // three shots in a row, then a pause to close in on
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) { next('atk1', 0.2); m.n = 0; } }
+      else if (m.ph === 1) {
+        if (m.n < 3 && m.t > m.n * 0.2) { m.n++; f.st = 0; enemyShoot(f, D.ranged, D.dmg * 0.55); }
+        if (m.t > 0.7) next('idle', 0.4);
+      } else if (m.t > 0.4) { done(); f.cd += 0.8; }                    // a longer breather after a burst
+      break;
+    case 'rollback':
+      // tumbles away when crowded, comes up shooting; open to a hit as it stands
+      if (m.ph === 0) { aim(); m.dir = -f.face; f.rollCd = G.time + 5; next('tuck', 0.42); sfx('jump'); }
+      else if (m.ph === 1) {
+        const lim = G.arena ? G.arena.cx + m.dir * (VIEW + 0.8) : f.x + m.dir * 99;
+        if ((lim - f.x) * m.dir > 0.2) f.vx = m.dir * 8.5;
+        f.tumble = (m.t / 0.42) * Math.PI * 2;
+        if (Math.random() < 0.6) dust(f.x, f.z, 1);
+        if (m.t > 0.42) { f.tumble = 0; aim(); next('crouch', 0.35); }
+      } else if (m.ph === 2) { aim(); if (m.t > 0.35) { next('atk1', 0.4); enemyShoot(f, D.ranged, D.dmg); } }
+      else if (m.t > 0.4) done();
       break;
     case 'shoot': case 'spray':
       if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.45) next('special', 0.5); }
@@ -2312,6 +2396,8 @@ function syncFighter(f) {
   const rise = f.state === 'rise' ? -1.9 * (1 - f.st / f.dur) : 0;
   r.position.set(f.x, f.y + rise - (f.sink || 0), f.z);
   r.rotation.y = f.yaw ?? (f.face > 0 ? 0 : Math.PI);
+  r.rotation.z = f.tumble || 0;
+  if (f.tumble) { const h = 0.6 * f.scale; r.position.x += f.face * h * Math.sin(f.tumble); r.position.y += h * (1 - Math.cos(f.tumble)); }
   const [pose, p] = poseOf(f);
   poseRig(f.rig, pose, f.anim, p);
   setFlash(f.rig, f.flashT > 0 || (f.telegraph && Math.floor(G.time * 14) % 2 === 0));

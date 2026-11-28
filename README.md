@@ -27,6 +27,10 @@ Then open http://localhost:8000.
 
 Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter, `&arena=5` jumps to the final boss of that stage. `?select` opens character select and `?card=robbery` previews one story card (the names are in the `CARDS` table in `src/main.js`).
 
+## Enemy attacks
+
+Regular enemies are getting two extra attacks each, stage by stage (stage 1 is done: bikers swing a chain and shoulder-tackle; laser bikers fire a three-shot burst and roll away when crowded). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
+
 ## Android app
 
 `android/` holds a small wrapper that shows the game full screen in landscape, with every file packed inside so it runs with no connection. Build it with a JDK and the Android SDK (build-tools and a platform):
