@@ -29,7 +29,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 
 ## Enemy attacks
 
-Regular enemies are getting two extra attacks each, stage by stage (stage 1 is done: bikers swing a chain and shoulder-tackle; laser bikers fire a three-shot burst and roll away when crowded). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
+Regular enemies are getting two extra attacks each, stage by stage (stages 1 and 2 are done: bikers swing a chain and shoulder-tackle, laser bikers fire a three-shot burst and roll away when crowded; robots fire a rocket fist and self-destruct at low health, blaster robots fire a three-way spread and a charged shot). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
 
 ## Android app
 

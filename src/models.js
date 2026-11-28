@@ -1666,6 +1666,7 @@ const POSE = {
   'robot:windup'(T) { T.aR = 3.0; T.eR = 0.05; T.aL = 0.1; T.eL = 0.2; T.lean = 0.1; T.y = -0.02; T.lL = 0.08; T.lR = -0.08; T.kL = T.kR = -0.1; return 60; },
   'robot:atk1'(T, t, p) { const d = Math.min(1, p * 3); T.aR = 3.0 - 2.5 * d; T.eR = 0.05; T.aL = 0.1; T.eL = 0.2; T.lean = 0.1 - 0.35 * d; T.y = -0.02; T.lL = 0.3; T.lR = -0.2; T.kL = T.kR = -0.2; return 70; },
   'robot:hurt'(T, t) { T.lean = 0.3; T.headZ = 0.4; T.aL = T.aR = 0.8 + Math.sin(t * 50) * 0.3; T.eL = T.eR = 0.3; T.y = -0.02; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.15; return 60; },
+  'robot:fistaim'(T, t) { T.aR = 1.57; T.eR = 0; T.aL = 1.2; T.eL = 0.9; T.abL = -0.5; T.lean = 0.14; T.twist = -0.25; T.y = -0.08; T.lL = 0.4; T.kL = -0.4; T.lR = -0.4; T.kR = -0.15; return 40; },
   'robotgun:idle'(T, t) { POSE['robot:idle'](T, t); T.aR = 0.3; return 30; },
   'robotgun:walk'(T, t) { POSE['robot:walk'](T, t); T.aR = 0.5; T.eR = 0.3; return 60; },
   'robotgun:windup'(T) { T.aR = 1.57; T.eR = 0; T.aL = 0.1; T.eL = 0.2; T.lean = 0; T.y = -0.02; T.lL = 0.08; T.lR = -0.08; T.kL = T.kR = -0.1; return 60; },

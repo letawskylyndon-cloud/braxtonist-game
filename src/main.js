@@ -650,6 +650,8 @@ function showFoeBar(f) {
 function removeFighter(f) {
   f.alive = false;
   if (f.bar) { scene.remove(f.bar.back, f.bar.fill); f.bar = null; }
+  if (f.prop) { scene.remove(f.prop); f.prop = null; }
+  if (f.fuseMark) { scene.remove(f.fuseMark); f.fuseMark = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
 }
@@ -658,6 +660,7 @@ function setState(f, s, dur = 0) {
   if (f.actEnd) { const e = f.actEnd; f.actEnd = null; e(); }
   f.actFn = null; f.actTick = null;
   f.state = s; f.st = 0; f.dur = dur; f.hitDone = false; f.telegraph = false; f.bounced = false; f.tumble = 0;
+  if (f.prop) { scene.remove(f.prop); f.prop = null; if (f.rig.foreR) f.rig.foreR.visible = true; }
   if (s === 'down' || s === 'dead') f.groundT = 0;
 }
 
@@ -704,6 +707,7 @@ function kill(t, dirx) {
 function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
+  if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
   if (t.isPlayer) G.hits++; else if (t.team === 'enemy' && !t.boss) showFoeBar(t);
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
@@ -963,6 +967,7 @@ function hurtArea(s) {
 const SHOTS = {
   laser: { color: 0xff3355, size: [0.8, 0.09, 0.09], speed: 10 },
   bolt: { color: 0xffaa00, size: [0.5, 0.14, 0.14], speed: 10 },
+  bigbolt: { color: 0xffaa00, size: [0.85, 0.85, 0.85], speed: 5.5, down: true, ball: true, trail: 0xffd27a },
   bullet: { color: 0xffe9a0, size: [0.22, 0.12, 0.12], speed: 12 },
   bubble: { color: 0xbfe9ff, size: [0.42, 0.42, 0.42], speed: 6 },
   harpoon: { color: 0xdddddd, size: [1.2, 0.08, 0.08], speed: 14, down: true },
@@ -1495,6 +1500,25 @@ function updatePlayer(p, dt) {
 
 // ---------------------------------------------------------------- AI
 function updateAI(f, dt) {
+  if (f.fuse !== undefined) {
+    f.fuse -= dt; f.beep -= dt;
+    // a red ring under it shows how far the blast will reach, filling as the fuse burns down
+    if (!f.fuseMark) { f.fuseMark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, false)); f.fuseMark.rotation.x = -Math.PI / 2; f.fuseMark.scale.setScalar(4.6); scene.add(f.fuseMark); }
+    f.fuseMark.position.set(f.x, 0.05, f.z); f.fuseMark.material.uniforms.p.value = clamp(1 - f.fuse / 3, 0, 1); f.fuseMark.material.uniforms.t.value = G.time;
+    if (f.beep <= 0) { f.beep = 0.08 + f.fuse * 0.1; f.flashT = 0.06; sfx('beep'); flash(f.x, f.y + 2.05 * f.scale, f.z, 0xff2a2a, 1.1, { tex: 'soft', life: 0.1 }); }
+    if (Math.random() < 0.3) part(f.x + rand(-0.3, 0.3), f.y + rand(0.8, 1.6), f.z, Math.random() < 0.5 ? 0xffe14a : 0xff8a1a, rand(-2, 2), rand(1, 4), rand(-1, 1), 0.06, 0.3, true);
+    if (f.fuse <= 0) {
+      const x = f.x, z = f.z;
+      G.score += f.def.score || 0;
+      for (let i = 0; i < 10; i++) part(x, f.y + 0.8, z, pick([0x6f7f78, 0x4f5c57, 0x1c1e20]), rand(-6, 6), rand(3, 9), rand(-3, 4), rand(0.14, 0.28), 1.0);
+      removeFighter(f);
+      explosion(x, z, 2.3, 15, 'all');
+      return;
+    }
+  } else if (f.def.extra && !f.boss && f.team === 'enemy' && f.hp < f.maxHp * 0.55 && isTarget(f) && f.y <= 0 && f.state !== 'down' && hasExtra(f, 'boom')) {
+    f.bomber ??= Math.random() < 0.65 || !!G.forceExtra;
+    if (f.bomber && !G.fighters.some((e) => e.fuse !== undefined)) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); if (!G.world.boomTold) { G.world.boomTold = true; banner('SELF-DESTRUCT!', 'knock it away', 1.6); } }
+  }
   if (f.lifeT !== undefined && isTarget(f)) { f.lifeT -= dt; if (f.lifeT <= 0) { burst(f.x, 1, f.z, 0xe8e4d0, 8, 3, 0.16); removeFighter(f); return; } }
   switch (f.state) {
     case 'rise': if (f.st >= f.dur) setState(f, 'idle'); break;
@@ -1607,6 +1631,12 @@ function think(f, dt) {
   const dx = t.x - f.x, dz = t.z - f.z;
   f.face = dx >= 0 ? 1 : -1;
   f.cd -= dt;
+  if (f.fuse !== undefined) {
+    const d = Math.hypot(dx, dz) || 1;
+    if (d > 0.8) { f.vx = (dx / d) * spd * 2.2; f.vz = (dz / d) * spd * 2.2; f.state = 'walk'; f.anim += dt; }
+    else { f.state = 'idle'; f.fuse = Math.min(f.fuse, 0.4); }           // reached you: a moment to knock it away
+    return;
+  }
   if (f.boss && f.def.helmet && !f.unmasked && f.hp < f.maxHp * 0.5) {
     f.unmasked = true;
     for (const m of f.rig.tags.helmet || []) m.visible = false;
@@ -1647,17 +1677,23 @@ function mayAttack(f) {
   return n < (G.boss && G.boss.alive ? 1 : 2);
 }
 
+const arenaNow = () => (G.forceExtra || (G.arena && G.arena.type === 'boss') ? 9 : G.arenaIdx);
+const hasExtra = (f, type) => !!f.def.extra && f.def.extra.some(([t, from]) => t === type && arenaNow() >= from && (!G.forceExtra || G.forceExtra === type));
+
 // A regular enemy's extra attacks unlock as the stage goes on; this picks one that suits where the target is standing.
 function pickExtra(f, dx, dz) {
   const ex = f.def.extra;
   if (!ex) return null;
-  const at = G.forceExtra ? 9 : G.arena && G.arena.type === 'boss' ? 9 : G.arenaIdx, ax = Math.abs(dx), az = Math.abs(dz), ok = [];
+  const at = arenaNow(), ax = Math.abs(dx), az = Math.abs(dz), ok = [];
   for (const [type, from] of ex) {
     if (at < from || (G.forceExtra && G.forceExtra !== type)) continue;
     if (type === 'rollback') { if (ax < 2.0 && az < 1.0 && (f.rollCd || 0) < G.time) return type; continue; }      // always backs off when crowded
     if (type === 'chain' && ax < 3.6 && az < 1.0) ok.push(type);
     if (type === 'charge' && ax > 1.8 && ax < 6.5 && az < 1.3) ok.push(type);
     if (type === 'burst' && ax > 2.2 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
+    if (type === 'fist' && ax > 2.2 && ax < 5.6 && az < 0.6) ok.push(type);
+    if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
+    if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
   }
   return ok.length && (f.plan || G.forceExtra) ? pick(ok) : null;
 }
@@ -1746,6 +1782,40 @@ function updateMove(f, dt) {
       }
       break;
     }
+    case 'fist': {
+      // a robot's rocket fist: the forearm fires off, flies out and comes back. Step out of its lane.
+      const reach = 5.2, fly = 0.8;
+      if (m.ph === 0) { aim(); f.pose = 'fistaim'; f.telegraph = true; if (m.t > 0.55) { next('fistaim', 1); sfx('launch'); } }
+      else if (m.ph === 1) {
+        if (!f.prop) {
+          f.prop = new THREE.Group();
+          f.prop.add(P(0.12, 0.14, 0.5, 0x6f7f78, -0.3, 0, 0, 8).rotateZ(Math.PI / 2), B(0.36, 0.32, 0.32, 0x1c1e20, 0.1, 0, 0), B(0.1, 0.34, 0.34, 0xffaa00, -0.08, 0, 0), P(0.02, 0.13, 0.5, 0xffc84a, -0.8, 0, 0, 8, true).rotateZ(Math.PI / 2));
+          scene.add(f.prop); f.rig.foreR.visible = false;
+        }
+        const u = Math.sin(Math.min(1, m.t / fly) * Math.PI) * reach, x = f.x + f.face * (0.7 + u), y = f.y + 1.32 * S, back = m.t > fly / 2;
+        f.prop.position.set(x, y, f.z); f.prop.rotation.y = f.face > 0 ? 0 : Math.PI;
+        f.prop.children[3].visible = !back;
+        if (Math.random() < 0.6) flash(x - f.face * 0.6, y, f.z, 0xd8d8d8, 0.35, { tex: 'soft', solid: true, life: 0.3, grow: 1.6, op: 0.5 });
+        for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - x) < 0.6 + e.radius && Math.abs(e.z - f.z) < 0.7 && Math.abs(e.y + 1.1 - y) < 1.3) { m.hit.add(e); damage(e, D.dmg, f.face, { knock: 5 }); }
+        if (m.t > fly) { scene.remove(f.prop); f.prop = null; f.rig.foreR.visible = true; sfx('hit'); next('idle', 0.4); }
+      } else if (m.t > 0.4) done();
+      break;
+    }
+    case 'spread':
+      // three bolts in a fan: stand between the lines
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) { next('atk1', 0.3); for (const vz of [-2.4, 0, 2.4]) enemyShoot(f, D.ranged, D.dmg * 0.6, vz); } }
+      else if (m.t > 0.55) done();
+      break;
+    case 'charged':
+      // gathers a big, slow shot that knocks you down. Hit it while it charges.
+      if (m.ph === 0) {
+        aim(); f.pose = 'windup'; f.telegraph = true;
+        const x = f.x + f.face * 0.95 * S, y = f.y + 1.2 * S;
+        flash(x, y, f.z, 0xffaa00, 0.3 + m.t * 0.9, { tex: 'soft', life: 0.07 });
+        if (Math.random() < 0.5) { const a = rand(0, 6.3); part(x + Math.cos(a) * 0.9, y + Math.sin(a) * 0.9, f.z, 0xffd27a, -Math.cos(a) * 4, -Math.sin(a) * 4, 0, 0.06, 0.2, true, 0); }
+        if (m.t > 1.1) { next('atk1', 0.3); const sh = enemyShoot(f, 'bigbolt', D.dmg * 1.8); sh.r = 0.55; sfx('boom'); f.kx = -f.face * 3; }
+      } else if (m.t > 0.7) { done(); f.cd += 0.6; }
+      break;
     case 'burst':
       // three shots in a row, then a pause to close in on
       if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) { next('atk1', 0.2); m.n = 0; } }

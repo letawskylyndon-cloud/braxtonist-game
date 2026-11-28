@@ -42,6 +42,7 @@ const SOUNDS = {
   launch: () => { hiss(0.35, 0.16, 2200); tone('sawtooth', 500, 140, 0.3, 0.05); },
   crash: () => { hiss(0.9, 0.5, 380); tone('sine', 90, 22, 0.9, 0.4); tone('square', 140, 40, 0.35, 0.12); },
   splash: () => hiss(0.5, 0.25, 2600),
+  beep: () => tone('square', 1250, 1250, 0.05, 0.05),
   ui: () => tone('square', 520, 780, 0.08, 0.07),
 };
 
