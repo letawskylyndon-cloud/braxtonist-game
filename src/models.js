@@ -841,6 +841,9 @@ const POSE = {
     const s = Math.sin(t * 10);
     T.aL = 2.2 + s; T.aR = 2.2 - s; T.eL = T.eR = 0.6; T.y = -0.1 + Math.abs(s) * 0.15; T.lL = 0.3 + s * 0.4; T.lR = 0.3 - s * 0.4; T.kL = T.kR = -0.6; T.lean = 0; return 40;
   },
+  airdive(T) { return POSE.airkick(T); },
+  dash(T, t) { return POSE.charge(T, t); },
+  heavy(T, t, p, sw) { return POSE.super(T, t, p, sw); },
   victory(T, t) { const s = Math.sin(t * 9); T.aL = T.aR = 2.8; T.eL = T.eR = 0.4 + s * 0.3; T.y = Math.abs(s) * 0.1; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.1; T.lean = 0; },
 
   // ---- The Fish: a quick boxer. Jab, cross, spin kick; throws water; slams the ground for the tidal wave.
@@ -1016,6 +1019,47 @@ const POSE = {
   },
   'yann:super'(T, t, p, sw) { T.y = 0.45 + sw * 0.25; T.aL = T.aR = 1.4; T.abL = T.abR = 1.3; T.eL = T.eR = 0.2; T.lean = 0.16; T.headZ = 0.3; T.lL = 0.1; T.kL = -0.4; T.lR = -0.05; T.kR = -0.6; return 20; },
   'yann:victory'(T, t) { T.lean = -0.55 + Math.sin(t * 2) * 0.03; T.aR = 0.9; T.eR = 1.7; T.abR = -0.4; T.aL = 0.2; T.abL = 1.1; T.eL = 0.2; T.y = 0; T.twist = -0.5; T.headY = -0.4; T.lL = 0.25; T.lR = -0.3; T.kL = T.kR = -0.1; return 9; },
+
+  // ---- extra moves: jump attack (airdive), running attack (dash), heavy attack
+  'fish:airdive'(T) { T.lR = 0.9; T.kR = -0.05; T.lL = 0.2; T.kL = -1.7; T.lean = 0.5; T.aL = T.aR = -0.6; T.abL = T.abR = 0.7; T.eL = T.eR = 0.3; T.y = 0; return 40; },
+  'fish:dash'(T) { T.y = -0.55; T.lean = 0.75; T.lR = 1.5; T.kR = -0.05; T.lL = 1.2; T.kL = -1.5; T.aL = -0.9; T.aR = -0.5; T.eL = T.eR = 0.4; return 40; },     // sliding tackle
+  'fish:heavy'(T, t, p) {          // crouch, then a rising uppercut
+    if (p < 0.38) { T.y = -0.36; T.lL = T.lR = 0.9; T.kL = T.kR = -1.6; T.aR = -0.6; T.eR = 1.6; T.twist = 0.6; T.lean = -0.35; T.aL = 0.9; T.eL = 1.7; }
+    else { T.y = 0.32 * (1 - sstep(0.7, 1, p)); T.aR = 2.9; T.eR = 0.4; T.twist = -0.6; T.lean = 0.2; T.lL = 0.15; T.kL = -0.2; T.lR = -0.3; T.kR = -0.5; T.aL = 0.2; T.eL = 1.6; }
+    return 42;
+  },
+  'necro:airdive'(T) { T.aR = 0.25; T.eR = 0.1; T.aL = 0.4; T.eL = 0.2; T.abL = 0.3; T.lean = -0.3; T.lL = 0.6; T.kL = -1.4; T.lR = 0.3; T.kR = -1.5; T.y = 0; return 40; },   // staff pointing straight down
+  'necro:dash'(T) { T.aL = 1.3; T.eL = 0.1; T.lean = -0.6; T.y = -0.25; T.twist = 0.6; T.lL = 0.9; T.kL = -1.1; T.lR = -0.6; T.kR = -0.6; T.aR = 2.4; T.eR = 0.5; return 45; },
+  'necro:heavy'(T, t, p) { T.spin = Math.PI * 2 * sstep(0.1, 0.6, p); T.aR = 1.5; T.eR = 0.05; T.abR = 0.3; T.aL = 1.5; T.abL = 1.2; T.eL = 0.2; T.y = -0.1; T.lean = -0.1; T.lL = 0.3; T.kL = -0.5; T.lR = -0.3; T.kR = -0.5; return 45; },
+  'train:airdive'(T) { T.roll = -1.2; T.y = 0.35; T.aL = T.aR = 2.4; T.abL = T.abR = 1.0; T.eL = T.eR = 0.2; T.lL = 0.2; T.lR = -0.2; T.kL = T.kR = -0.4; T.headZ = 0.8; T.lean = 0; return 30; },   // belly flop
+  'train:dash'(T, t, p, sw) { return POSE['train:atk3'](T, t, p, 1); },
+  'train:heavy'(T, t, p) {         // both fists raised, then driven into the ground
+    if (p < 0.45) { T.aL = T.aR = 3.0; T.eL = T.eR = 0.25; T.y = 0.12; T.lean = 0.22; T.lL = 0.15; T.lR = -0.15; T.kL = T.kR = -0.15; }
+    else { T.aL = T.aR = 0.7; T.eL = T.eR = 0.05; T.y = -0.4; T.lean = -0.65; T.lL = T.lR = 0.95; T.kL = T.kR = -1.7; }
+    return 36;
+  },
+  'gundarax:airdive'(T, t) { T.spin = t * 20; T.aL = T.aR = 1.5; T.abL = T.abR = 1.3; T.eL = T.eR = 0.05; T.lean = -0.5; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.3; T.y = 0; return 40; },
+  'gundarax:dash'(T) { T.roll = -0.95; T.y = 0.4; T.aR = 2.95; T.eR = 0.05; T.aL = -0.2; T.eL = 0.3; T.lL = 0.05; T.lR = -0.15; T.kL = T.kR = -0.15; T.lean = 0; T.headZ = 0.7; return 45; },      // flying stab
+  'gundarax:heavy'(T, t, p) {      // both swords sweep from low to high
+    const u = sstep(0.15, 0.5, p);
+    T.aL = T.aR = 0.2 + 2.7 * u; T.eL = T.eR = 0.1; T.abL = T.abR = 0.35; T.y = -0.25 * (1 - u) + 0.35 * u * (1 - sstep(0.75, 1, p)); T.lean = -0.35 + 0.55 * u;
+    T.lL = T.lR = 0.7 * (1 - u); T.kL = T.kR = -1.3 * (1 - u) - 0.1;
+    return 45;
+  },
+  'motion:airdive'(T, t) { T.spin = t * 24; T.aR = 1.5; T.abR = 1.3; T.eR = 0.05; T.aL = 0.5; T.eL = 1.7; T.lL = 0.9; T.kL = -1.6; T.lR = 0.6; T.kR = -1.5; T.y = 0; T.lean = -0.2; return 40; },
+  'motion:dash'(T, t) { const s = Math.sin(t * 30); T.lean = -0.75; T.y = -0.18; T.lL = s; T.lR = -s; T.kL = T.kR = -0.8; T.aR = -1.0; T.eR = 0.1; T.abR = 0.5; T.aL = 0.9; T.eL = 1.6; return 60; },
+  'motion:heavy'(T, t) { POSE['motion:special'](T); T.lean = 0.14 + Math.sin(t * 60) * 0.05; T.aL = 1.57 + Math.sin(t * 60) * 0.05; return 50; },   // braced, rifle kicking
+  'yann:airdive'(T) { T.aL = T.aR = 0.2; T.abL = T.abR = 0.5; T.eL = T.eR = 0.05; T.lean = -0.25; T.lL = 0.5; T.kL = -1.3; T.lR = 0.3; T.kR = -1.4; T.y = 0; return 40; },
+  'yann:dash'(T, t, p) {           // reaches out, then drags the hand back
+    if (p < 0.45) { T.aR = 1.57; T.eR = 0; T.abR = 0.1; T.twist = 0.4; } else { T.aR = 0.2; T.eR = 2.0; T.twist = -0.4; T.lean = 0.15; }
+    T.aL = 0.5; T.abL = 0.9; T.eL = 0.7; T.y = 0.12; T.lL = 0.18; T.kL = -0.55; T.lR = -0.1; T.kR = -0.75;
+    return 40;
+  },
+  'yann:heavy'(T, t, p) {          // lifts with both hands, then throws
+    if (p < 0.66) { T.aR = 2.6; T.eR = 0.3; T.abR = 0.3; T.aL = 2.2; T.abL = 0.5; T.eL = 0.4; T.lean = 0.2; T.y = 0.2; } else { T.aR = T.aL = 1.3; T.eR = T.eL = 0; T.lean = -0.4; T.y = 0.1; T.twist = -0.3; }
+    T.lL = 0.18; T.kL = -0.55; T.lR = -0.1; T.kR = -0.75;
+    return 36;
+  },
 };
 
 // name: pose id, t: running clock, p: 0..1 progress through a timed pose

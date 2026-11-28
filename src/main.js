@@ -1,7 +1,7 @@
 // BRAXTONIST - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
 import { CHARACTERS, ENEMIES, BOSSES, LEVELS } from './data.js';
-import { makeRig, poseRig, setFlash, B, Ball, makeTrain, makeSharkRobot } from './models.js';
+import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain, makeSharkRobot } from './models.js';
 import { buildWorld } from './world.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
@@ -211,6 +211,154 @@ const COMBOS = {
   ],
 };
 
+// ---- effects used by the hero moves
+function geyser(x, z) {
+  for (let i = 0; i < 26; i++) part(x + rand(-0.25, 0.25), rand(0, 0.4), z + rand(-0.25, 0.25), i % 3 ? 0xbfe9ff : 0x4fc3ff, rand(-1, 1), rand(7, 14), rand(-1, 1), rand(0.09, 0.16), rand(0.5, 0.9), true);
+  flash(x, 1.2, z, 0x9fe0ff, 2.2, { tex: 'soft', life: 0.3, grow: 0.6 });
+  groundRing(x, z, 0x9fe0ff, 2.6, 0.4);
+}
+
+// bone spikes that burst out of the ground in a ring and sink back
+function boneSpikes(x, z, r, n) {
+  const spikes = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, m = P(0.01, 0.13, 1.2, 0xe8e4d0, x + Math.cos(a) * r, -0.7, z + Math.sin(a) * r * 0.75, 4);
+    m.rotation.z = -Math.cos(a) * 0.35; m.rotation.x = Math.sin(a) * 0.35;
+    scene.add(m); spikes.push(m);
+  }
+  let t = 0;
+  G.emitters.push({ life: 0.7, tick(dt) { t += dt; const y = t < 0.12 ? -0.7 + (t / 0.12) * 1.2 : t < 0.45 ? 0.5 : 0.5 - ((t - 0.45) / 0.25) * 1.4; for (const m of spikes) m.position.y = y; if (t >= 0.69) for (const m of spikes) scene.remove(m); } });
+}
+
+// nearest enemy in front of the hero
+function foeAhead(p, range, zr = 1.4) {
+  let best = null, bd = 1e9;
+  for (const t of G.fighters) {
+    if (t.team !== 'enemy' || !isTarget(t) || t.entering) continue;
+    const dx = (t.x - p.x) * p.face;
+    if (dx < 0.2 || dx > range || Math.abs(t.z - p.z) > zr) continue;
+    if (dx < bd) { bd = dx; best = t; }
+  }
+  return best;
+}
+
+// Every hero's extra moves: a jump attack, a running attack, and a heavy attack (hold the attack button).
+//   air:   vx / vy set the dive, `area` hits around the hero instead of in front, `land` runs on touchdown
+//   run and heavy: `hit` or `hits` are strike times, `sweep` is a window that hits each enemy once as the hero passes,
+//                  `area` strikes all round, `launch` throws the enemy upward, `tick` runs every frame
+const MOVES = {
+  fish: {
+    // diving kick with a splash on landing
+    air: { pose: 'airdive', vx: 9, vy: -13, dmg: 12, knock: 6, land: (p) => { splash(p.x + p.face * 0.4, 0.2, p.z, 12); areaHit(p, 1.7, { dmg: 8, knock: 4, down: true }); } },
+    // sliding tackle on a streak of water
+    run: { dur: 0.55, pose: 'dash', lunge: 10, lungeFor: 0.36, sweep: [0.05, 0.4], dmg: 12, knock: 5, down: true, tick: (p) => {
+      if (p.st > 0.4) return;
+      part(p.x - p.face * 0.3, 0.1, p.z + rand(-0.3, 0.3), 0xbfe9ff, -p.face * rand(1, 3), rand(1, 3), rand(-1, 1), 0.08, 0.35, true);
+      if (Math.random() < 0.35) groundRing(p.x, p.z, 0x9fe0ff, 1.3, 0.25);
+    } },
+    // uppercut that launches the enemy on a water geyser
+    heavy: { dur: 0.62, hit: 0.26, pose: 'heavy', lunge: 3, dmg: 20, knock: 2.5, down: true, launch: 12.5, fx: (p) => geyser(p.x + p.face * 1.1, p.z) },
+  },
+  necro: {
+    // staff slammed straight down
+    air: { pose: 'airdive', vx: 0, vy: -17, dmg: 9, knock: 4, land: (p) => {
+      areaHit(p, 2.1, { dmg: 14, knock: 5, down: true });
+      groundRing(p.x, p.z, 0x7dff6b, 3.4, 0.4); decal(p.x + p.face * 0.5, p.z, 1.8, 4); flash(p.x + p.face * 0.5, 0.4, p.z, 0x7dff6b, 1.8, { life: 0.18 });
+      G.shake = Math.max(G.shake, 0.22); sfx('boom');
+    } },
+    // a ghost claw lunges ahead along the ground
+    run: { dur: 0.5, hit: 0.16, pose: 'dash', lunge: 4, lungeFor: 0.14, fx: (p) => {
+      shoot({ x: p.x + p.face * 0.9, y: 0.55, z: p.z, vx: p.face * 13, team: 'player', dmg: 13 * p.def.power, r: 0.55, pierce: 2, down: true, knock: 5, color: 0x7dff6b, size: [0.8, 0.55, 0.6], trail: 0x7dff6b, life: 0.45 });
+      slash(p, 0x7dff6b, 2.0, 0); sfx('special');
+    } },
+    // staff spin that throws up bone spikes all round
+    heavy: { dur: 0.75, hit: 0.32, pose: 'heavy', lunge: 0, area: 2.4, dmg: 18, knock: 6, down: true, fx: (p) => { boneSpikes(p.x, p.z, 1.8, 9); groundRing(p.x, p.z, 0x7dff6b, 3.6, 0.4); G.shake = Math.max(G.shake, 0.2); sfx('boom'); } },
+  },
+  train: {
+    // body slam with a shockwave
+    air: { pose: 'airdive', vx: 3, vy: -15, dmg: 10, knock: 5, land: (p) => {
+      areaHit(p, 2.7, { dmg: 16, knock: 7, down: true });
+      groundRing(p.x, p.z, 0xffd27a, 4.6, 0.45); dust(p.x, p.z, 10); decal(p.x, p.z, 2.2, 5);
+      G.shake = Math.max(G.shake, 0.4); sfx('boom'); p.landT = 0.3;
+    } },
+    // charging shoulder ram that ploughs through a line
+    run: { dur: 0.62, pose: 'atk3', lunge: 11.5, lungeFor: 0.45, sweep: [0.05, 0.47], dmg: 15, knock: 11, down: true, tick: (p) => { if (p.st < 0.45 && Math.random() < 0.6) steam(p.x - p.face * 0.6, p.y + 2.1, p.z, 1); if (p.st < 0.45 && Math.random() < 0.4) dust(p.x - p.face * 0.8, p.z, 1); } },
+    // ground pound that knocks down everyone nearby
+    heavy: { dur: 0.8, hit: 0.38, pose: 'heavy', lunge: 0, area: 2.9, dmg: 20, knock: 7, down: true, fx: (p) => {
+      groundRing(p.x + p.face * 0.5, p.z, 0xffd27a, 5, 0.45); dust(p.x + p.face * 0.5, p.z, 10); decal(p.x + p.face * 0.5, p.z, 2.4, 5); steam(p.x, p.y + 2.2, p.z, 6);
+      G.shake = Math.max(G.shake, 0.45); sfx('boom');
+    } },
+  },
+  gundarax: {
+    // spinning sword dive
+    air: { pose: 'airdive', vx: 8, vy: -11, area: 1.6, dmg: 11, knock: 5, tick: (p) => { if (Math.random() < 0.5) slash(p, 0x35e0ff, 2.4, rand(0, 6), 0.14, 0); }, land: (p) => groundRing(p.x, p.z, 0x35e0ff, 3, 0.3) },
+    // jet-thrust stab
+    run: { dur: 0.44, hit: 0.16, pose: 'dash', lunge: 13, lungeFor: 0.26, reach: 0.7, dmg: 15, knock: 9, fx: (p) => { slash(p, 0x35e0ff, 2.2, 0, 0.16, 1.4); flash(p.x + p.face * 2, p.y + 1.3, p.z, 0xeaffff, 1.2, { life: 0.12 }); },
+      tick: (p) => { if (p.st < 0.26) part(p.x - p.face * 0.8, p.y + 0.9, p.z, 0x6fb0ff, -p.face * 3, 0, 0, 0.12, 0.2, true, 0); } },
+    // twin sword uppercut that launches the enemy
+    heavy: { dur: 0.55, hit: 0.24, pose: 'heavy', lunge: 3, dmg: 19, knock: 2.5, down: true, launch: 12.5, fx: (p) => { slash(p, 0x35e0ff, 3.0, 1.3); slash(p, 0xeaffff, 2.6, 1.7, 0.2); } },
+  },
+  motion: {
+    // flying machete spin
+    air: { pose: 'airdive', lift: 5, area: 1.7, dmg: 10, knock: 5, tick: (p) => { if (Math.random() < 0.6) slash(p, 0x40ff60, 2.5, rand(0, 6), 0.14, 0); } },
+    // blitz that passes straight through enemies
+    run: { dur: 0.36, pose: 'dash', lunge: 21, lungeFor: 0.22, sweep: [0, 0.24], dmg: 11, knock: 1, stun: 0.7, invuln: 0.32, tick: (p) => { if (p.st < 0.24) flash(p.x - p.face * 0.3, p.y + 1.0, p.z, 0x40ff60, 1.7, { tex: 'soft', life: 0.2, grow: 0.1, op: 0.55 }); } },
+    // rapid rifle burst
+    heavy: { dur: 0.62, hits: [0.14, 0.24, 0.34, 0.44], pose: 'heavy', lunge: 0, fx: (p) => {
+      shoot({ x: p.x + p.face * 1.3, y: p.y + 1.3, z: p.z + rand(-0.1, 0.1), vx: p.face * 19, team: 'player', dmg: 6 * p.def.power, r: 0.3, color: 0x40ff60, size: [0.8, 0.08, 0.08], knock: 1.5, life: 0.7 });
+      flash(p.x + p.face * 1.3, p.y + 1.3, p.z, 0x40ff60, 0.9, { life: 0.08 }); p.kx = -p.face * 1.4; sfx('shoot');
+    } },
+  },
+  yann: {
+    // gravity drop that drags nearby enemies down and in
+    air: { pose: 'airdive', vx: 0, vy: -18, land: (p) => {
+      for (const t of G.fighters) {
+        if (t.team !== 'enemy' || !isTarget(t) || Math.hypot(t.x - p.x, t.z - p.z) > 3.8) continue;
+        const pull = (p.x - t.x) * (t.boss ? 1.5 : 5);
+        if (damage(t, 12 * p.def.power, Math.sign(p.x - t.x) || 1, { down: true, knock: 0.01 })) { t.kx = pull; addPower(5); }
+      }
+      groundRing(p.x, p.z, 0xc060ff, 5.5, 0.5); flash(p.x, 0.8, p.z, 0xc060ff, 5, { tex: 'ring', life: 0.35, grow: -0.85 });
+      G.shake = Math.max(G.shake, 0.3); sfx('boom');
+    } },
+    // gravity pull that drags an enemy in
+    run: { dur: 0.5, hit: 0.2, pose: 'dash', lunge: 0, fx: (p) => {
+      const t = foeAhead(p, 7.5);
+      sfx('special');
+      if (!t) { flash(p.x + p.face * 2, p.y + 1.3, p.z, 0xc060ff, 1.4, { tex: 'ring', life: 0.25, grow: -0.7 }); return; }
+      const want = p.x + p.face * 1.3;
+      fx(B(Math.abs(t.x - p.x), 0.06, 0.06, 0xe0a0ff, (t.x + p.x) / 2, p.y + 1.3, p.z, true), 0.14);
+      flash(t.x, t.y + 1.1, t.z, 0xc060ff, 2.4, { tex: 'ring', life: 0.3, grow: -0.85 });
+      if (damage(t, 8 * p.def.power, -p.face, { stun: 0.8, knock: 0.01 })) addPower(4);
+      t.kx = (want - t.x) * (t.boss ? 1.5 : 7); t.z += (p.z - t.z) * 0.7;
+    } },
+    // lifts an enemy off the ground and throws them into the others
+    heavy: { dur: 0.85, hit: 0.18, pose: 'heavy', lunge: 0,
+      fx: (p) => {
+        const t = foeAhead(p, 3, 1.2);
+        p.held = null; p.threw = false; p.bowled = new Set();
+        if (!t) return;
+        sfx('special');
+        if (t.boss) { if (damage(t, 20 * p.def.power, p.face, {})) addPower(8); flash(t.x, t.y + 1.2 * t.scale, t.z, 0xc060ff, 3.5, { tex: 'ring', life: 0.35, grow: -0.85 }); return; }
+        p.held = t; setState(t, 'hurt', 1.3); t.hurtPose = 'hurt';
+      },
+      tick: (p, dt) => {
+        const t = p.held;
+        if (!t || !t.alive) return;
+        if (p.st < 0.58 && t.state === 'hurt') {          // floating in the grip
+          t.x += (p.x + p.face * 1.5 - t.x) * Math.min(1, dt * 10); t.z += (p.z - t.z) * Math.min(1, dt * 10);
+          t.y = Math.min(2.3, t.y + dt * 8); t.vy = 0; t.kx = 0;
+          if (Math.random() < 0.6) part(t.x + rand(-0.4, 0.4), t.y + rand(0, 0.4), t.z, 0xd9a0ff, 0, rand(1, 3), 0, 0.07, 0.3, true, 0);
+        } else if (!p.threw) {                            // thrown
+          p.threw = true; t.invuln = 0;
+          if (damage(t, 20 * p.def.power, p.face, { down: true, knock: 15, launch: 5 })) addPower(8);
+          flash(t.x, t.y + 1, t.z, 0xc060ff, 2, { tex: 'ring', life: 0.25, grow: 2 });
+        } else if (t.y > 0.1) {                           // bowls over anyone in the way
+          for (const o of G.fighters) if (o !== t && o.team === 'enemy' && isTarget(o) && !p.bowled.has(o) && Math.hypot(o.x - t.x, o.z - t.z) < 1.2) { p.bowled.add(o); damage(o, 12 * p.def.power, p.face, { down: true, knock: 7 }); }
+        }
+      } },
+  },
+};
+
 function startGame(levelIdx = 0) {
   G.score = 0; G.lives = 2; G.power = 0;
   const L = LEVELS[levelIdx];
@@ -323,7 +471,7 @@ function damage(t, dmg, dirx, o = {}) {
     t.kx = dirx * 1.2;
     if (t.stagger >= 70 && !(t.move && t.move.armored)) { t.stagger = 0; t.move = null; setState(t, 'hurt', 0.45); t.kx = dirx * 4; }
   } else if (o.down) {
-    setState(t, 'down'); t.kx = dirx * (o.knock || 5); t.vy = 6; t.y = Math.max(t.y, 0.01);
+    setState(t, 'down'); t.kx = dirx * (o.knock ?? 5); t.vy = o.launch || 6; t.y = Math.max(t.y, 0.01);
   } else {
     setState(t, 'hurt', o.stun || 0.3); t.kx = dirx * (o.knock || 1.5);
   }
@@ -355,15 +503,33 @@ function meleeHit(a, o) {
     if (dx < -0.4 || dx > o.range + t.radius) continue;
     if (Math.abs(t.z - a.z) > (o.zr || 0.8) + (t.boss ? 0.3 : 0)) continue;
     if (Math.abs(t.y - a.y) > 1.7) continue;
+    if (o.seen) { if (o.seen.has(t)) continue; o.seen.add(t); }
     if (damage(t, o.dmg, a.face, o)) { any = true; if (a.isPlayer) addPower(o.dmg * 0.55 * a.def.gain); }
   }
   if (a.team === 'player') {
     for (const b of [...G.world.breakables]) {
+      if (o.seen) { if (o.seen.has(b)) continue; }
       const dx = (b.x - a.x) * a.face;
-      if (dx > -0.3 && dx < o.range + b.r && Math.abs(b.z - a.z) < 1.0) { hitBreakable(b, o.dmg >= 14 ? 2 : 1); any = true; }
+      if (dx > -0.3 && dx < o.range + b.r && Math.abs(b.z - a.z) < 1.0) { if (o.seen) o.seen.add(b); hitBreakable(b, o.dmg >= 14 ? 2 : 1); any = true; }
     }
   }
   if (any && a.isPlayer) G.hitstop = 0.045;
+  return any;
+}
+
+// hits every enemy within a radius of the attacker (slams, spins, shockwaves)
+function areaHit(a, r, o) {
+  let any = false;
+  for (const t of G.fighters) {
+    if (t.team === a.team || !isTarget(t) || Math.hypot(t.x - a.x, t.z - a.z) > r + t.radius || Math.abs(t.y - a.y) > 2.2) continue;
+    if (o.seen) { if (o.seen.has(t)) continue; o.seen.add(t); }
+    if (damage(t, o.dmg, Math.sign(t.x - a.x) || a.face, o)) { any = true; if (a.isPlayer) addPower(o.dmg * 0.45 * a.def.gain); }
+  }
+  for (const b of [...G.world.breakables]) {
+    if (Math.hypot(b.x - a.x, b.z - a.z) > r + b.r) continue;
+    if (o.seen) { if (o.seen.has(b)) continue; o.seen.add(b); }
+    hitBreakable(b, o.dmg >= 14 ? 2 : 1);
+  }
   return any;
 }
 
@@ -753,9 +919,17 @@ function updatePickups(dt) {
 }
 
 // ---------------------------------------------------------------- player
+// one of the hero's extra moves (running attack or heavy attack)
+function heroMove(p, m) {
+  setState(p, 'attack');
+  p.atk = m; p.inCombo = false; p.buffer = false; p.hitI = 0; p.seen = new Set(); p.runT = 0;
+  if (m.invuln) p.invuln = Math.max(p.invuln, m.invuln);
+  sfx('swing');
+}
+
 function startAttack(p, i) {
   setState(p, 'attack');
-  p.combo_i = i; p.atk = p.combo[i]; p.buffer = false;
+  p.combo_i = i; p.atk = p.combo[i]; p.buffer = false; p.inCombo = true; p.hitI = 0; p.seen = new Set();
   if (p.def.id === 'motion') { const k = 1 - 0.3 * (G.power / 100); p.atk = { ...p.atk, dur: p.atk.dur * k, hit: p.atk.hit * k }; }   // faster as power builds
   sfx('swing');
 }
@@ -938,10 +1112,12 @@ function updatePlayer(p, dt) {
       if (Math.random() < 0.2 + G.power / 140) fx(B(0.4 + G.power / 50, 0.03, 0.03, G.power >= 100 ? 0xeaffea : 0x40ff60, p.x - p.face * rand(0.7, 1.5), p.y + rand(0.4, 1.8), p.z + rand(-0.35, 0.35), true), 0.12);
     }
   }
+  const M = MOVES[c.id];
   if (free) {
     p.state = mx || mz ? 'walk' : 'idle';
+    p.runT = Math.abs(mx) > 0.6 ? (p.runT || 0) + dt : 0;                 // how long the hero has been running
     if (input.pressed('jump')) { setState(p, 'air'); p.vy = 10.5; p.y = 0.01; p.airAtk = false; p.jumps = 1; sfx('jump'); }
-    else if (input.pressed('attack')) startAttack(p, 0);
+    else if (input.pressed('attack')) { if (p.runT >= 0.45) heroMove(p, M.run); else startAttack(p, 0); }
     else if (input.pressed('special')) {
       const cost = c.id === 'motion' ? 20 : 25;
       if (G.power >= cost) { G.power -= cost; SPECIAL[c.id](p); } else sfx('ui');
@@ -951,17 +1127,41 @@ function updatePlayer(p, dt) {
   } else if (p.state === 'air') {
     if (c.fly) {
       if (input.pressed('jump') && p.jumps < 3) { p.vy = 8; p.jumps++; sfx('jump'); }
-      if (input.down('jump') && p.vy < -1.2) p.vy = -1.2;
+      if (input.down('jump') && p.vy < -1.2 && !p.airAtk) p.vy = -1.2;
     }
-    if (input.pressed('attack') && !p.airAtk) { p.airAtk = true; p.airHit = false; sfx('swing'); }
-    if (p.airAtk && !p.airHit && meleeHit(p, { range: c.reach, dmg: 11 * c.power, knock: 6, down: true })) p.airHit = true;
-    if (p.y <= 0) { setState(p, 'idle'); p.landT = 0.13; dust(p.x, p.z, 3); }
+    const am = M.air;
+    if (input.pressed('attack') && !p.airAtk && p.y > 0.4) {
+      p.airAtk = true; p.seen = new Set(); sfx('swing');
+      if (am.vy !== undefined) p.vy = am.vy;
+      if (am.lift) p.vy = Math.max(p.vy, am.lift);
+    }
+    if (p.airAtk) {
+      if (am.vx !== undefined) { p.vx = p.face * am.vx; p.vz = 0; }
+      if (am.tick) am.tick(p, dt);
+      if (am.dmg) {
+        const o = { range: c.reach, dmg: am.dmg * c.power, knock: am.knock, down: true, seen: p.seen };
+        if (am.area) areaHit(p, am.area, o); else meleeHit(p, o);
+      }
+    }
+    if (p.y <= 0) { const landed = p.airAtk; setState(p, 'idle'); p.airAtk = false; p.landT = 0.13; dust(p.x, p.z, 3); if (landed && am.land) am.land(p); }
   } else if (p.state === 'attack') {
     const a = p.atk;
-    p.vx = p.st < a.hit ? p.face * (a.lunge || 2) : 0; p.vz = 0;
-    if (!p.hitDone && p.st >= a.hit) { p.hitDone = true; meleeHit(p, { range: c.reach + (a.reach || 0), dmg: a.dmg * c.power, knock: a.knock, down: a.down }); if (a.fx) a.fx(p); }
+    const times = a.hits || (a.hit !== undefined ? [a.hit] : []);
+    p.vx = p.st < (a.lungeFor ?? times[0] ?? 0) ? p.face * (a.lunge ?? 2) : 0; p.vz = 0;
+    const o = { range: c.reach + (a.reach || 0), dmg: (a.dmg || 0) * c.power, knock: a.knock, down: a.down, launch: a.launch, stun: a.stun };
+    while (p.hitI < times.length && p.st >= times[p.hitI]) {
+      p.hitI++;
+      if (a.dmg) { if (a.area) areaHit(p, a.area, o); else meleeHit(p, o); }
+      if (a.fx) a.fx(p);
+    }
+    if (a.sweep && p.st >= a.sweep[0] && p.st <= a.sweep[1]) meleeHit(p, { ...o, seen: p.seen });
+    if (a.tick) a.tick(p, dt);
     if (input.pressed('attack')) p.buffer = true;
-    if (p.st >= a.dur) { if (p.buffer && p.combo_i < 2) startAttack(p, p.combo_i + 1); else setState(p, 'idle'); }
+    if (p.st >= a.dur) {
+      if (p.inCombo && p.buffer && p.combo_i < 2) startAttack(p, p.combo_i + 1);
+      else if (p.inCombo && !p.buffer && input.down('attack')) heroMove(p, M.heavy);      // still holding the button: finish with the heavy attack
+      else setState(p, 'idle');
+    }
   } else if (p.state === 'special' || p.state === 'super') {
     p.vx = p.vz = 0;
     if (p.actFn && p.st >= p.actAt) { const fn = p.actFn; p.actFn = null; fn(); }
@@ -1392,7 +1592,7 @@ function updateHazards(dt) {
 function poseOf(f) {
   switch (f.state) {
     case 'attack': return f.isPlayer ? [f.atk.pose, f.st / f.atk.dur] : ['atk1', f.st / f.dur];
-    case 'air': return [f.airAtk ? 'airkick' : 'air', (f.vy + 10) / 20];
+    case 'air': return [f.airAtk ? (f.isPlayer ? MOVES[f.def.id].air.pose : 'airkick') : 'air', (f.vy + 10) / 20];
     case 'hurt': return [f.hurtPose || 'hurt', 0];
     case 'idle': case 'walk': return [f.landT > 0 ? 'crouch' : f.state, 0];
     case 'down': case 'dead': return ['down', f.st / 0.25];

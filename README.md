@@ -17,6 +17,9 @@ Then open http://localhost:8000.
 | ------- | ------------------- | ----- |
 | Move    | WASD / arrows       | drag on the left side |
 | Attack  | J or Z (tap for a 3-hit combo) | HIT |
+| Heavy attack | Hold attack through a hit | Hold HIT |
+| Running attack | Attack after running for half a second | Run, then HIT |
+| Jump attack | Attack in the air | JUMP, then HIT |
 | Jump    | Space or X (flyers: press again / hold to glide) | JUMP |
 | Special | K or C (costs power) | SPCL |
 | Super   | L or V (needs POWER MAX) | SUPER |
