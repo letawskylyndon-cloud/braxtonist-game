@@ -23,12 +23,12 @@ renderer.setSize(RW, RH, false);
 const RT = new THREE.WebGLRenderTarget(RW, RH, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: true });
 const postScene = new THREE.Scene();
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: { map: { value: RT.texture }, px: { value: new THREE.Vector2(1 / RW, 1 / RH) } },
+const POST = new THREE.ShaderMaterial({
+  uniforms: { map: { value: RT.texture }, px: { value: new THREE.Vector2(1 / RW, 1 / RH) }, white: { value: 0 } },
   depthTest: false, depthWrite: false, toneMapped: false,
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D map; uniform vec2 px; varying vec2 vUv;
+    uniform sampler2D map; uniform vec2 px; uniform float white; varying vec2 vUv;
     float bayer(vec2 p) { return fract(dot(floor(mod(p, 4.0)), vec2(0.53125, 0.21875)) + 0.03125); }
     void main() {
       vec3 c = texture2D(map, vUv).rgb;
@@ -45,9 +45,10 @@ postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMate
       c = mix(vec3(l), c, 1.1);
       vec3 q = floor(c * 40.0 + bayer(gl_FragCoord.xy)) / 40.0;
       c = mix(q, c, smoothstep(0.08, 0.3, l));
-      gl_FragColor = vec4(c, 1.0);
+      gl_FragColor = vec4(mix(c, vec3(1.0), white), 1.0);
     }`,
-})));
+});
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, RW / RH, 0.5, 200);
 
@@ -69,7 +70,7 @@ const RING = { fish: 0x35e8e0, necro: 0xb060ff, train: 0xffc030, gundarax: 0x4a7
 
 const G = {
   mode: 'title', levelIdx: 0, charIdx: 0, score: 0, lives: 2, power: 0, time: 0, hitstop: 0, shake: 0,
-  fighters: [], shots: [], strikes: [], waves: [], parts: [], pickups: [], emitters: [], rides: [], lamps: [], cine: null, clearZoom: 0,
+  fighters: [], shots: [], strikes: [], waves: [], parts: [], pickups: [], emitters: [], rides: [], lamps: [], cine: null, clearZoom: 0, slowT: 0, white: 0,
   world: null, level: null, player: null, camX: 8, arenaIdx: 0, arena: null, boss: null, finale: null,
   minX: 0, maxX: 0, hzT: 5, hzN: 0, bannerT: 0, clearT: 0, lineup: null, storyNext: null, levelStartScore: 0,
 };
@@ -138,7 +139,7 @@ function loadLevel(i) {
   G.lineup = null;
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
-  G.cine = null; G.clearZoom = 0;
+  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0;
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff);
   for (const b of G.world.breakables) { const sh = new THREE.Mesh(CIRCLE, SHADOW); sh.rotation.x = -Math.PI / 2; sh.position.set(b.x + 0.2, 0.03, b.z); sh.scale.set(b.r * 1.3, b.r * 0.7, 1); scene.add(sh); }
@@ -413,6 +414,7 @@ function spawnEnemy(type, x, z, entering) {
   const base = boss ? BOSSES[type] : ENEMIES[type];
   const k = G.levelIdx;
   const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k)), dmg: base.dmg * (boss ? 1 : 1 + 0.08 * k) };
+  if (base.variants) def.look = { ...base.look, v: (Math.random() * base.variants) | 0 };   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering;
   return f;
@@ -455,7 +457,20 @@ function kill(t, dirx) {
   if (t.def.reboard) { setState(t, 'reboard'); t.vx = t.vz = t.kx = 0; return; }
   setState(t, 'dead');
   t.kx = dirx * 6; t.vy = 6.5; t.y = Math.max(t.y, 0.01);
-  if (t.boss) { G.hitstop = 0.35; G.shake = 0.5; sfx('boom'); burst(t.x, 1.5, t.z, 0xffe14a, 24, 7, 0.25, true); }
+  if (t.boss) {
+    G.hitstop = 0.3; G.shake = 0.6; G.slowT = 1.1; G.white = 1; sfx('boom');
+    burst(t.x, 1.5, t.z, 0xffe14a, 24, 7, 0.25, true);
+    let next = 0.1, n = 0;
+    G.emitters.push({ life: 0.5, tick(dt) {
+      next -= dt;
+      if (next > 0 || !t.alive) return;
+      next = 0.07; n++;
+      const x = t.x + rand(-0.9, 0.9), y = t.y + rand(0.4, 2.2), z = t.z + rand(-0.4, 0.4);
+      flash(x, y, z, n % 2 ? 0xffaa22 : 0xffffff, rand(1.4, 2.4), { tex: n % 2 ? 'soft' : 'star', life: 0.2 });
+      flash(x, y, z, 0xffd27a, 1.2, { tex: 'ring', life: 0.25, grow: 2 });
+      G.shake = Math.max(G.shake, 0.3); sfx('boom');
+    } });
+  }
 }
 
 function damage(t, dmg, dirx, o = {}) {
@@ -724,6 +739,8 @@ const SHOTS = {
   fire: { color: 0xff8822, size: [0.5, 0.5, 0.5], speed: 8 },
   coin: { color: 0xffd23f, size: [0.3, 0.3, 0.1], speed: 9 },
   probe: { color: 0x66ff99, size: [0.34, 0.34, 0.34], speed: 7.5 },
+  shell: { color: 0xffaa22, size: [0.44, 0.44, 0.44], speed: 8.5, explode: 1.7, ball: true, trail: 0xffd27a },
+  pellet: { color: 0xff5533, size: [0.26, 0.12, 0.12], speed: 13, life: 0.5 },
 };
 
 function shoot(o) {
@@ -736,7 +753,9 @@ function shoot(o) {
 
 function enemyShoot(f, kind, dmg, vz = 0) {
   const k = SHOTS[kind];
-  shoot({ x: f.x + f.face * 0.7 * f.scale, y: f.y + 1.15 * f.scale, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down });
+  const x = f.x + f.face * 0.9 * f.scale, y = f.y + 1.15 * f.scale;
+  shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3 });
+  flash(x, y, f.z, k.color, 0.9, { life: 0.1 });
   sfx('shoot');
 }
 
@@ -747,14 +766,14 @@ function updateShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     if (s.grav) s.vy -= GRAV * s.grav * dt;
     let dead = s.life <= 0 || Math.abs(s.x - G.camX) > 15;
-    if (s.y <= 0.1 && s.grav) { dead = true; if (s.explode) explosion(s.x, s.z, s.explode, s.dmg, 'enemy'); }
+    if (s.y <= 0.1 && s.grav) { dead = true; if (s.explode) explosion(s.x, s.z, s.explode, s.dmg, s.team === 'player' ? 'enemy' : 'player'); }
     if (!dead) {
       for (const t of G.fighters) {
         if (t.team === s.team || !isTarget(t) || s.hit.has(t)) continue;
         if (Math.abs(t.x - s.x) > s.r + t.radius || Math.abs(t.z - s.z) > s.r + 0.55) continue;
         if (s.y < t.y - 0.2 || s.y > t.y + 2 * t.scale) continue;
         s.hit.add(t);
-        if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, 'enemy', s.color); dead = true; break; }
+        if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, s.team === 'player' ? 'enemy' : 'player', s.color); dead = true; break; }
         if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
         if (s.implode) flash(t.x, t.y + 1.1 * t.scale, t.z, s.color, 2.6, { tex: 'ring', life: 0.3, grow: -0.85 });
         if (s.pierce-- <= 0) { dead = true; break; }
@@ -1244,7 +1263,10 @@ function think(f, dt) {
   const dx = t.x - f.x, dz = t.z - f.z;
   f.face = dx >= 0 ? 1 : -1;
   f.cd -= dt;
-  if (f.boss) { if (f.cd <= 0) { startMove(f); return; } }
+  if (f.boss) {
+    if (f.def.taunt && !f.taunted) { f.taunted = true; startMove(f, 'taunt'); return; }      // shows off once before the fight
+    if (f.cd <= 0) { startMove(f); return; }
+  }
   const ranged = !!f.def.ranged;
   const want = ranged ? f.def.keep : f.def.range * f.scale * 0.75 + t.radius;
   const inRange = ranged ? Math.abs(dz) < 0.5 && Math.abs(dx) < f.def.keep + 3 : Math.abs(dx) < f.def.range * f.scale + t.radius && Math.abs(dz) < 0.6;
@@ -1254,13 +1276,13 @@ function think(f, dt) {
   if (d > 0.15) { const s = spd * (f.cd > 0.5 && d < 2 ? 0.5 : 1); f.vx = (ex / d) * s; f.vz = (ez / d) * s; f.state = 'walk'; } else f.state = 'idle';
 }
 
-function startMove(f) {
-  let m = pick(f.def.moves);
-  if (m === f.lastMove) m = pick(f.def.moves);
+function startMove(f, forced) {
+  let m = forced || pick(f.def.moves);
+  if (!forced && m === f.lastMove) m = pick(f.def.moves);
   if (m === 'summon' && G.fighters.filter((e) => e.team === 'enemy' && e.alive).length > 3) m = 'swing';
-  f.lastMove = m;
+  if (!forced) f.lastMove = m;
   setState(f, 'move');
-  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' };
+  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' };
   f.pose = 'walk';
 }
 
@@ -1301,7 +1323,7 @@ function updateMove(f, dt) {
       } else if (m.t > 0.5) done();
       break;
     case 'shoot':
-      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.45) next('special', 0.5); }
+      if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.45) next('special', 0.5); }
       else {
         if (!m.did) {
           m.did = true;
@@ -1325,13 +1347,21 @@ function updateMove(f, dt) {
       else if (m.t > 0.5) done();
       break;
     case 'bombs':
-      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) next('super', 0.6); }
+      if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.5) { next('super', 0.4); m.fired = 0; } }
       else {
-        if (!m.did && t) {
-          m.did = true; sfx('shoot');
-          for (let i = 0; i < 3; i++) strike({ x: clamp(t.x + (i ? rand(-3, 3) : 0), G.minX, G.maxX), z: clamp(t.z + (i ? rand(-2, 2) : 0), -3.2, 3.4), r: 1.5, delay: 1.0 + i * 0.2, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [f.x, 2.2 * S, f.z] });
+        // each blast lobs three bombs; a boss with two guns fires one after the other
+        const volleys = D.volleys || 1;
+        if (m.fired < volleys && m.t >= m.fired * 0.42 && t) {
+          const v = m.fired++;
+          f.st = 0; sfx('shoot'); G.shake = Math.max(G.shake, 0.12);
+          const gx = f.x + f.face * 1.3 * S, gy = f.y + 2.4 * S, gz = f.z + (v % 2 ? -0.4 : 0.4);
+          flash(gx, gy, gz, 0xffaa22, 1.6, { life: 0.12 }); steam(gx, gy, gz, 3);
+          for (let i = 0; i < 3; i++) {
+            const aimed = i === 0 && v === 0;
+            strike({ x: clamp(t.x + (aimed ? 0 : rand(-3.5, 3.5)), G.minX, G.maxX), z: clamp(t.z + (aimed ? 0 : rand(-2.4, 2.4)), -3.2, 3.4), r: 1.4, delay: 1.0 + i * 0.18, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [gx, gy, gz] });
+          }
         }
-        if (m.t > 0.6) done();
+        if (m.t > volleys * 0.42 + 0.35 || !t) done();
       }
       break;
     case 'summon':
@@ -1339,6 +1369,30 @@ function updateMove(f, dt) {
       else {
         if (!m.did) { m.did = true; sfx('warn'); const cx = G.arena ? G.arena.cx : G.camX; for (const s of [-1, 1]) spawnEnemy(G.level.mooks[0], cx + s * (VIEW + 2.5), rand(-2, 3), 'side'); }
         if (m.t > 0.4) done();
+      }
+      break;
+    // showing off before the fight: a chest beat, or wings thrown open
+    case 'taunt':
+      f.pose = 'taunt';
+      if (!m.did) { m.did = true; sfx('warn'); G.shake = Math.max(G.shake, 0.25); groundRing(f.x, f.z, 0xffffff, 4, 0.5); }
+      if (m.t > 1.3) { done(); f.cd = 0.7; }
+      break;
+    // takes off, crosses the arena dropping bombs, then lands
+    case 'flyby':
+      f.pose = 'air'; f.vy = 0;
+      if (m.ph === 0) {
+        f.y = Math.min(2.9, f.y + dt * 8);
+        if (f.y >= 2.9) { next('air', 1); m.dir = f.x > (G.arena ? G.arena.cx : G.camX) ? -1 : 1; m.drop = 0; f.face = m.dir; }
+      } else if (m.ph === 1) {
+        f.y = 2.9 + Math.sin(m.t * 6) * 0.15; f.vx = m.dir * 8.5;
+        if (t) f.vz = clamp((t.z - f.z) * 2, -3, 3);
+        m.drop -= dt;
+        if (m.drop <= 0) { m.drop = 0.3; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [f.x, f.y, f.z] }); }
+        const edge = (G.arena ? G.arena.cx : G.camX) + m.dir * (VIEW - 0.8);
+        if ((f.x - edge) * m.dir > 0 || m.t > 2.2) next('air', 1);
+      } else {
+        f.y = Math.max(0, f.y - dt * 10);
+        if (f.y <= 0) { dust(f.x, f.z, 6); G.shake = Math.max(G.shake, 0.2); f.landT = 0.25; done(); }
       }
       break;
     default: done();
@@ -1690,7 +1744,10 @@ function updateHud() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(1 / 30, (now - last) / 1000);
+  const real = Math.min(1 / 30, (now - last) / 1000);
+  const dt = real * (G.slowT > 0 ? 0.3 : 1);                  // slow motion for a boss's final hit
+  if (G.slowT > 0) G.slowT -= real;
+  G.white = Math.max(0, G.white - real * 2.2); POST.uniforms.white.value = G.white * 0.85;
   last = now;
 
   if (input.pressed('mute')) toggleMute();

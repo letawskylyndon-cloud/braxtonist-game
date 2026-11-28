@@ -47,9 +47,9 @@ export const CHARACTERS = [
 ];
 
 export const ENEMIES = {
-  biker:     { name: 'Biker', hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100,
+  biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100,
                look: { kind: 'biker', fore: 0x1c1c22, skin: 0xd9a066, shirt: 0x1c1c22, pants: 0x2c3e66, shoes: 0x111111 } },
-  bikerGun:  { name: 'Laser Biker', hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5,
+  bikerGun:  { name: 'Laser Biker', variants: 3, hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5,
                look: { kind: 'biker', fore: 0x3a1c4a, gun: 0xff3df2, skin: 0xc68642, shirt: 0x3a1c4a, pants: 0x1f1f2a, shoes: 0x111111 } },
   robot:     { name: 'Robot', hp: 36, speed: 2.4, dmg: 8, range: 1.2, cd: 1.5, score: 120,
                look: { kind: 'robot', skin: 0x9aa0a8, shirt: 0x6d737c, pants: 0x4a4f57, shoes: 0x2a2d33 } },
@@ -73,10 +73,10 @@ export const ENEMIES = {
 
 // moves: swing, whip, charge, shoot, slam, bombs, summon
 export const BOSSES = {
-  gorilla:   { name: 'ROBOT GORILLA', hp: 240, speed: 2.4, dmg: 12, range: 1.7, cd: 1.6, score: 2000, moves: ['swing', 'slam', 'charge'],
-               look: { kind: 'gorilla', scale: 1.55, skin: 0x3a3432, shirt: 0x2a2624, pants: 0x2a2624, shoes: 0x5a4a48, fore: 0x2a2624, wide: 1.5, armLen: 1.3, fist: 1.5, legLen: 0.8 } },
-  tribomb:   { name: 'TRI BOMB', dropIn: true, hp: 340, speed: 2.6, dmg: 13, range: 1.5, cd: 1.5, score: 4000, moves: ['bombs', 'bombs', 'swing', 'shoot'], shot: 'fire',
-               look: { kind: 'tribomb', scale: 1.45, skin: 0x4a4a54, shirt: 0x3a3a44, pants: 0x34343c, shoes: 0x26262c, fore: 0x3a3a44, fistColor: 0x4a4a54, wide: 1.15 } },
+  gorilla:   { name: 'ROBOT GORILLA', taunt: true, hp: 260, speed: 2.4, dmg: 12, range: 1.7, cd: 1.5, score: 2000, moves: ['swing', 'slam', 'charge', 'shoot'], shot: 'shell', shots: 1,
+               look: { kind: 'gorilla', scale: 1.55, skin: 0x3a3438, shirt: 0x26221f, pants: 0x26221f, shoes: 0x1c1a1c, fore: 0x26221f, fistColor: 0x3a3438, wide: 1.5, armLen: 1.3, fist: 1.45, legLen: 0.8 } },
+  tribomb:   { name: 'TRI BOMB', dropIn: true, taunt: true, hp: 360, speed: 2.6, dmg: 13, range: 1.5, cd: 1.4, score: 4000, moves: ['bombs', 'bombs', 'shoot', 'swing', 'flyby'], shot: 'pellet', shots: 5, volleys: 2,
+               look: { kind: 'tribomb', scale: 1.45, skin: 0x363640, shirt: 0x363640, pants: 0x363640, shoes: 0x1e1e26, fore: 0x363640, fistColor: 0x1e1e26, wide: 1.15 } },
   prober:    { name: 'PROBERMAN', hp: 290, speed: 2.9, dmg: 13, range: 1.6, cd: 1.5, score: 2500, moves: ['shoot', 'charge', 'swing'], shot: 'probe', shots: 3,
                look: { kind: 'prober', scale: 1.5, skin: 0x1c1c1c, shirt: 0xe0352f, pants: 0xe0352f, shoes: 0xd02a25, fore: 0xe0352f, fistColor: 0x1c1c1c, wide: 1.1 } },
   nick:      { name: 'NICK', hp: 400, speed: 3.0, dmg: 14, range: 1.5, cd: 1.4, score: 5000, moves: ['swing', 'shoot', 'summon', 'charge'], shot: 'bolt', shots: 3,
