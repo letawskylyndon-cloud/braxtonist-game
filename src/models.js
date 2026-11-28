@@ -195,7 +195,7 @@ export function makeRig(look) {
       foreR.add(B(0.05, 0.9, 0.2, 0x22ee33, 0.04, -0.94, 0));           // machete
       foreL.add(B(0.14, 0.7, 0.12, 0xffffff, 0.05, -0.55, 0)); foreL.add(B(0.09, 0.4, 0.09, 0x22ee33, 0.05, -1.05, 0));   // rifle
       break;
-    case 'yarn':
+    case 'yann':
       hood(0x1c1c20);
       head.add(P(0.255, 0.255, 0.05, 0xf0b800, 0.02, 0.4, 0));          // chain around the mask
       head.add(P(0.25, 0.22, 0.05, 0xf0b800, 0.03, 0.12, 0));
@@ -206,7 +206,7 @@ export function makeRig(look) {
       cape(0xf0b800, [0x1c1c20, 0x8a2be2, 0x1c1c20]);
       for (const a of [armL, armR]) a.children[0].add(P(0.135, 0.125, 0.1, 0x8a2be2, 0, -0.14, 0, 5));
       shins(0xf0b800);
-      foreL.add(Ball(0.2, 0xb04ae8, 0.03, -0.52, 0));                   // yarn ball in the gauntlet
+      foreL.add(Ball(0.2, 0xb04ae8, 0.03, -0.52, 0, true));                   // gravity ball in the gauntlet
       break;
     case 'biker':
       head.add(dome(0.28, 0x16161a, 0, 0.26, 0));

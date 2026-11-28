@@ -26,7 +26,7 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 
 ## What's in
 
-- **6 fighters:** The Fish, Necro, T-Train, Gundarax, Motion Man, Yarnekinesis, each with a special and a super.
+- **6 fighters:** The Fish, Necro, T-Train, Gundarax, Motion Man, Yannekinesis, each with a special and a super.
 - **5 stages:** Neon Retro City, Factory, Pirate Ship, Beach, Beachside City. Each has 4 enemy spawners, a mid boss and a final boss.
 - **Breakables and dangers** per stage (falling fire, steam pipes, kraken tentacles, broken rails, tsunami, boat propellers, window lasers).
 - **Finale:** the Flying Evil Shark Robot fires missiles after each of 5 waves, slams down, and Evil Shark climbs out to fight.

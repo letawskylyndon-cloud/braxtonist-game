@@ -38,11 +38,11 @@ export const CHARACTERS = [
     look: { kind: 'motion', skin: 0xffffff, shirt: 0x22cc2a, pants: 0x22cc2a, shoes: 0xffffff, fore: 0xffffff, fistColor: 0xffffff, weapon: true },
   },
   {
-    id: 'yarn', name: 'YARNEKINESIS', real: 'Yarn',
-    desc: 'Flies, throws yarn balls, and heals inside a giant shield.',
-    special: 'Yarn Ball', super: 'Giant Heal Shield',
+    id: 'yann', name: 'YANNEKINESIS', real: 'Yann',
+    desc: 'Flies, throws gravity balls, and heals inside a giant gravity shield.',
+    special: 'Gravity Ball', super: 'Giant Heal Shield',
     hp: 100, speed: 5.0, power: 0.95, reach: 1.3, gain: 1, fly: true,
-    look: { kind: 'yarn', skin: 0x1c1c20, shirt: 0x1c1c20, pants: 0x1c1c20, shoes: 0xf0b800, fore: 0xf0b800, fistColor: 0x1c1c20 },
+    look: { kind: 'yann', skin: 0x1c1c20, shirt: 0x1c1c20, pants: 0x1c1c20, shoes: 0xf0b800, fore: 0xf0b800, fistColor: 0x1c1c20 },
   },
 ];
 
