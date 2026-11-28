@@ -2650,6 +2650,8 @@ function frame(now) {
 // ---------------------------------------------------------------- boot
 initInput(initAudio);
 paintLogo($('logo'));
+// keep a copy of the game in the browser so it works offline once installed to a home screen (not inside the Android app or an embedded page)
+if ('serviceWorker' in navigator && window.top === window.self && document.querySelector('link[rel="manifest"]') && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 buildTitle();
 setMode('title');
 const q = new URLSearchParams(location.search);

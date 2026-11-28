@@ -4,9 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Braxtonist</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<!-- installs to a phone's home screen as a full-screen app -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Braxtonist">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  @font-face { font-family: "Press Start 2P"; src: url("fonts/press-start-2p-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   body { display: flex; align-items: center; justify-content: center; font-family: "Press Start 2P", "Courier New", ui-monospace, monospace; font-weight: 700; color: #fff; }
   /* --px is one pixel of the 640-wide game picture, so the interface sits on the same grid as the game */
   #stage { position: relative; aspect-ratio: 16 / 9; width: min(100vw, 177.78vh); container-type: inline-size; overflow: hidden; --px: .15625cqw; --hero: #35e8e0; --foe: #ff5a4a; }
@@ -137,7 +146,8 @@
   #story .frame { position: absolute; inset: 9% 0 22% 0; box-shadow: inset 0 0 0 var(--px) #07070d, inset 0 0 6cqw rgba(5, 4, 15, .7); }
 
   /* touch controls */
-  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  /* kept clear of a phone's notch and home bar */
+  #touch { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); pointer-events: none; display: none; }
   @media (pointer: coarse) { body[data-mode="play"] #touch { display: block; } }
   #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; box-sizing: border-box; color: var(--c); border: .9vmin solid var(--c); background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .28), rgba(10, 10, 20, .5) 60%);
     box-shadow: 0 0 0 .5vmin rgba(7, 7, 13, .7), inset 0 0 0 .4vmin rgba(7, 7, 13, .6); display: flex; align-items: center; justify-content: center; }

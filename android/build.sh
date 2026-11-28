@@ -8,19 +8,11 @@ BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 JAR="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar"
 KEY="${KEYSTORE:-android/braxtonist.keystore}"          # made on first run; keep it to be able to install updates over old copies
 OUT=android/build
-rm -rf "$OUT" && mkdir -p "$OUT/assets/www/fonts" "$OUT/classes" "$OUT/dex"
+rm -rf "$OUT" && mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex"
 
-# the game itself, with the title font packed in so nothing is fetched from the internet
-cp -r src vendor "$OUT/assets/www/"
-cp android/fonts/*.woff2 "$OUT/assets/www/fonts/"
-python3 - "$OUT/assets/www/index.html" <<'PY'
-import sys
-s = open('index.html').read()
-link = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">'
-assert link in s
-s = s.replace(link, '<style>@font-face { font-family: "Press Start 2P"; src: url("fonts/press-start-2p-latin-400-normal.woff2") format("woff2"); }</style>')
-open(sys.argv[1], 'w').write(s)
-PY
+# the game itself; the home-screen install bits of the web page are left out
+cp -r src vendor fonts "$OUT/assets/www/"
+grep -v -e 'rel="manifest"' -e 'apple-touch-icon' -e 'rel="icon"' index.html > "$OUT/assets/www/index.html"
 
 "$BT/aapt2" compile --dir android/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$JAR" --manifest android/AndroidManifest.xml -A "$OUT/assets" "$OUT/res.zip"

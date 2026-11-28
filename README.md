@@ -31,6 +31,14 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 
 Regular enemies are getting two extra attacks each, stage by stage (stages 1 and 2 are done: bikers swing a chain and shoulder-tackle, laser bikers fire a three-shot burst and roll away when crowded; robots fire a rocket fist and self-destruct at low health, blaster robots fire a three-way spread and a charged shot). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
 
+## iPhone and home-screen web app
+
+There is no iPhone app file: iPhones only install apps signed through Apple. Instead the web version installs to a phone's home screen. Put the project at a public web address (for example GitHub Pages serving this folder), open it in Safari, tap Share, then "Add to Home Screen". It gets the Braxtonist icon, opens full screen, and works offline after the first visit.
+
+- `manifest.webmanifest` and the tags at the top of `index.html` give it its name, icon and full-screen mode.
+- `sw.js` keeps a copy of every file in the browser. It lists the files by name, so add any new file in `src/` to that list.
+- `icons/` holds the home-screen icons; `fonts/` holds the title font so nothing is fetched from elsewhere.
+
 ## Android app
 
 `android/` holds a small wrapper that shows the game full screen in landscape, with every file packed inside so it runs with no connection. Build it with a JDK and the Android SDK (build-tools and a platform):
@@ -39,7 +47,7 @@ Regular enemies are getting two extra attacks each, stage by stage (stages 1 and
 ANDROID_SDK=/path/to/android-sdk android/build.sh
 ```
 
-That writes `Braxtonist.apk` in the project folder. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
+That writes `Braxtonist.apk` in the project folder, leaving out the home-screen install tags. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
 
 ## Screens
 
