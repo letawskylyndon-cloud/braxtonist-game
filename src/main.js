@@ -1300,7 +1300,25 @@ function updateAI(f, dt) {
 function think(f, dt) {
   f.vx = f.vz = 0;
   const spd = f.def.speed;
-  if (f.entering === 'door') { f.vz = spd * 1.4; f.state = 'walk'; if (f.z >= -2.6) f.entering = null; return; }
+  if (f.entering === 'door') {
+    f.vz = spd * 1.4; f.state = 'walk';
+    if (G.world.doorRise) { f.sink = clamp((-3.95 - f.z) * 2.6, 0, 2.4); if (f.sink > 0) f.vz = spd * 0.55; }      // climbing up out of a manhole
+    if (f.z >= -2.6) { f.entering = null; f.sink = 0; }
+    return;
+  }
+  if (f.entering === 'burst') {
+    // smashes up through a manhole in the road
+    if (!f.burst) {
+      f.burst = true; f.y = 0.01; f.vy = 10.5; f.sink = 2.6 * f.scale; f.state = 'air';
+      const mh = G.world.manhole;
+      if (mh) { mh.cover.visible = false; part(mh.x, 0.3, mh.z, 0x3a3a42, rand(-2, 2), 13, rand(1, 3), 0.9, 1.6); }
+      G.shake = 0.6; sfx('boom'); dust(f.x, f.z, 12); groundRing(f.x, f.z, 0x7dff6b, 5, 0.5);
+      for (let i = 0; i < 14; i++) part(f.x + rand(-0.6, 0.6), 0.2, f.z + rand(-0.4, 0.4), pick([0x6a6d76, 0x4a4a52, 0x7dff6b]), rand(-5, 5), rand(4, 10), rand(-3, 4), rand(0.14, 0.3), 1.0);
+    }
+    f.sink = Math.max(0, f.sink - dt * 9); f.state = 'air'; f.invuln = 0.2;
+    if (f.y <= 0 && f.vy <= 0) { f.entering = null; f.sink = 0; f.state = 'idle'; f.landT = 0.35; G.shake = 0.5; sfx('boom'); dust(f.x, f.z, 10); groundRing(f.x, f.z, 0xffffff, 5, 0.5); }
+    return;
+  }
   if (f.entering === 'wade') {
     // walks up out of the sea, water streaming off
     f.vz = spd * 1.15; f.state = 'walk'; f.face = -1; f.invuln = 0.2;
@@ -1468,6 +1486,25 @@ function updateMove(f, dt) {
         if (m.t > 0.4) done();
       }
       break;
+    // The Croc Bot braces and pours fire from the shoulder cannon; globs of it land ahead and keep burning
+    case 'flame': {
+      const mx = f.x + f.face * 0.9 * S, my = f.y + 1.95 * S, mz = f.z - f.face * 0.5;
+      if (m.ph === 0) {
+        aim(); f.pose = 'aim'; f.telegraph = true;
+        if (!m.did && m.t > 0.2) { m.did = true; for (let i = 0; i < 3; i++) strike({ x: f.x + f.face * (2.2 + i * 1.7), z: f.z + rand(-0.3, 0.3), r: 1.1, delay: 0.8 + i * 0.16, dur: 1.5, dmg: D.dmg * 0.55, hurts: 'player', kind: 'fire', color: 0xff7a1a, from: [mx, my, mz] }); }
+        if (m.t > 0.7) { next('special', 1.2); m.tick = 0; sfx('super'); }
+      } else {
+        m.tick -= dt;
+        if (m.tick <= 0) {
+          m.tick = 0.06;
+          shoot({ x: mx, y: my, z: mz, vx: f.face * rand(8, 10.5), vy: rand(-7.6, -6), vz: f.face * 1.2 + rand(-0.6, 0.6), team: 'enemy', dmg: D.dmg * 0.35, color: Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, size: [rand(0.35, 0.6)], ball: true, life: 0.42, knock: 3 });
+          part(mx, my, mz, 0xffe27a, f.face * rand(3, 6), rand(-1, 1), rand(-1, 1), 0.2, 0.25, true, 0);
+        }
+        G.shake = Math.max(G.shake, 0.06);
+        if (m.t > 1.15) done();
+      }
+      break;
+    }
     // Deep Sea drives the harpoon into the ground and water bursts up under the hero, again and again
     case 'geysers':
       if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.55) { next('crouch', 1); m.fired = 0; G.shake = Math.max(G.shake, 0.3); sfx('boom'); groundRing(f.x + f.face * 0.8 * S, f.z, 0x9fe0ff, 3.5, 0.4); splash(f.x + f.face * 0.8 * S, 0.2, f.z, 8); } }
@@ -1529,6 +1566,7 @@ function updateMove(f, dt) {
     case 'taunt':
       f.pose = 'taunt';
       if (!m.did) { m.did = true; sfx('warn'); G.shake = Math.max(G.shake, 0.25); groundRing(f.x, f.z, 0xffffff, 4, 0.5); }
+      if (D.fireRoar && m.t > 0.2 && m.t < 1.1) for (let i = 0; i < 2; i++) part(f.x + f.face * 0.9 * S, f.y + 2.0 * S, f.z - f.face * 0.8, i ? 0xffd23f : 0xff7a1a, f.face * rand(1, 4), rand(4, 9), rand(-1, 1), rand(0.16, 0.3), 0.4, true, 0);   // a jet of fire into the air
       if (m.t > 1.3) { done(); f.cd = 0.7; }
       break;
     // takes off, crosses the arena dropping bombs, then lands
@@ -1659,7 +1697,8 @@ function startArena(a) {
   const type = a.type === 'mid' ? L.mid : L.boss;
   const drop = a.type === 'boss' && BOSSES[type].dropIn;      // some bosses land from above
   const how = BOSSES[type].enter;                              // others wade out of the sea or jet in over it
-  const b = how === 'wade' ? spawnEnemy(type, a.cx + 2.5, -10.5, 'wade') : spawnEnemy(type, drop || how ? a.cx + 2.5 : a.cx + VIEW + 2.5, 0, how || (drop ? 'drop' : 'side'));
+  const mh = G.world.manhole;
+  const b = how === 'burst' && mh ? spawnEnemy(type, mh.x, mh.z, 'burst') : how === 'wade' ? spawnEnemy(type, a.cx + 2.5, -10.5, 'wade') : spawnEnemy(type, drop || how ? a.cx + 2.5 : a.cx + VIEW + 2.5, 0, how || (drop ? 'drop' : 'side'));
   if (drop) { b.y = 14; b.state = 'air'; }
   if (how === 'jet') { b.jet = [a.cx + 17, 6.5, -24, a.cx + 2.5]; b.x = b.jet[0]; b.y = b.jet[1]; b.z = b.jet[2]; b.state = 'air'; }
   b.cd = Math.max(b.cd, 2.4);
@@ -1805,7 +1844,9 @@ function updateHazards(dt) {
     // the sea drains away from the beach, then the wave comes through
     if (G.hzN % 2 === 0) { W.tideWant = 1; G.tsu = 1.9; banner('THE TIDE IS GOING OUT...', '', 1.5); sfx('warn'); G.hzT = 9; }
   } else if (kind === 'laser') {
-    strike({ x: p.x + rand(-2, 2), hw: 0.5, z1: 4, delay: 1.0, dur: 0.25, dmg: 12, kind: 'laser' });
+    // a shark sniper leans out of an upstairs window, takes aim, and fires down at the street
+    const want = p.x + rand(-2, 2), sx = W.sniperAt ? W.sniperAt(want, 1.2) : want;
+    strike({ x: sx, hw: 0.5, z1: 4, delay: 1.2, dur: 0.25, dmg: 12, kind: 'laser' });
     G.hzT = rand(8, 12);   // window snipers are rare
   }
 }
@@ -1891,6 +1932,7 @@ function updatePlay(dt) {
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
   W.camX = G.camX; W.heroX = G.player.x;
+  if (W.flyover) { W.flyover = false; sfx('flyover'); G.shake = Math.max(G.shake, 0.18); }
   if (W.burn !== undefined) {
     // the ship catches fire as the captain loses
     const a = G.arena, on = a && a.type === 'boss' && G.boss;

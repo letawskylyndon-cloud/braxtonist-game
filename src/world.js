@@ -6,6 +6,7 @@ import { buildCity, CITY_BREAK } from './city.js';
 import { buildFactory, FACTORY_BREAK } from './factory.js';
 import { buildShip, SHIP_BREAK } from './ship.js';
 import { buildBeach, BEACH_BREAK } from './beach.js';
+import { buildSeafront, SEAFRONT_BREAK } from './seafront.js';
 
 const FLOORS = {
   asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
@@ -52,7 +53,7 @@ const BREAK = {
 };
 const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
 
-Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK, SEAFRONT_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
 
 function makeBreakable(kind, x, z) {
   const def = BREAK[kind];
@@ -74,6 +75,8 @@ const THEMES = {
   ship: buildShip,
 
   beach: buildBeach,
+
+  seafront: buildSeafront,
 };
 
 function makeSpawner(scene, x, W) {
@@ -109,8 +112,9 @@ export function buildWorld(scene, level) {
     && !W.gaps.some(([a, b]) => x > a - 1 && x < b + 1 && z > 1);
   for (const a of W.arenas) {
     const n = a.type === 'mook' ? 4 : 2;
-    for (let i = 0, tries = 0; i < n && tries < 40; tries++) {
-      const kind = pick(level.breakables);
+    const kinds = (W.breakFor && W.breakFor(a)) || level.breakables;      // a stage can say what suits a particular arena
+    for (let i = 0, tries = 0; i < n && tries < 40 && kinds.length; tries++) {
+      const kind = pick(kinds);
       const def = BREAK[kind];
       const x = a.cx + rand(-9.5, 9.5);
       const z = def.back || Math.random() < 0.7 ? rand(-3.1, -2.2) : rand(2.4, 3.2);

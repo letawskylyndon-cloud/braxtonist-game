@@ -154,7 +154,7 @@ export const BEACH_BREAK = {
 };
 
 // ---------------------------------------------------------------- props
-function makePalm(hgt, lean, seed) {
+export function makePalm(hgt, lean, seed) {
   const g = new THREE.Group(), n = 6, segH = hgt / n;
   let cur = g;
   for (let i = 0; i < n; i++) {
@@ -211,6 +211,7 @@ export function buildBeach(scene, W) {
   const L = W.length;
   W.spawner = makeBurrow; W.doorZ = -4.3; W.doorColor = SAND2; W.signColor = 0xffe14a;
   W.tide = 0; W.tideWant = 0;
+  W.breakFor = (a) => (a.type === 'boss' ? [] : null);                     // nothing built of sand out on the rocks
   const sky = 0xcdeefb;
   scene.background = new THREE.Color(sky);
   scene.fog = new THREE.Fog(sky, 45, 160);

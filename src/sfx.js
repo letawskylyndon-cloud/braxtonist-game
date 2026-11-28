@@ -37,6 +37,7 @@ const SOUNDS = {
   special: () => tone('triangle', 300, 900, 0.25, 0.14),
   super: () => { tone('sawtooth', 120, 900, 0.6, 0.16); hiss(0.6, 0.15, 2500); },
   warn: () => { tone('square', 500, 500, 0.12, 0.08); setTimeout(() => ctx && tone('square', 500, 500, 0.12, 0.08), 180); },
+  flyover: () => { hiss(1.3, 0.2, 600); tone('sawtooth', 110, 55, 1.2, 0.09); },
   ui: () => tone('square', 520, 780, 0.08, 0.07),
 };
 

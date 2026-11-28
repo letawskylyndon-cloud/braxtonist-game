@@ -1,7 +1,7 @@
 # Braxtonist
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
-The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and stages 1 to 4 (Neon Retro City, The Factory, the Pirate Ship and The Beach, with their enemies and bosses) are finished to the full standard; stage 5 follows.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard; the Flying Evil Shark Robot and the finale follow.
 
 ## Play
 
@@ -39,10 +39,11 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 - `src/data.js` - characters, enemies, bosses, levels and story text. Start here to rename or rebalance.
 - `src/models.js` - character models, painted texture atlases, outlines and the blended animation system.
 - `src/world.js` - level scenery, spawners and breakables for stages 2 to 4.
-- `src/city.js` - Neon Retro City and Beachside City: storefronts, neon, vans, bikes and detailed props.
+- `src/city.js` - Neon Retro City: storefronts, neon, vans, bikes and detailed props.
 - `src/factory.js` - The Factory: furnaces, conveyor, welding arms, robot dispensers and Nick's control room.
 - `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
 - `src/beach.js` - The Beach: surf and tide, palms, boats, the burning wreck offshore, crab burrows and the rocky point.
+- `src/seafront.js` - Beachside City: seafront shops, the afternoon-to-night light change, manholes, window snipers and the plaza.
 - `src/kit.js` - shared stage helpers (textures, ground planes, lights).
 - `src/main.js` - game loop, combat, AI, bosses, hazards and HUD.
 - `vendor/` - three.js r170 (MIT).
