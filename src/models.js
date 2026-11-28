@@ -154,6 +154,8 @@ export function makeRig(look) {
       band(0.26, 0.1, GOLD); upper.add(B(0.05, 0.5, 0.06, GOLD, 0.25, 0.55, 0.14)); upper.add(B(0.05, 0.5, 0.06, GOLD, 0.25, 0.55, -0.14));
       shins(GOLD);
       for (const f of [foreL, foreR]) for (const z of [-0.12, 0, 0.12]) f.add(P(0.05, 0.005, 0.3, GOLD, 0.05, -0.68, z, 4));   // claws
+      blade(foreR, 1.25, 0x6b4a2a);                                     // staff (circled in the design notes)
+      foreR.add(Ball(0.15, 0x7dff6b, 0, -1.84, 0, true));
       break;
     case 'train':
       hood(GOLD);
@@ -204,6 +206,7 @@ export function makeRig(look) {
       cape(0xf0b800, [0x1c1c20, 0x8a2be2, 0x1c1c20]);
       for (const a of [armL, armR]) a.children[0].add(P(0.135, 0.125, 0.1, 0x8a2be2, 0, -0.14, 0, 5));
       shins(0xf0b800);
+      foreL.add(Ball(0.2, 0xb04ae8, 0.03, -0.52, 0));                   // yarn ball in the gauntlet
       break;
     case 'biker':
       head.add(dome(0.28, 0x16161a, 0, 0.26, 0));
@@ -324,7 +327,7 @@ export function makeRig(look) {
       upper.add(B(0.06, 0.7, 0.85, L.shirt, -0.28, -0.2, 0));           // long coat
       cuffs(0xffe9a0); band(0.2, 0.07, 0xd02020);
       break;
-    case 'glaive':                                                    // white and gold glaive fighter: design supplied, not assigned to a character yet
+    case 'evilshark':
       head.add(B(0.3, 0.2, 0.3, 0x6a6470, 0.26, 0.2, 0));               // grey beak
       head.add(B(0.2, 0.08, 0.26, 0x4a4450, 0.3, 0.08, 0));
       eyes(0x7a3fd0, true);
@@ -364,13 +367,6 @@ export function makeRig(look) {
       upper.add(B(0.05, 0.55, 0.07, 0x8a3a2a, 0.25, 0.5, 0.16)); upper.add(B(0.05, 0.55, 0.07, 0x8a3a2a, 0.25, 0.5, -0.16));
       foreR.add(B(0.06, 1.4, 0.06, 0xc98a4a, 0, -0.5, 0));              // harpoon
       foreR.add(P(0.005, 0.07, 0.3, GOLD, 0, -1.3, 0, 4).rotateZ(Math.PI));
-      break;
-    case 'evilshark':
-      eyes(0xff2222, true);
-      snout(0.4, L.skin);
-      fin(L.shirt);
-      upper.add(B(0.05, 0.5, 0.44, 0xdfe6ec, 0.245, 0.45, 0));          // belly
-      upper.add(B(0.26, 0.5, 0.6, 0x8a1c1c, -0.36, 0.3, 0));            // jetpack
       break;
     default:
       eyes(); hair(0x2a2018);

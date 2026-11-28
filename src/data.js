@@ -11,10 +11,10 @@ export const CHARACTERS = [
   },
   {
     id: 'necro', name: 'NECRO', real: 'Lyndon',
-    desc: 'Clawed skull sorcerer who raises skeletons from the ground to fight.',
+    desc: 'Skull sorcerer with a staff who raises skeletons from the ground to fight.',
     special: 'Raise Skeleton', super: 'Bone Army',
     hp: 95, speed: 4.6, power: 1.05, reach: 1.75, gain: 1, fly: false,
-    look: { kind: 'necro', skin: 0xd8d4c4, shirt: 0x9b3fe0, pants: 0x8a34cc, shoes: 0x7a2cb8, fore: 0x9b3fe0, fist: 1.5, fistColor: 0xe0a81c, armLen: 1.1 },
+    look: { kind: 'necro', skin: 0xd8d4c4, shirt: 0x9b3fe0, pants: 0x8a34cc, shoes: 0x7a2cb8, fore: 0x9b3fe0, fist: 1.5, fistColor: 0xe0a81c, armLen: 1.1, weapon: true },
   },
   {
     id: 'train', name: 'T-TRAIN', real: 'Trydan',
@@ -88,12 +88,12 @@ export const BOSSES = {
   diver:     { name: 'DEEP SEA', hp: 370, speed: 2.6, dmg: 15, range: 1.6, cd: 1.5, score: 3500, moves: ['shoot', 'shoot', 'charge', 'swing'], shot: 'harpoon', shots: 1,
                look: { kind: 'diver', scale: 1.5, skin: 0xc8ccd2, shirt: 0x2a3fd8, pants: 0x2a3fd8, shoes: 0xe0a81c, fore: 0x2a3fd8, fistColor: 0xe0a81c, wide: 1.15 } },
   evilshark: { name: 'EVIL SHARK', hp: 520, speed: 3.3, dmg: 16, range: 1.7, cd: 1.2, score: 8000, moves: ['swing', 'charge', 'slam', 'shoot'], shot: 'laser', shots: 3, flyoff: true,
-               look: { kind: 'evilshark', scale: 1.55, skin: 0x4a5866, shirt: 0x39444f, pants: 0x222a33, shoes: 0x111111, wide: 1.2 } },
+               look: { kind: 'evilshark', scale: 1.55, skin: 0xf2f2f2, shirt: 0xf2f2f2, pants: 0x5a4a52, shoes: 0xf2f2f2, fore: 0xf2f2f2, fistColor: 0xe0a81c, wide: 1.35, armLen: 1.2 } },
   crocboss:  { name: 'THE CROC BOT', hp: 440, speed: 3.0, dmg: 16, range: 1.7, cd: 1.3, score: 4000, moves: ['swing', 'charge', 'shoot', 'slam'], shot: 'bolt', shots: 3,
                look: { kind: 'crocboss', scale: 1.7, skin: 0x5a8a3a, shirt: 0x5a8a3a, pants: 0x6a7076, shoes: 0x4a5056, fore: 0x6a7076, fistColor: 0x4a5056, wide: 1.3 } },
   // The pilot who climbs out of the Flying Evil Shark Robot (small health bar, per the notes).
   sharkpilot:{ name: 'EVIL SHARK', hp: 260, speed: 3.6, dmg: 17, range: 1.7, cd: 1.0, score: 20000, moves: ['swing', 'charge', 'slam', 'shoot'], shot: 'laser', shots: 3, reboard: true,
-               look: { kind: 'evilshark', scale: 1.55, skin: 0x4a5866, shirt: 0x39444f, pants: 0x222a33, shoes: 0x111111, wide: 1.2 } },
+               look: { kind: 'evilshark', scale: 1.55, skin: 0xf2f2f2, shirt: 0xf2f2f2, pants: 0x5a4a52, shoes: 0xf2f2f2, fore: 0xf2f2f2, fistColor: 0xe0a81c, wide: 1.35, armLen: 1.2 } },
 };
 
 export const LEVELS = [

@@ -572,7 +572,7 @@ const SPECIAL = {
   train(p) { act(p, 'special', 0.4, 0.14, () => { shoot({ x: p.x + p.face * 0.7, y: p.y + 1.3, z: p.z, vx: p.face * 8.5, vy: 6, grav: 1, team: 'player', dmg: 24, r: 0.35, explode: 2.3, color: 0x2a2a2a, size: [0.34, 0.34, 0.34], spin: true }); sfx('shoot'); }); },
   gundarax(p) { act(p, 'special', 0.4, 0.14, () => { for (const vz of [-2.5, 0, 2.5]) shoot({ x: p.x + p.face * 0.7, y: p.y + 1.2, z: p.z, vx: p.face * 13, vz, team: 'player', dmg: 12, r: 0.3, explode: 1.3, color: 0x35e0ff, size: [0.7, 0.1, 0.1] }); sfx('laser'); }); },
   motion(p) { act(p, 'special', 0.3, 0.1, () => { beamAttack(p, 12, 0.75, 16, 0.22, 0xfff36b); sfx('laser'); }); },
-  yarn(p) { act(p, 'special', 0.35, 0.12, () => { shoot({ x: p.x + p.face * 0.7, y: p.y + 1.2, z: p.z, vx: p.face * 11, team: 'player', dmg: 11, r: 0.5, pierce: 3, stun: 1.6, color: 0xff8fd0, size: [0.6, 0.6, 0.6], spin: true }); sfx('shoot'); }); },
+  yarn(p) { act(p, 'special', 0.35, 0.12, () => { shoot({ x: p.x + p.face * 0.7, y: p.y + 1.2, z: p.z, vx: p.face * 11, team: 'player', dmg: 11, r: 0.5, pierce: 3, stun: 1.6, color: 0xb04ae8, size: [0.6, 0.6, 0.6], spin: true }); sfx('shoot'); }); },
 };
 
 const SUPER = {
