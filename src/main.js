@@ -146,7 +146,7 @@ function loadLevel(i) {
   for (const b of G.world.breakables) { const sh = new THREE.Mesh(CIRCLE, SHADOW); sh.rotation.x = -Math.PI / 2; sh.position.set(b.x + 0.2, 0.03, b.z); sh.scale.set(b.r * 1.3, b.r * 0.7, 1); scene.add(sh); }
   // three movable lights follow the camera and take on the nearest street lamps and neon signs
   G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
-  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null;
+  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.tsu = 0; G.tsuBack = 0;
   G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score;
   const c = CHARACTERS[G.charIdx];
   const p = spawnFighter({ ...c }, 'player', 3, 0.5);
@@ -415,7 +415,7 @@ function spawnEnemy(type, x, z, entering) {
   const base = boss ? BOSSES[type] : ENEMIES[type];
   const k = G.levelIdx;
   const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k)), dmg: base.dmg * (boss ? 1 : 1 + 0.08 * k) };
-  if (base.variants) def.look = { ...base.look, v: (Math.random() * base.variants) | 0 };   // a different head and colours each time
+  if (base.variants) { const v = (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering;
   return f;
@@ -744,6 +744,13 @@ const SHOTS = {
   shell: { color: 0xffaa22, size: [0.44, 0.44, 0.44], speed: 8.5, explode: 1.7, ball: true, trail: 0xffd27a },
   pellet: { color: 0xff5533, size: [0.26, 0.12, 0.12], speed: 13, life: 0.5 },
   orb: { color: 0xff3a2a, size: [0.44, 0.44, 0.44], speed: 7.5, ball: true, trail: 0xffaa66, down: true },
+  // an energy cut thrown from Evil Shark's glaive
+  crescent: { color: 0xb060ff, size: [0.2, 1.0, 0.3], speed: 11, trail: 0xd0a0ff, down: true, build() {
+    const g = new THREE.Group();
+    g.add(B(0.16, 0.6, 0.26, 0xe8d0ff, 0.12, 0, 0, true));
+    for (const s of [-1, 1]) { const tip = B(0.14, 0.5, 0.2, 0xb060ff, -0.02, s * 0.46, 0, true); tip.rotation.z = s * 0.6; g.add(tip); }
+    return g;
+  } },
   // a thrown bowl of noodles, spinning flat
   bowl: { color: 0xf4efe0, size: [0.5, 0.2, 0.5], speed: 8.5, down: true, spin: 'flat', splat: 0xf2d16b, build() {
     const g = new THREE.Group();
@@ -765,7 +772,7 @@ function shoot(o) {
 function enemyShoot(f, kind, dmg, vz = 0) {
   const k = SHOTS[kind];
   const x = f.x + f.face * 0.9 * f.scale, y = f.y + 1.15 * f.scale;
-  shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
+  return shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
   flash(x, y, f.z, k.color, 0.9, { life: 0.1 });
   sfx('shoot');
 }
@@ -879,9 +886,11 @@ function updateStrikes(dt) {
         s.prop.position.set(s.from[0] + (s.x - s.from[0]) * p, s.from[1] * (1 - p * p) + Math.sin(p * Math.PI) * 4, s.from[2] + (s.z - s.from[2]) * p);
       } else s.prop.position.set(s.x, 15 * (1 - p * p), s.z);
     }
+    if (!s.done && s.kind === 'geyser' && Math.random() < 0.5) part(s.x + rand(-0.8, 0.8), 0.05, s.z + rand(-0.5, 0.5), 0xbfe9ff, 0, rand(0.5, 1.5), 0, 0.07, 0.35, true, 0);   // bubbling up before it blows
     if (!s.done && s.t >= s.delay) {
       s.done = true;
-      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff }[s.kind];
+      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
+      if (s.kind === 'geyser') geyser(s.x, s.z);
       if (s.hw) { for (let z = s.z0; z < s.z1; z += 1) burst(s.x, 0.4, z, col, 2, 3, 0.2, s.kind === 'laser'); sfx(s.kind === 'laser' ? 'laser' : 'boom'); }
       else { burst(s.x, 0.4, s.z, col, 14, 7, 0.28, s.kind !== 'slam'); sfx('boom'); }
       G.shake = Math.max(G.shake, s.kind === 'slam' ? 0.4 : 0.15);
@@ -901,11 +910,26 @@ function updateStrikes(dt) {
 }
 
 // moving wall of water: Fish's super and the beach tsunami
+let WAVE_GEO = null;
 function addWave(x, dir, speed, dmg, hurts, color = 0x3fa9f5) {
+  if (!WAVE_GEO) {
+    // cross-section of a breaking wave: a long back slope, a crest, and a lip curling over the front
+    const sh = new THREE.Shape();
+    sh.moveTo(-2.3, 0); sh.lineTo(-1.2, 0.8); sh.lineTo(-0.3, 1.65); sh.lineTo(0.35, 2.0); sh.lineTo(0.95, 1.9); sh.lineTo(1.15, 1.5); sh.lineTo(0.75, 1.55); sh.lineTo(0.45, 1.1); sh.lineTo(0.5, 0.5); sh.lineTo(0.8, 0); sh.closePath();
+    WAVE_GEO = new THREE.ExtrudeGeometry(sh, { depth: 10, bevelEnabled: false });
+    WAVE_GEO.translate(0, 0, -5);
+  }
   const mesh = new THREE.Group();
-  mesh.add(B(1.2, 1.7, 9.5, color, 0, 0.85, 0.3));
-  mesh.add(B(0.7, 0.4, 9.5, 0xeaf7ff, dir * 0.5, 1.8, 0.3));
-  mesh.children[0].material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 });
+  const body = new THREE.Mesh(WAVE_GEO, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78 }));
+  mesh.add(body);
+  for (let z = -4.6; z <= 5.2; z += 0.62) {            // foam along the crest and the curling lip
+    const f = Ball(rand(0.24, 0.36), 0xffffff, 0.7 + rand(-0.15, 0.2), 1.95 + rand(-0.1, 0.1), z + 0.3, true); mesh.add(f);
+    if (Math.random() < 0.7) mesh.add(Ball(rand(0.16, 0.24), 0xdff4ff, 1.1 + rand(-0.1, 0.1), 1.55 + rand(-0.15, 0.1), z + 0.5, true));
+    if (Math.random() < 0.5) mesh.add(Ball(rand(0.14, 0.22), 0xffffff, 0.85 + rand(-0.1, 0.2), 0.12, z + 0.4, true));
+  }
+  mesh.add(B(1.1, 0.04, 10, 0xdff4ff, -2.6, 0.03, 0.3, true));     // the wash it drags behind it
+  mesh.scale.x = dir;
+  mesh.position.z = 0.3;
   scene.add(mesh);
   G.waves.push({ x, dir, speed, dmg, hurts, mesh, hit: new Set() });
 }
@@ -914,8 +938,9 @@ function updateWaves(dt) {
   for (let i = G.waves.length - 1; i >= 0; i--) {
     const w = G.waves[i];
     w.x += w.dir * w.speed * dt;
-    w.mesh.position.set(w.x, Math.sin(G.time * 14) * 0.08, 0);
-    if (Math.random() < 0.5) burst(w.x, 1.6, rand(-3.5, 3.5), 0xeaf7ff, 1, 2, 0.16, true);
+    w.mesh.position.x = w.x; w.mesh.position.y = Math.sin(G.time * 14) * 0.06; w.mesh.scale.y = 1 + Math.sin(G.time * 9) * 0.05;
+    if (Math.random() < 0.7) burst(w.x + w.dir * 0.9, 1.7, rand(-3.5, 3.8), 0xeaf7ff, 1, 2.5, 0.16, true);
+    if (Math.random() < 0.4) splash(w.x + w.dir * 0.8, 0.2, rand(-3.5, 3.8), 2);
     for (const f of G.fighters) {
       if (!isTarget(f) || w.hit.has(f) || f.y > 1.3 || Math.abs(f.x - w.x) > 0.9) continue;
       if (w.hurts === 'enemy' && f.team !== 'enemy') continue;
@@ -1245,9 +1270,10 @@ function updateAI(f, dt) {
       }
       break;
     case 'flyoff':
-      f.y += dt * (2 + f.st * 9); f.invuln = 9;
-      burst(f.x, f.y, f.z, 0xffaa22, 1, 2, 0.25, true);
-      if (f.st > 2) removeFighter(f);
+      // lifts off on the jets and heads out over the sea
+      f.y += dt * (1.5 + f.st * 2.2); f.z -= dt * f.st * f.st * 5; f.x += dt * f.st * 3; f.face = 1; f.invuln = 9;
+      part(f.x - 0.3, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-4, -1), rand(-0.5, 0.5), 0.16, 0.4, true, 0);
+      if (f.st > 3) removeFighter(f);
       break;
     case 'reboard': {
       const F = G.finale;
@@ -1275,6 +1301,25 @@ function think(f, dt) {
   f.vx = f.vz = 0;
   const spd = f.def.speed;
   if (f.entering === 'door') { f.vz = spd * 1.4; f.state = 'walk'; if (f.z >= -2.6) f.entering = null; return; }
+  if (f.entering === 'wade') {
+    // walks up out of the sea, water streaming off
+    f.vz = spd * 1.15; f.state = 'walk'; f.face = -1; f.invuln = 0.2;
+    f.sink = clamp((-5.0 - f.z) * 0.5, 0, 2.2 * f.scale);
+    if (f.sink > 0.05 && Math.random() < 0.6) splash(f.x + rand(-0.5, 0.5), 0.1, f.z + 0.3, 2);
+    if (f.z >= -2.4) { f.entering = null; f.sink = 0; }
+    return;
+  }
+  if (f.entering === 'jet') {
+    // comes in low over the water on the jets and sets down
+    f.jetT = (f.jetT || 0) + dt;
+    const k = clamp(f.jetT / 1.7, 0, 1), e = 1 - (1 - k) * (1 - k);
+    f.x = f.jet[0] + (f.jet[3] - f.jet[0]) * e; f.z = f.jet[2] + (0 - f.jet[2]) * e; f.y = f.jet[1] * (1 - e) + Math.sin(k * Math.PI) * 1.2; f.vy = 0;
+    f.state = 'air'; f.face = -1; f.invuln = 0.2;
+    part(f.x + 0.4, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(1, 3), rand(-2, 0), rand(-0.5, 0.5), 0.14, 0.35, true, 0);
+    if (f.z < -5.5 && Math.random() < 0.5) splash(f.x, 0.1, f.z, 2);
+    if (k >= 1) { f.entering = null; f.y = 0; f.state = 'idle'; f.landT = 0.35; G.shake = 0.5; sfx('boom'); dust(f.x, f.z, 10); groundRing(f.x, f.z, 0xffd23f, 5, 0.5); }
+    return;
+  }
   if (f.entering === 'drop') {
     f.state = 'air';
     if (f.y <= 0) { f.entering = null; f.state = 'idle'; f.landT = 0.35; G.shake = 0.5; sfx('boom'); dust(f.x, f.z, 10); groundRing(f.x, f.z, 0xffffff, 5, 0.5); }
@@ -1370,14 +1415,16 @@ function updateMove(f, dt) {
         if (m.t > 0.8) next('idle', 0.5);
       } else if (m.t > 0.5) done();
       break;
-    case 'shoot':
+    case 'shoot': case 'spray':
       if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.45) next('special', 0.5); }
       else {
         if (!m.did) {
           m.did = true;
-          const n = D.shots || 1, sp = SHOTS[D.shot].speed;
+          const second = m.type === 'spray', kind = second ? D.shot2 : D.shot;
+          const n = (second ? D.shots2 : D.shots) || 1, sp = SHOTS[kind].speed;
           const base = t ? clamp(((t.z - f.z) / Math.max(1, Math.abs(t.x - f.x))) * sp, -3, 3) : 0;
-          for (let i = 0; i < n; i++) enemyShoot(f, D.shot, D.dmg * 0.8, base + (i - (n - 1) / 2) * 1.7);
+          for (let i = 0; i < n; i++) { const sh = enemyShoot(f, kind, D.dmg * (second ? 0.55 : 0.8), base + (i - (n - 1) / 2) * (second ? 1.1 : 1.7)); if (second && sh) { sh.vx *= rand(0.7, 1.15); sh.y += rand(-0.5, 0.5); } }
+          sfx('shoot');
         }
         if (m.t > 0.5) done();
       }
@@ -1421,6 +1468,14 @@ function updateMove(f, dt) {
         if (m.t > 0.4) done();
       }
       break;
+    // Deep Sea drives the harpoon into the ground and water bursts up under the hero, again and again
+    case 'geysers':
+      if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.55) { next('crouch', 1); m.fired = 0; G.shake = Math.max(G.shake, 0.3); sfx('boom'); groundRing(f.x + f.face * 0.8 * S, f.z, 0x9fe0ff, 3.5, 0.4); splash(f.x + f.face * 0.8 * S, 0.2, f.z, 8); } }
+      else {
+        if (m.fired < 4 && m.t >= 0.2 + m.fired * 0.42 && t) { m.fired++; strike({ x: clamp(t.x + rand(-0.4, 0.4), G.minX, G.maxX), z: t.z + rand(-0.3, 0.3), r: 1.15, delay: 0.8, dmg: D.dmg * 0.9, hurts: 'player', kind: 'geyser', color: 0x4fc3ff }); }
+        if (m.t > 0.2 + 4 * 0.42 + 0.5 || !t) done();
+      }
+      break;
     // The Noodle whirls across the deck with both arms out, then staggers, dizzy
     case 'spin':
       if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.55) { next('spin', 1); m.tick = 0; sfx('special'); } }
@@ -1428,7 +1483,7 @@ function updateMove(f, dt) {
         if (t) { const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1; f.vx = (dx / d) * 5.2; f.vz = (dz / d) * 3.4; }
         m.tick -= dt;
         if (m.tick <= 0) {
-          m.tick = 0.4; m.hit.clear(); sfx('swing'); groundRing(f.x, f.z, 0xf2d16b, 2.6 * S, 0.3);
+          m.tick = 0.4; m.hit.clear(); sfx('swing'); groundRing(f.x, f.z, D.spinColor || 0xf2d16b, 2.6 * S, 0.3);
           for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, (e.z - f.z) * 1.6) < 1.75 * S && e.y < 1.6) damage(e, D.dmg * 0.7, e.x >= f.x ? 1 : -1, { down: true, knock: 8 });
         }
         if (Math.random() < 0.5) burst(f.x + rand(-1, 1) * S, 0.2, f.z + rand(-0.6, 0.6), 0xe8dcc0, 1, 2, 0.16);
@@ -1486,7 +1541,7 @@ function updateMove(f, dt) {
         f.y = 2.9 + Math.sin(m.t * 6) * 0.15; f.vx = m.dir * 8.5;
         if (t) f.vz = clamp((t.z - f.z) * 2, -3, 3);
         m.drop -= dt;
-        if (m.drop <= 0) { m.drop = 0.3; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [f.x, f.y, f.z] }); }
+        if (m.drop <= 0) { m.drop = 0.3; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: D.flyDrop || 'bomb', from: [f.x, f.y, f.z] }); }
         const edge = (G.arena ? G.arena.cx : G.camX) + m.dir * (VIEW - 0.8);
         if ((f.x - edge) * m.dir > 0 || m.t > 2.2) next('air', 1);
       } else {
@@ -1603,8 +1658,10 @@ function startArena(a) {
   if (a.type === 'boss' && L.finale) { startFinale(a); return; }
   const type = a.type === 'mid' ? L.mid : L.boss;
   const drop = a.type === 'boss' && BOSSES[type].dropIn;      // some bosses land from above
-  const b = spawnEnemy(type, drop ? a.cx + 2.5 : a.cx + VIEW + 2.5, 0, drop ? 'drop' : 'side');
+  const how = BOSSES[type].enter;                              // others wade out of the sea or jet in over it
+  const b = how === 'wade' ? spawnEnemy(type, a.cx + 2.5, -10.5, 'wade') : spawnEnemy(type, drop || how ? a.cx + 2.5 : a.cx + VIEW + 2.5, 0, how || (drop ? 'drop' : 'side'));
   if (drop) { b.y = 14; b.state = 'air'; }
+  if (how === 'jet') { b.jet = [a.cx + 17, 6.5, -24, a.cx + 2.5]; b.x = b.jet[0]; b.y = b.jet[1]; b.z = b.jet[2]; b.state = 'air'; }
   b.cd = Math.max(b.cd, 2.4);
   G.cine = { t: 0, dur: 2.2, f: b };                           // the camera pushes in on the boss for its entrance
   G.boss = b;
@@ -1718,6 +1775,11 @@ function updateHazards(dt) {
       f.vz = 0; f.z = Math.max(f.z, -2.2);
     }
   }
+  if (G.tsu > 0) {
+    G.tsu -= dt;
+    if (G.tsu <= 0) { banner('TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); G.shake = Math.max(G.shake, 0.3); addWave(G.camX + 17, -1, 9, 14, 'all', 0x2a8fd6); G.tsuBack = 3.2; }
+  }
+  if (G.tsuBack > 0) { G.tsuBack -= dt; if (G.tsuBack <= 0) W.tideWant = 0; }
   if (!hz.length || !isTarget(p)) return;
   G.hzT -= dt;
   if (G.hzT > 0) return;
@@ -1740,7 +1802,8 @@ function updateHazards(dt) {
     W.krakenAlert = 1.6; W.krakenX = tx; sfx('warn');
     G.hzT = rand(8, 12);   // kraken slams are rare
   } else if (kind === 'tsunami') {
-    if (G.hzN % 2 === 0) { banner('TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); addWave(G.camX + 17, -1, 9, 14, 'all', 0x2a8fd6); G.hzT = 7; }
+    // the sea drains away from the beach, then the wave comes through
+    if (G.hzN % 2 === 0) { W.tideWant = 1; G.tsu = 1.9; banner('THE TIDE IS GOING OUT...', '', 1.5); sfx('warn'); G.hzT = 9; }
   } else if (kind === 'laser') {
     strike({ x: p.x + rand(-2, 2), hw: 0.5, z1: 4, delay: 1.0, dur: 0.25, dmg: 12, kind: 'laser' });
     G.hzT = rand(8, 12);   // window snipers are rare
@@ -1766,7 +1829,7 @@ function poseOf(f) {
 function syncFighter(f) {
   const r = f.rig.root;
   const rise = f.state === 'rise' ? -1.9 * (1 - f.st / f.dur) : 0;
-  r.position.set(f.x, f.y + rise, f.z);
+  r.position.set(f.x, f.y + rise - (f.sink || 0), f.z);
   r.rotation.y = f.face > 0 ? 0 : Math.PI;
   const [pose, p] = poseOf(f);
   poseRig(f.rig, pose, f.anim, p);
@@ -1774,11 +1837,11 @@ function syncFighter(f) {
   const blink = f.invuln > 0 && !(f.shieldT > 0) && f.state !== 'super' && Math.floor(G.time * 20) % 2 === 0;
   r.visible = !f.hidden && !blink && !(f.state === 'dead' && f.groundT > 0.5 && Math.floor(G.time * 16) % 2 === 0);
   r.updateMatrixWorld(true);
-  const showCast = r.visible && f.state !== 'rise' && f.y < 6;
+  const showCast = r.visible && f.state !== 'rise' && f.y < 6 && !(f.sink > 0.05);
   for (const c of f.casts) { c.sm.visible = showCast; if (showCast) c.sm.matrix.multiplyMatrices(castM, c.src.matrixWorld); }
   const s = f.radius * 1.9 * Math.max(0.4, 1 - f.y * 0.12);
   f.shadow.position.set(f.x, 0.03, f.z); f.shadow.scale.setScalar(s);
-  f.shadow.visible = f.state !== 'rise' && f.state !== 'flyoff' && f.y < 3;
+  f.shadow.visible = f.state !== 'rise' && f.state !== 'flyoff' && f.y < 3 && !(f.sink > 0.05);
   if (f.ring) {
     f.ring.position.set(f.x, 0.045, f.z); f.ring.rotation.z += 0.012;
     f.ring.material.opacity = (0.55 + 0.2 * Math.sin(G.time * 3)) * Math.max(0, 1 - f.y * 0.5);

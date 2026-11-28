@@ -5,6 +5,7 @@ import { rand, pick, mkTex, speckle, plane, glow, sun } from './kit.js';
 import { buildCity, CITY_BREAK } from './city.js';
 import { buildFactory, FACTORY_BREAK } from './factory.js';
 import { buildShip, SHIP_BREAK } from './ship.js';
+import { buildBeach, BEACH_BREAK } from './beach.js';
 
 const FLOORS = {
   asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
@@ -51,7 +52,7 @@ const BREAK = {
 };
 const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
 
-Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
 
 function makeBreakable(kind, x, z) {
   const def = BREAK[kind];
@@ -72,37 +73,7 @@ const THEMES = {
 
   ship: buildShip,
 
-  beach(scene, W) {
-    const sky = 0x8fd6f5;
-    scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.Fog(sky, 26, 75);
-    scene.add(new THREE.AmbientLight(0xffffff, 2.0));
-    sun(scene, W, 0xfff2c0, 2.2, 6, 13, 2.5);
-    const L = W.length;
-    scene.add(plane(L + 60, 13, new THREE.MeshLambertMaterial({ map: floorTex('sand', (L + 60) / 4, 3) }), L / 2, 0, 0.5));
-    scene.add(plane(600, 120, new THREE.MeshBasicMaterial({ color: 0x1e90c8 }), L / 2, 0.03, -64.3));
-    scene.add(B(L + 60, 0.05, 0.4, 0xf4fbff, L / 2, 0.04, -4.2, true));
-    for (let x = 4; x < L; x += 9) {
-      const px = x + rand(-1.5, 1.5);
-      scene.add(B(0.3, 3.6, 0.3, 0x8a6a3a, px, 1.8, -4.0));
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 0.8], [0.7, -0.6], [-0.7, 0.6]]) scene.add(B(1.5, 0.12, 0.5, 0x2e9b4a, px + dx * 0.8, 3.6 - Math.abs(dx) * 0.15, -4.0 + dz));
-    }
-    // boats with the propeller facing the fighters
-    for (const i of [0, 1, 3, 4]) {
-      const bx = W.arenas[i].cx - 5.5;
-      scene.add(B(3.2, 0.9, 1.6, 0xf3efe3, bx, 0.45, -5.3));
-      scene.add(B(3.3, 0.14, 1.7, 0xc62828, bx, 0.9, -5.3));
-      scene.add(B(1.2, 0.8, 1.0, 0x3d6fa5, bx - 0.4, 1.35, -5.3));
-      scene.add(B(0.3, 0.3, 0.9, 0x555555, bx, 0.6, -4.2));
-      const prop = new THREE.Group();
-      prop.add(B(1.5, 0.22, 0.06, 0xbdbdbd)); prop.add(B(0.22, 1.5, 0.06, 0xbdbdbd));
-      prop.position.set(bx, 0.8, -3.7); scene.add(prop);
-      W.boats.push({ x: bx, z: -3.3, prop });
-      W.blocked.push(bx);
-    }
-    for (let x = 0; x < L; x += 14) glow(scene, x, 0.5, 6, 0xfff0b0, 0.22);
-    W.doorColor = 0x3d9ad1; W.signColor = 0xffe14a;
-  },
+  beach: buildBeach,
 };
 
 function makeSpawner(scene, x, W) {

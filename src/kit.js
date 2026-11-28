@@ -82,3 +82,36 @@ export function pool(scene, x, y, z, rx, rz, color, opacity, upright = false) {
   scene.add(m);
   return m;
 }
+
+// Merges every plain lit mesh under a group into one vertex-coloured mesh, so a prop made of many parts draws in one go.
+// Glowing, textured and see-through parts are left as they are. Fuse moving sub-groups first, then their parent.
+const FUSED = new THREE.MeshLambertMaterial({ vertexColors: true });
+const flatGeo = new WeakMap();
+export function fuse(g) {
+  g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const pos = [], nor = [], col = [], gone = [];
+  const m4 = new THREE.Matrix4(), n3 = new THREE.Matrix3(), v = new THREE.Vector3();
+  g.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !m.isMeshLambertMaterial || m.map || m.transparent || m.vertexColors || o.userData.keep) return;
+    if (!flatGeo.has(o.geometry)) flatGeo.set(o.geometry, o.geometry.index ? o.geometry.toNonIndexed() : o.geometry);
+    const geo = flatGeo.get(o.geometry), p = geo.attributes.position, n = geo.attributes.normal, c = m.color;
+    m4.multiplyMatrices(inv, o.matrixWorld); n3.getNormalMatrix(m4);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m4); pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z);
+      col.push(c.r, c.g, c.b);
+    }
+    gone.push(o);
+  });
+  for (const o of gone) o.parent.remove(o);
+  if (!pos.length) return g;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(geo, FUSED);
+  g.add(mesh);
+  return g;
+}
