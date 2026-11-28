@@ -14,7 +14,7 @@ export const CHARACTERS = [
     desc: 'Skull sorcerer with a staff who raises skeletons from the ground to fight.',
     special: 'Raise Skeleton', super: 'Bone Army',
     hp: 95, speed: 4.6, power: 1.05, reach: 1.75, gain: 1, fly: false,
-    look: { kind: 'necro', skin: 0xd8d4c4, shirt: 0x9b3fe0, pants: 0x8a34cc, shoes: 0x7a2cb8, fore: 0x9b3fe0, fist: 1.5, fistColor: 0xe0a81c, armLen: 1.1, weapon: true },
+    look: { kind: 'necro', skin: 0xd8d4c4, shirt: 0x9b3fe0, pants: 0x8a34cc, shoes: 0x7a2cb8, fore: 0x9b3fe0, fist: 1.15, fistColor: 0xe0a81c, armLen: 1.1, weapon: true },
   },
   {
     id: 'train', name: 'T-TRAIN', real: 'Trydan',

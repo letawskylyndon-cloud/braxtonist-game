@@ -138,7 +138,7 @@ function atlas(kind) {
   c.width = c.height = S;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
-  const rects = PAINT[kind](g);
+  const rects = PAINT[kind](g) || SLOTS;
   g.fillStyle = '#fff'; g.fillRect(S - 4, 0, 4, S); g.fillRect(S - 4, S - 4, 4, 4);
   const t = new THREE.CanvasTexture(c);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
@@ -148,6 +148,14 @@ function atlas(kind) {
   atlases.set(kind, a);
   return a;
 }
+
+// Where each body part's texture sits in the 128 x 128 sheet. Wrapped parts read left to right as
+// near side, front, far side, back; so the middle of the first half is the front of the body.
+const SLOTS = { face: [0, 0, 64, 64], chest: [64, 0, 60, 64], belt: [0, 64, 64, 16], arm: [0, 80, 32, 48], fore: [32, 80, 32, 48], shin: [64, 64, 32, 64], thigh: [96, 64, 28, 64] };
+const brush = (g) => ({
+  R: (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); },
+  poly: (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); },
+});
 
 const PAINT = {
   // The Fish: face, chest armour, belt, ribbed arms, gauntlets, shin guards and thigh panels
@@ -187,22 +195,128 @@ const PAINT = {
     R(LINE, 96, 108, 28, 1); R(GOLD2, 96, 64, 28, 2);
     return { face: [0, 0, 64, 64], chest: [64, 0, 60, 64], belt: [0, 64, 64, 16], rib: [0, 80, 32, 48], gaunt: [32, 80, 32, 48], shin: [64, 64, 32, 64], thigh: [96, 64, 28, 64] };
   },
+  // Necro: bone skull, purple suit with gold piping, square-buckle belt, gold shin wraps
+  necro(g) {
+    const { R, poly } = brush(g);
+    const PUR = '#9b3fe0', PUR2 = '#7429b0', GOLD = '#e0a81c', GOLD2 = '#a87a10', BONE = '#d8d4c4', DK = '#15101c';
+    R(BONE, 0, 0, 64, 64); R('#b8b4a4', 0, 44, 64, 20); R('#c8c4b4', 0, 0, 64, 6);
+    R(DK, 22, 23, 8, 9); R(DK, 34, 23, 8, 9); poly(DK, [[32, 33], [29, 39], [35, 39]]);            // sockets and nose
+    R(DK, 23, 43, 18, 7); for (let i = 0; i < 5; i++) R(BONE, 24 + i * 3.5, 44, 2, 5);              // teeth
+    R('#a8a494', 18, 38, 5, 2); R('#a8a494', 41, 38, 5, 2); R(DK, 13, 26, 4, 6); R(DK, 47, 26, 4, 6);
+    g.strokeStyle = '#8a8676'; g.beginPath(); g.moveTo(30, 6); g.lineTo(27, 14); g.lineTo(31, 19); g.stroke();
+    R(PUR, 64, 0, 60, 64); R(GOLD, 64, 0, 60, 5); R(GOLD2, 64, 5, 60, 1);
+    for (const x of [74, 84]) { R(GOLD, x, 5, 2, 48); R(GOLD2, x + 2, 5, 1, 48); }
+    R(PUR2, 64, 28, 60, 1); R(PUR2, 64, 6, 1, 48); R(PUR2, 94, 6, 2, 48); R(PUR2, 109, 6, 1, 48); R(GOLD, 77, 16, 5, 5); R(PUR2, 78, 17, 3, 3);
+    R(PUR2, 64, 54, 60, 10);
+    R(GOLD, 0, 64, 64, 16); R(GOLD2, 0, 64, 64, 2); R(GOLD2, 0, 78, 64, 2);
+    for (let x = 2; x < 64; x += 10) { R(GOLD2, x, 67, 7, 9); R(PUR, x + 1, 68, 5, 7); R(GOLD, x + 3, 70, 1, 3); }
+    R(PUR, 0, 80, 32, 48); for (let y = 86; y < 122; y += 8) R(PUR2, 0, y, 32, 1); R(GOLD, 0, 122, 32, 6); R(GOLD, 0, 80, 32, 3);
+    R(PUR, 32, 80, 32, 22); R(GOLD, 32, 100, 32, 28); for (let y = 104; y < 128; y += 7) R(GOLD2, 32, y, 32, 1);
+    R(PUR, 64, 64, 32, 64); for (let i = 0; i < 4; i++) poly(GOLD, [[64, 84 + i * 11], [96, 76 + i * 11], [96, 80 + i * 11], [64, 88 + i * 11]]);
+    poly(GOLD, [[72, 64], [78, 72], [72, 80], [66, 72]]); R(GOLD, 64, 122, 32, 6);
+    R(PUR, 96, 64, 28, 64); R(PUR2, 96, 96, 28, 1); R(PUR2, 110, 64, 1, 64); R(GOLD2, 96, 64, 28, 2);
+  },
+
+  // T-Train: red face behind a gold gas mask, heavy gold plate with red showing in the gaps, laced boots
+  train(g) {
+    const { R } = brush(g);
+    const GOLD = '#d9a514', GOLD2 = '#a07810', GOLD3 = '#f6d05a', RED = '#e02a2a', RED2 = '#a01818', DK = '#221c10';
+    R(RED, 0, 0, 64, 64); R(RED2, 0, 46, 64, 18);
+    R(GOLD, 21, 21, 9, 8); R(GOLD, 34, 21, 9, 8); R(DK, 23, 23, 5, 4); R(DK, 36, 23, 5, 4);
+    R(GOLD, 20, 33, 24, 24); for (let y = 36; y < 56; y += 4) R(GOLD2, 23, y, 18, 2); R(GOLD3, 20, 33, 24, 1); R(GOLD, 29, 12, 6, 7); R(RED2, 31, 14, 2, 3);
+    R(GOLD, 64, 0, 60, 64); R(GOLD3, 64, 2, 60, 1);
+    R(GOLD2, 67, 22, 25, 2); R(GOLD2, 79, 4, 1, 18); R(GOLD3, 68, 8, 9, 1); R(GOLD3, 82, 8, 9, 1);
+    for (const y of [28, 35, 42]) { R(GOLD2, 70, y, 19, 1); R(GOLD3, 71, y + 2, 7, 1); } R(GOLD2, 79, 24, 1, 22);
+    for (const x of [64, 93, 122]) R(RED, x - 1, 12, 3, 34);
+    R(RED, 64, 46, 60, 6); R(RED2, 64, 46, 60, 1); R(GOLD, 64, 52, 60, 12); for (let x = 66; x < 124; x += 6) R(GOLD2, x, 56, 2, 2);
+    R(GOLD2, 100, 6, 1, 40); R(GOLD2, 118, 6, 1, 40); R(GOLD2, 100, 24, 18, 1);
+    R(RED, 0, 64, 64, 16); R(GOLD, 0, 64, 64, 3); R(GOLD, 0, 77, 64, 3); for (let x = 3; x < 64; x += 8) R(GOLD, x, 69, 3, 5);
+    R(GOLD, 0, 80, 32, 48); for (let y = 92; y < 118; y += 12) { R(GOLD2, 0, y, 32, 2); R(GOLD3, 0, y + 2, 32, 1); } R(RED, 0, 121, 32, 7);
+    R(GOLD, 32, 80, 32, 48); R(GOLD3, 32, 82, 32, 1); R(GOLD2, 32, 100, 32, 2); R(GOLD2, 32, 114, 32, 2); R(GOLD3, 32, 116, 32, 1);
+    R(GOLD, 64, 64, 32, 64); R(GOLD3, 64, 66, 32, 1);
+    for (let y = 74; y < 120; y += 9) { g.strokeStyle = DK; g.beginPath(); g.moveTo(67, y); g.lineTo(77, y + 7); g.moveTo(77, y); g.lineTo(67, y + 7); g.stroke(); R(GOLD2, 66, y - 1, 2, 2); R(GOLD2, 77, y - 1, 2, 2); }
+    R(GOLD2, 64, 120, 32, 2);
+    R(GOLD, 96, 64, 28, 64); R(RED, 96, 64, 28, 7); R(RED2, 96, 70, 28, 1); R(GOLD2, 96, 100, 28, 2); R(GOLD3, 96, 102, 28, 1); R(GOLD2, 110, 71, 1, 57); R(RED, 96, 122, 28, 6);
+  },
+
+  // Gundarax: white studded jacket open over a blue and red chest, striped trousers, red boots
+  gundarax(g) {
+    const { R, poly } = brush(g);
+    const WHT = '#f4f4f6', GRY = '#bcc0ca', BLUE = '#2a4fd8', BLUE2 = '#1c3aa8', RED = '#d8303a', GOLD = '#e0a81c', YEL = '#f2c81c';
+    R(RED, 0, 0, 64, 64); R('#a8202a', 0, 40, 64, 2);
+    R(WHT, 64, 0, 60, 64); R(GRY, 64, 0, 60, 2);
+    R(BLUE, 72, 2, 15, 56); R(BLUE2, 72, 30, 15, 1); R(RED, 76, 2, 2, 50); R(RED, 81, 2, 2, 50); poly(RED, [[72, 40], [79, 48], [87, 40], [87, 44], [79, 52], [72, 44]]);
+    R(GOLD, 72, 52, 15, 6); R('#a87a10', 77, 53, 5, 4);
+    for (let y = 4; y < 60; y += 5) { R(GOLD, 69, y, 2, 2); R(GOLD, 88, y, 2, 2); }
+    R(GRY, 71, 2, 1, 60); R(GRY, 87, 2, 1, 60); R(GRY, 64, 2, 1, 60); R(GRY, 94, 2, 1, 60); R(GRY, 64, 60, 60, 4);
+    poly(RED, [[104, 14], [114, 14], [109, 26]]); R(GRY, 109, 28, 1, 30);
+    R(WHT, 0, 80, 32, 48); R(GRY, 16, 80, 1, 40); for (let y = 84; y < 118; y += 6) { R(GOLD, 0, y, 2, 2); R(GOLD, 30, y, 2, 2); } R(RED, 0, 120, 32, 5); R(YEL, 0, 125, 32, 3);
+    R(WHT, 32, 80, 32, 22); R(RED, 32, 100, 32, 4); R(BLUE, 32, 104, 32, 24); R(RED, 32, 116, 32, 4); R(BLUE2, 32, 110, 32, 1);
+    R(WHT, 64, 64, 32, 34); R(BLUE, 64, 78, 32, 3); R(YEL, 64, 96, 32, 3); R(RED, 64, 99, 32, 29); R('#a8202a', 64, 112, 32, 2); R(BLUE, 70, 102, 4, 8);
+    R(WHT, 96, 64, 28, 64); poly(BLUE, [[96, 72], [124, 92], [124, 97], [96, 77]]); poly(RED, [[96, 80], [124, 100], [124, 102], [96, 82]]); R(BLUE, 96, 116, 28, 3); R(GRY, 110, 64, 1, 64);
+  },
+
+  // Motion Man: bright green suit, white armour plates and harness, white angular helmet with a narrow green visor
+  motion(g) {
+    const { R, poly } = brush(g);
+    const GRN = '#22cc2a', GRN2 = '#149a1c', WHT = '#f4f4f4', GRY = '#bfc4ca', VIS = '#40ff60', DK = '#162418';
+    R(WHT, 0, 0, 64, 64); R(GRY, 0, 22, 64, 1); R(GRY, 0, 46, 64, 1);
+    R(DK, 8, 24, 48, 8); R(VIS, 10, 26, 44, 4); R('#b8ffc0', 22, 27, 20, 1);
+    poly(GRY, [[22, 36], [42, 36], [38, 56], [26, 56]]); R(DK, 28, 42, 8, 1); R(DK, 28, 46, 8, 1); R(GRN, 30, 0, 4, 20);
+    R(GRN, 64, 0, 60, 64); R(GRN2, 64, 30, 60, 1); R(GRN2, 94, 2, 1, 50); R(GRN2, 109, 2, 1, 50);
+    R(WHT, 68, 3, 23, 22); R(GRY, 68, 14, 23, 1); R(GRY, 79, 3, 1, 22); poly(GRN, [[75, 3], [84, 3], [79, 10]]);
+    for (const x of [70, 87]) R(WHT, x, 25, 3, 28);
+    R(WHT, 64, 34, 60, 4); R(GRY, 64, 38, 60, 1); R(WHT, 100, 4, 3, 30); R(WHT, 115, 4, 3, 30);
+    R(WHT, 64, 52, 60, 8); for (let x = 66; x < 124; x += 12) { R(GRY, x, 53, 7, 6); R(DK, x + 3, 54, 1, 2); } R(GRN2, 64, 60, 60, 4);
+    R(WHT, 0, 64, 64, 16); R(GRY, 0, 64, 64, 2); for (let x = 2; x < 64; x += 12) R(GRY, x, 68, 8, 9); R(GRN, 12, 67, 8, 11);
+    R(GRN, 0, 80, 32, 48); R(WHT, 0, 96, 32, 9); R(GRY, 0, 104, 32, 1); R(GRN2, 16, 80, 1, 48); R(GRN2, 0, 120, 32, 2);
+    R(WHT, 32, 80, 32, 48); R(GRN, 32, 86, 32, 4); R(GRY, 32, 100, 32, 1); R(GRY, 32, 112, 32, 1); R(GRN, 46, 92, 4, 30);
+    R(GRN, 64, 64, 32, 64); R(WHT, 64, 66, 18, 44); R(GRY, 64, 86, 18, 1); R(GRN, 70, 70, 6, 12); R(WHT, 64, 112, 32, 16); R(GRY, 64, 122, 32, 2);
+    R(GRN, 96, 64, 28, 64); R(WHT, 96, 82, 28, 6); R(GRY, 96, 88, 28, 1); R(DK, 96, 92, 8, 14); R(GRN2, 110, 64, 1, 64);
+  },
+
+  // Yannekinesis: black mask with a yellow chain, purple chest panel edged in yellow, striped sleeves, chevron cape
+  yann(g) {
+    const { R, poly } = brush(g);
+    const BLK = '#1c1c20', BLK2 = '#30303a', PUR = '#8a2be2', PUR2 = '#6a1fb5', YEL = '#f0b800', ORG = '#ff8a1a';
+    R(BLK, 0, 0, 64, 64); R(BLK2, 0, 34, 64, 1);
+    poly(PUR, [[21, 23], [30, 26], [29, 31], [21, 28]]); poly(PUR, [[43, 23], [34, 26], [35, 31], [43, 28]]);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) R(ORG, 27 + i * 4, 39 + j * 4, 2, 2);
+    for (let x = 0; x < 64; x += 4) { R(YEL, x, 16 + ((x / 4) % 2), 3, 2); R(YEL, x, 50 - ((x / 4) % 2), 3, 2); }
+    for (let y = 18; y < 50; y += 4) { R(YEL, 17 + ((y / 4) % 2), y, 2, 3); R(YEL, 45 - ((y / 4) % 2), y, 2, 3); }
+    R(BLK, 64, 0, 60, 64);
+    R(YEL, 71, 4, 17, 48); R(PUR, 73, 6, 13, 44); for (const x of [76, 79, 82]) R(PUR2, x, 6, 1, 44); R('#b060ff', 75, 8, 2, 18);
+    poly(YEL, [[64, 2], [71, 2], [71, 6], [66, 30], [64, 30]]); poly(YEL, [[88, 2], [94, 2], [94, 30], [92, 30], [88, 6]]);
+    for (const x of [64, 119]) { R(PUR, x, 30, 5, 20); R(YEL, x, 28, 5, 2); } R(PUR, 91, 30, 7, 20); R(YEL, 91, 28, 7, 2);
+    R(BLK2, 99, 4, 20, 50); R(PUR2, 64, 54, 60, 10);
+    R(PUR, 0, 64, 64, 16); R(YEL, 0, 64, 64, 2); R(YEL, 0, 78, 64, 2); R(YEL, 11, 67, 10, 10); R(PUR, 13, 69, 6, 6); R(YEL, 15, 71, 2, 2);
+    R(BLK, 0, 80, 32, 48); for (let y = 90; y < 128; y += 12) R(YEL, 0, y, 32, 6); R(PUR, 0, 80, 32, 5);
+    // cape: chevrons pointing down
+    R(YEL, 32, 80, 32, 48);
+    for (const [c, y] of [[BLK, 84], [PUR, 94], [BLK, 104], [PUR, 114]]) poly(c, [[32, y], [48, y + 8], [64, y], [64, y + 5], [48, y + 13], [32, y + 5]]);
+    R(BLK, 64, 64, 32, 64); R(YEL, 64, 70, 17, 40); R(BLK, 66, 72, 13, 36); R(YEL, 70, 76, 5, 28); R(PUR, 64, 112, 32, 3); R(YEL, 64, 122, 32, 6);
+    R(BLK, 96, 64, 28, 64);
+    for (const cx of [103, 122]) { poly(YEL, [[cx - 5, 80], [cx, 76], [cx + 5, 80], [cx + 5, 90], [cx, 94], [cx - 5, 90]]); poly(PUR, [[cx - 3, 81], [cx, 79], [cx + 3, 81], [cx + 3, 89], [cx, 91], [cx - 3, 89]]); }
+    R(YEL, 96, 108, 28, 2);
+    return { ...SLOTS, cape: SLOTS.fore };
+  },
 };
 
 // Model faces +X. Width is along Z. Joints swing by rotating around Z.
 // Limbs are two tapered segments each (shoulder/elbow, hip/knee) so fighters can hold a real stance.
 const templates = new Map();
-const STYLES = { fish: 'fish' };
+const STYLES = { fish: 'fish', necro: 'necro', train: 'train', gundarax: 'gundarax', motion: 'motion', yann: 'yann' };
 
 export function makeRig(look) {
   const key = JSON.stringify(look);
   if (!templates.has(key)) templates.set(key, buildRig(look));
   const root = templates.get(key).clone(true);
-  const rig = { root, weapon: !!look.weapon, style: STYLES[look.kind] || null, flashed: false, meshes: [], pulse: [] };
+  const rig = { root, weapon: !!look.weapon, style: STYLES[look.kind] || null, flashed: false, meshes: [], pulse: [], tags: {} };
   for (const n of BONES) rig[n] = root.getObjectByName(n);
   root.traverse((o) => {
     if (!o.isMesh || o.userData.outline) return;
     if (o.userData.pulse) { o.material = o.material.clone(); rig.pulse.push({ mat: o.material, base: o.material.color.clone() }); }
+    if (o.userData.tag) (rig.tags[o.userData.tag] ||= []).push(o);
     o.userData.m = o.material;
     rig.meshes.push(o);
   });
@@ -298,6 +412,20 @@ function buildRig(look) {
   const cuffs = (c) => { for (const f of [foreL, foreR]) f.add(P(0.115, 0.105, 0.14, c, 0, -0.24, 0, 5)); };
   const hood = (c) => { head.add(dome(0.29, c, -0.05, 0.25, 0)); head.add(P(0.29, 0.25, 0.2, c, -0.07, 0.16, 0)); };
 
+  // helpers for heroes built to the full standard: a painted atlas, textured body parts, and live glowing parts
+  let A = null;
+  const paint = (kind) => { A = atlas(kind); litMat = A.mat; };
+  const tx = (m, r, cap) => { m.userData.tex = A.rect[r]; if (cap !== undefined) m.userData.cap = new THREE.Color(cap); return m; };
+  // live parts keep their own material: untagged ones pulse with the power bar, tagged ones are switched on by the game
+  const live = (m, c, tag) => { m.material = new THREE.MeshBasicMaterial({ color: c }); m.userData.keep = true; if (tag) { m.userData.tag = tag; m.visible = false; } else m.userData.pulse = true; return m; };
+  const wrap = (o = {}) => {
+    tx(skull, 'face'); tx(chest, 'chest', L.shirt);
+    thighs.forEach((m) => tx(m, 'thigh', L.pants)); shinParts.forEach((m) => tx(m, 'shin', L.pants));
+    upperArms.forEach((m) => tx(m, 'arm', L.sleeve ?? L.shirt));
+    if (o.fore) foreParts.forEach((m) => tx(m, 'fore', L.fore ?? L.skin));
+  };
+  const beltBand = (cap) => upper.add(tx(flat(P(0.318, 0.3, 0.11, 0xffffff, 0, 0.19, 0, 8)), 'belt', cap));
+
   switch (L.kind) {
     case 'fish': {
       // Built to the full standard: painted textures, layered gold armour, glowing goggles and chest triangle.
@@ -345,31 +473,64 @@ function buildRig(look) {
       }
       break;
     }
-    case 'necro':
-      hood(L.shirt);
-      head.add(P(0.3, 0.3, 0.04, GOLD, -0.03, 0.27, 0));                // gold hood rim
-      head.add(B(0.05, 0.1, 0.1, 0x111111, 0.215, 0.3, 0.09));          // skull sockets
-      head.add(B(0.05, 0.1, 0.1, 0x111111, 0.215, 0.3, -0.09));
-      head.add(B(0.05, 0.05, 0.2, 0x333333, 0.215, 0.14, 0));
-      for (const z of [-1, 1]) { upper.add(Ball(0.22, GOLD, 0, 0.78, z * 0.5)); upper.add(P(0.01, 0.07, 0.3, GOLD, -0.05, 0.98, z * 0.62, 4)); }
-      band(0.26, 0.1, GOLD); upper.add(B(0.05, 0.5, 0.06, GOLD, 0.25, 0.55, 0.14)); upper.add(B(0.05, 0.5, 0.06, GOLD, 0.25, 0.55, -0.14));
-      shins(GOLD);
-      for (const f of [foreL, foreR]) for (const z of [-0.12, 0, 0.12]) f.add(P(0.05, 0.005, 0.3, GOLD, 0.05, -0.68, z, 4));   // claws
-      blade(foreR, 1.25, 0x6b4a2a);                                     // staff (circled in the design notes)
-      foreR.add(Ball(0.15, 0x7dff6b, 0, -1.84, 0, true));
+    case 'necro': {
+      // skull sorcerer: purple hood with a gold rim, spiked gold shoulders, huge gold claws, and the staff
+      const PUR = L.shirt, BONE = 0xd8d4c4, EYE = 0x7dff6b, G2 = 0xa87a10;
+      paint('necro'); wrap({ fore: true });
+      hood(PUR);
+      head.add(P(0.294, 0.294, 0.05, GOLD, 0.1, 0.27, 0, 8).rotateZ(Math.PI / 2));             // gold rim around the face
+      head.add(B(0.1, 0.13, 0.2, BONE, 0.2, 0.09, 0));                                           // jaw
+      for (const z of [-0.09, 0.09]) head.add(live(Ball(0.045, EYE, 0.222, 0.3, z, true), EYE)); // light in the eye sockets
+      upper.add(P(0.15, 0.19, 0.1, GOLD, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        const z = s * 0.52;
+        upper.add(Ball(0.17, GOLD, 0, 0.74, z));
+        const pl = B(0.4, 0.07, 0.32, GOLD, 0, 0.82, z + s * 0.04); pl.rotation.x = s * 0.6; upper.add(pl);
+        const rim = B(0.42, 0.04, 0.05, G2, 0, 0.74, s * 0.7); rim.rotation.x = s * 0.6; upper.add(rim);
+        for (const [x, tilt] of [[-0.13, 0.3], [0, 0], [0.13, -0.3]]) { const sp = P(0.005, 0.05, 0.24, GOLD, x, 0.88, z + s * 0.2, 4); sp.rotation.z = tilt; sp.rotation.x = s * 1.05; upper.add(sp); }
+      }
+      beltBand(GOLD);
+      for (const f of [foreL, foreR]) {
+        f.add(P(0.127, 0.117, 0.14, GOLD, 0, -0.22, 0, 8));
+        f.add(B(0.21, 0.17, 0.27, GOLD, 0.01, -0.43, 0));
+        for (const z of [-0.105, -0.035, 0.035, 0.105]) { const c = P(0.04, 0.004, 0.32, GOLD, 0.07, -0.67, z, 4); c.rotation.z = 0.28; f.add(c); }
+        const th = P(0.035, 0.004, 0.2, GOLD, -0.09, -0.56, 0, 4); th.rotation.z = -0.55; f.add(th);
+      }
+      // the staff, with a glowing skull-light in a gold cage
+      foreR.add(B(0.07, 1.35, 0.07, 0x4a3320, 0, -1.16, 0));
+      foreR.add(P(0.1, 0.05, 0.14, GOLD, 0, -1.84, 0, 8));
+      foreR.add(live(Ball(0.16, EYE, 0, -2.02, 0, true), EYE));
+      for (const [x, z] of [[0.13, 0], [-0.13, 0], [0, 0.13], [0, -0.13]]) foreR.add(B(0.03, 0.26, 0.03, GOLD, x, -2.02, z));
+      for (const k of [kneeL, kneeR]) { k.add(P(0.005, 0.08, 0.17, GOLD, 0.11, 0.0, 0, 4)); k.add(B(0.2, 0.1, 0.26, GOLD, 0.2, -seg + 0.09, 0)); }
       break;
-    case 'train':
+    }
+    case 'train': {
+      // the heavy: thick gold plate with red in the gaps, gas mask, and a double launcher on the back
+      const RED = L.skin, G2 = 0xa87a10, DK = 0x1c1810, EYE = 0xffe14a;
+      paint('train'); wrap({ fore: true });
       hood(GOLD);
-      head.add(B(0.12, 0.2, 0.26, GOLD, 0.2, 0.17, 0));                 // gas mask
-      for (const z of [-0.17, 0.17]) head.add(P(0.07, 0.07, 0.1, L.skin, 0.17, 0.14, z));
-      eyes(0xffe14a, true);
-      pads(GOLD, 0.24);
-      band(0.4, 0.08, L.skin); band(0.2, 0.08, L.skin);
-      for (const z of [0.3, 0.46]) upper.add(P(0.09, 0.09, 0.9, 0xc9960f, -0.34, 0.85, z, 6));   // double launcher on the back
-      upper.add(B(0.2, 0.5, 0.4, 0xc9960f, -0.33, 0.4, 0.38));
-      foreL.add(Ball(0.19, 0xd81b78, 0.02, -0.5, 0));                   // grenade
-      shins(L.skin);
+      head.add(B(0.15, 0.21, 0.27, GOLD, 0.2, 0.13, 0)); head.add(B(0.05, 0.15, 0.2, DK, 0.28, 0.13, 0));
+      for (const z of [-0.18, 0.18]) { head.add(P(0.08, 0.08, 0.1, GOLD, 0.17, 0.11, z, 8).rotateX(Math.PI / 2)); head.add(P(0.05, 0.05, 0.12, DK, 0.17, 0.11, z, 8).rotateX(Math.PI / 2)); }
+      for (const z of [-0.09, 0.09]) head.add(live(B(0.04, 0.05, 0.08, EYE, 0.226, 0.31, z, true), EYE));
+      upper.add(P(0.17, 0.21, 0.1, GOLD, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        const z = s * (0.4 * L.wide + 0.12);
+        upper.add(Ball(0.24, GOLD, 0, 0.74, z)); upper.add(P(0.26, 0.26, 0.05, G2, 0, 0.65, z, 8));
+        upper.add(B(0.12, 0.25, 0.36, GOLD, 0.22, 0.61, s * 0.2));                                // chest plates
+        const hip = B(0.07, 0.3, 0.32, GOLD, 0.17, -0.1, s * 0.21); hip.rotation.z = -0.15; upper.add(hip);
+        upper.add(B(0.07, 0.3, 0.3, GOLD, -0.17, -0.1, s * 0.21));
+      }
+      beltBand(RED);
+      const launcher = new THREE.Group();                                                          // two barrels over the right shoulder
+      for (const z of [-0.09, 0.09]) { launcher.add(P(0.085, 0.085, 1.15, 0xc9960f, 0, 0.3, z, 8)); launcher.add(P(0.06, 0.06, 0.04, DK, 0, 0.89, z, 8)); }
+      launcher.add(B(0.24, 0.5, 0.36, 0xc9960f, 0, -0.2, 0)); launcher.add(B(0.26, 0.08, 0.38, G2, 0, 0.1, 0)); launcher.add(B(0.26, 0.08, 0.38, G2, 0, 0.62, 0));
+      launcher.position.set(-0.37, 0.55, 0.3); launcher.rotation.z = 0.22;
+      upper.add(launcher);
+      for (const f of [foreL, foreR]) { f.add(P(0.132, 0.122, 0.2, GOLD, 0, -0.2, 0, 8)); f.add(B(0.21, 0.12, 0.23, GOLD, 0.02, -0.44, 0)); }
+      foreL.add(Ball(0.19, 0xd81b78, 0.03, -0.56, 0)); foreL.add(P(0.196, 0.196, 0.05, 0x3fa0ff, 0.03, -0.56, 0, 8));   // grenade
+      for (const k of [kneeL, kneeR]) { k.add(Ball(0.155, GOLD, 0.04, 0, 0)); k.add(B(0.2, 0.12, 0.27, RED, 0.2, -seg + 0.09, 0)); k.add(B(0.47, 0.03, 0.285, G2, 0.08, -seg + 0.055, 0)); }
       break;
+    }
     case 'nick':
       head.add(dome(0.28, 0x3a4444, -0.01, 0.26, 0)); head.add(P(0.27, 0.24, 0.16, 0x3a4444, 0, 0.18, 0));
       for (const [z, r] of [[-0.14, -0.5], [0, 0], [0.14, 0.5]]) { const sp = P(0.005, 0.04, 0.34, 0x2a3232, 0, 0.66, z, 4); sp.rotation.x = r; head.add(sp); }
@@ -386,29 +547,57 @@ function buildRig(look) {
       }
       shins(0x3a4444);
       break;
-    case 'motion':
-      hood(0xffffff);
-      visor(0x22ee33);
-      upper.add(B(0.28, 0.5, 0.5, 0xffffff, -0.33, 0.48, 0));           // backpack
-      upper.add(B(0.3, 0.12, 0.52, L.shirt, -0.33, 0.5, 0));
-      band(0.44, 0.08, 0xffffff); band(0.24, 0.1, 0xffffff);
-      pads(0xffffff, 0.18); shins(0xffffff);
-      foreR.add(B(0.05, 0.9, 0.2, 0x22ee33, 0.04, -0.94, 0));           // machete
-      foreL.add(B(0.14, 0.7, 0.12, 0xffffff, 0.05, -0.55, 0)); foreL.add(B(0.09, 0.4, 0.09, 0x22ee33, 0.05, -1.05, 0));   // rifle
+    case 'motion': {
+      // the sprinter: green suit, white plates and backpack, angular helmet, machete and rifle
+      const GRN = L.shirt, WHT = 0xf4f4f4, VIS = 0x40ff60, GRY = 0xbfc4ca, DK = 0x162418;
+      paint('motion'); wrap({ fore: true });
+      head.add(dome(0.262, WHT, -0.01, 0.29, 0));
+      const ridge = B(0.48, 0.1, 0.12, WHT, -0.03, 0.53, 0); ridge.rotation.z = -0.14; head.add(ridge);
+      const stripe = B(0.4, 0.04, 0.06, GRN, -0.03, 0.59, 0); stripe.rotation.z = -0.14; head.add(stripe);
+      head.add(B(0.22, 0.07, 0.48, WHT, 0.15, 0.4, 0));                                          // brow
+      head.add(live(B(0.06, 0.05, 0.42, VIS, 0.232, 0.31, 0, true), VIS));                       // narrow visor
+      const chin = B(0.13, 0.17, 0.26, WHT, 0.2, 0.1, 0); chin.rotation.z = 0.28; head.add(chin);
+      for (const z of [-0.245, 0.245]) head.add(B(0.22, 0.24, 0.05, WHT, 0.02, 0.2, z));
+      upper.add(P(0.13, 0.17, 0.1, WHT, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        const pl = B(0.38, 0.08, 0.32, WHT, 0, 0.85, s * 0.52); pl.rotation.x = s * 0.5; upper.add(pl);
+        const pl2 = B(0.3, 0.06, 0.2, GRN, 0, 0.78, s * 0.66); pl2.rotation.x = s * 0.8; upper.add(pl2);
+      }
+      upper.add(B(0.1, 0.24, 0.5, WHT, 0.225, 0.63, 0));
+      upper.add(B(0.3, 0.54, 0.52, WHT, -0.35, 0.5, 0)); upper.add(B(0.32, 0.14, 0.54, GRN, -0.35, 0.52, 0)); upper.add(B(0.32, 0.06, 0.4, GRN, -0.35, 0.72, 0));
+      upper.add(B(0.03, 0.4, 0.03, GRY, -0.42, 0.95, 0.2)); upper.add(live(Ball(0.04, VIS, -0.42, 1.16, 0.2, true), VIS));
+      beltBand(WHT);
+      for (const k of [kneeL, kneeR]) k.add(B(0.14, 0.2, 0.25, WHT, 0.1, 0.0, 0));
+      foreR.add(B(0.1, 0.12, 0.24, DK, 0.03, -0.48, 0));                                         // machete
+      foreR.add(B(0.05, 1.0, 0.2, 0x22ee33, 0.04, -1.0, 0)); foreR.add(B(0.055, 1.0, 0.04, 0xb8ffc0, 0.04, -1.0, 0.09));
+      foreL.add(B(0.14, 0.62, 0.12, WHT, 0.05, -0.55, 0)); foreL.add(B(0.08, 0.24, 0.08, DK, 0.15, -0.6, 0));   // rifle
+      foreL.add(P(0.04, 0.04, 0.5, GRN, 0.05, -1.08, 0, 8)); foreL.add(B(0.1, 0.2, 0.14, GRN, 0.05, -0.36, 0));
       break;
-    case 'yann':
-      hood(0x1c1c20);
-      head.add(P(0.255, 0.255, 0.05, 0xf0b800, 0.02, 0.4, 0));          // chain around the mask
-      head.add(P(0.25, 0.22, 0.05, 0xf0b800, 0.03, 0.12, 0));
-      eyes(0x8a2be2, true);
-      head.add(B(0.05, 0.05, 0.16, 0xff8a1a, 0.225, 0.17, 0, true));
-      upper.add(B(0.08, 0.5, 0.26, 0x8a2be2, 0.25, 0.5, 0));            // purple chest
-      band(0.22, 0.07, 0x8a2be2);
-      cape(0xf0b800, [0x1c1c20, 0x8a2be2, 0x1c1c20]);
-      for (const a of [armL, armR]) a.children[0].add(P(0.135, 0.125, 0.1, 0x8a2be2, 0, -0.14, 0, 5));
-      shins(0xf0b800);
-      foreL.add(Ball(0.2, 0xb04ae8, 0.03, -0.52, 0, true));                   // gravity ball in the gauntlet
+    }
+    case 'yann': {
+      // the puppeteer: black hood and mask, yellow chain, purple chest, and the chevron cape
+      const BLK = 0x1c1c20, PUR = 0x8a2be2, YEL = 0xf0b800, ORB = 0xc060ff;
+      paint('yann'); wrap();
+      hood(BLK);
+      head.add(P(0.294, 0.294, 0.04, YEL, 0.12, 0.27, 0, 8).rotateZ(Math.PI / 2));              // chain around the face
+      head.add(P(0.262, 0.262, 0.035, YEL, 0.03, 0.43, 0, 8));
+      for (const z of [-0.2, 0.2]) head.add(B(0.035, 0.3, 0.035, YEL, 0.17, 0.13, z));
+      for (const z of [-0.09, 0.09]) head.add(live(B(0.05, 0.05, 0.1, ORB, 0.224, 0.3, z, true), ORB));
+      head.add(B(0.05, 0.08, 0.16, 0xff8a1a, 0.228, 0.16, 0, true));
+      upper.add(P(0.16, 0.2, 0.1, YEL, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        const m = B(0.42, 0.07, 0.38, BLK, 0, 0.86, s * 0.5); m.rotation.x = s * 0.4; upper.add(m);
+        const e = B(0.44, 0.04, 0.05, YEL, 0, 0.8, s * 0.7); e.rotation.x = s * 0.4; upper.add(e);
+        upper.add(Ball(0.1, PUR, 0, 0.93, s * 0.44));
+      }
+      const cape = tx(B(0.05, 1.35, 0.9, 0xffffff, -0.36, 0.12, 0), 'cape'); cape.rotation.z = -0.14; upper.add(cape);
+      for (const s of [-1, 1]) { const wing = tx(B(0.5, 1.3, 0.05, 0xffffff, -0.16, 0.12, s * 0.5), 'cape'); wing.rotation.y = s * 0.45; wing.rotation.z = -0.1; upper.add(wing); }   // the cape wraps round the sides
+      beltBand(PUR);
+      for (const f of [foreL, foreR]) { f.add(P(0.122, 0.112, 0.17, YEL, 0, -0.2, 0, 8)); f.add(B(0.05, 0.1, 0.12, BLK, 0.1, -0.2, 0)); }
+      foreL.add(live(Ball(0.2, ORB, 0.03, -0.56, 0, true), ORB));                               // gravity ball in the gauntlet
+      for (const k of [kneeL, kneeR]) { k.add(B(0.2, 0.1, 0.26, YEL, 0.2, -seg + 0.09, 0)); k.add(P(0.005, 0.07, 0.15, YEL, 0.11, 0.0, 0, 4)); }
       break;
+    }
     case 'biker':
       head.add(dome(0.28, 0x16161a, 0, 0.26, 0));
       head.add(P(0.28, 0.27, 0.1, 0x16161a, 0, 0.22, 0));
@@ -461,8 +650,9 @@ function buildRig(look) {
       if (L.gun) gun(foreR, L.gun);
       break;
     case 'skeleton':
-      eyes();
+      eyes(0x7dff6b, true);
       for (let i = 0; i < 3; i++) band(0.3 + i * 0.16, 0.05, 0x555048);
+      upper.add(Ball(0.09, 0x7dff6b, 0.2, 0.55, 0, true));
       break;
     case 'gorilla':
       eyes(0xff2222, true);
@@ -503,26 +693,39 @@ function buildRig(look) {
       upper.add(flat(P(0.3, 0.42, 0.3, 0x40404a, 0, -0.05, 0)));        // armour skirt
       gun(foreR, 0xff2222); gun(foreL, 0xff2222);
       break;
-    case 'gundarax':
-      head.add(dome(0.28, 0xd8303a, -0.01, 0.27, 0));                   // red helmet
-      head.add(P(0.275, 0.25, 0.2, 0xd8303a, -0.01, 0.2, 0));
-      head.add(B(0.5, 0.2, 0.15, 0xf6f6f6, 0.01, 0.48, 0));             // white stripe over the top
-      head.add(B(0.1, 0.09, 0.44, 0x3a5cff, 0.21, 0.31, 0, true));      // blue visor band
-      head.add(B(0.1, 0.26, 0.2, 0xf6f6f6, 0.235, 0.13, 0));            // white face plate
-      head.add(B(0.06, 0.08, 0.14, 0xf6f6f6, 0.24, -0.02, 0));
-      for (const z of [-0.16, 0.16]) head.add(B(0.08, 0.17, 0.1, 0xf2b81c, 0.21, 0.1, z));     // yellow cheek vents
-      for (const z of [-0.3, 0.3]) head.add(B(0.04, 0.36, 0.04, 0xc8ccd2, -0.03, 0.42, z));    // silver antennae
-      upper.add(B(0.08, 0.5, 0.34, 0x2a4fd8, 0.24, 0.5, 0));            // blue chest with red core
-      upper.add(B(0.09, 0.16, 0.12, 0xd02a2a, 0.25, 0.55, 0));
-      for (const z of [-0.2, 0.2]) upper.add(B(0.07, 0.62, 0.05, GOLD, 0.26, 0.48, z));   // gold studs down the jacket
-      for (const z of [-1, 1]) { upper.add(Ball(0.21, 0xd02a2a, 0, 0.78, z * 0.52)); upper.add(Ball(0.13, 0xf2c81c, 0, 0.9, z * 0.52)); }
-      band(0.22, 0.08, GOLD);
-      upper.add(B(0.06, 0.6, 0.8, 0xf2f2f2, -0.28, -0.15, 0));          // jacket tail
-      shins(0x2a4fd8); cuffs(0xd02a2a);
-      for (const k of [legL, legR]) k.add(P(0.175, 0.16, 0.08, 0xd02a2a, 0, -0.2, 0, 5));
-      blade(foreR, 0.95, 0x35e0ff, true);
-      blade(foreL, 0.95, 0x35e0ff, true);
+    case 'gundarax': {
+      // white studded jacket, robot helmet, beam swords carried on the back, jets in the boots
+      const WHT = 0xf6f6f6, RED = 0xd8303a, BLU = 0x2a4fd8, YEL = 0xf2c81c, BEAM = 0x35e0ff, STEEL = 0x2a2f38;
+      paint('gundarax'); wrap({ fore: true });
+      head.add(dome(0.28, RED, -0.01, 0.27, 0)); head.add(P(0.275, 0.25, 0.2, RED, -0.01, 0.2, 0));
+      head.add(B(0.5, 0.2, 0.15, WHT, 0.01, 0.48, 0));                                          // white stripe over the top
+      head.add(live(B(0.1, 0.09, 0.44, 0x4a6cff, 0.21, 0.31, 0, true), 0x4a6cff));              // blue visor band
+      head.add(B(0.1, 0.26, 0.2, WHT, 0.235, 0.13, 0)); head.add(B(0.06, 0.08, 0.14, WHT, 0.24, -0.02, 0));
+      for (const z of [-0.16, 0.16]) head.add(B(0.08, 0.17, 0.1, 0xf2b81c, 0.21, 0.1, z));
+      for (const z of [-0.3, 0.3]) { head.add(B(0.04, 0.36, 0.04, 0xc8ccd2, -0.03, 0.42, z)); head.add(B(0.14, 0.16, 0.05, BLU, -0.02, 0.26, z * 0.93)); }
+      upper.add(P(0.15, 0.2, 0.1, WHT, 0, 0.83, 0, 8));
+      upper.add(B(0.09, 0.16, 0.12, RED, 0.262, 0.58, 0));
+      for (const s of [-1, 1]) {
+        upper.add(Ball(0.22, RED, 0, 0.78, s * 0.52)); upper.add(Ball(0.13, YEL, 0, 0.91, s * 0.52)); upper.add(P(0.235, 0.235, 0.04, YEL, 0, 0.7, s * 0.52, 8));
+        upper.add(B(0.06, 0.52, 0.09, WHT, 0.255, 0.5, s * 0.21));                              // lapels
+        const tail = B(0.05, 0.8, 0.36, WHT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.14; upper.add(tail);   // coat tails
+        const hilt = P(0.045, 0.045, 0.5, STEEL, -0.36, 0.62, s * 0.13, 8); hilt.rotation.x = s * 0.5; upper.add(hilt);
+        upper.add(Ball(0.06, YEL, -0.36, 0.84, s * 0.25));
+      }
+      upper.add(B(0.16, 0.42, 0.38, 0xc4c8d0, -0.3, 0.5, 0));
+      for (const f of [foreL, foreR]) {
+        f.add(P(0.115, 0.105, 0.14, RED, 0, -0.24, 0, 8));
+        f.add(live(B(0.1, 0.16, 0.1, STEEL, 0, -0.5, 0), STEEL, 'blade'));                      // hilt in the hand
+        f.add(live(B(0.075, 1.05, 0.075, BEAM, 0, -1.1, 0, true), BEAM, 'blade'));
+        f.add(live(B(0.03, 0.95, 0.03, 0xeaffff, 0, -1.08, 0, true), 0xeaffff, 'blade'));
+      }
+      for (const k of [kneeL, kneeR]) {
+        k.add(Ball(0.135, BLU, 0.05, 0, 0)); k.add(B(0.2, 0.1, 0.26, RED, 0.2, -seg + 0.09, 0));
+        k.add(live(P(0.1, 0.01, 0.4, 0x6fb0ff, 0, -seg - 0.2, 0, 8, true), 0x6fb0ff, 'jet'));
+        k.add(live(P(0.05, 0.005, 0.26, 0xeaffff, 0, -seg - 0.13, 0, 8, true), 0xeaffff, 'jet'));
+      }
       break;
+    }
     case 'noodle':
       eyes();
       head.add(P(0.27, 0.26, 0.18, 0xf06a10, 0, 0.44, 0));              // orange cap
@@ -683,6 +886,136 @@ const POSE = {
     T.y = 0; T.lean = 0.04; T.twist = -0.7; T.headY = -0.5; T.headZ = 0.08; T.lL = 0.12; T.lR = -0.1; T.kL = T.kR = -0.06;
     return 10;
   },
+
+  // ---- Necro: hunched, staff held high. Two staff swings, then a claw swipe.
+  'necro:idle'(T, t) {
+    const b = Math.sin(t * 2.6);
+    T.y = -0.14 + b * 0.015; T.lean = -0.3; T.headZ = 0.2; T.aR = 1.95 + b * 0.05; T.eR = 0.45; T.aL = 0.45; T.eL = 0.9 + b * 0.1; T.abL = 0.35;
+    T.lL = 0.4; T.kL = -0.55; T.lR = -0.3; T.kR = -0.3;
+  },
+  'necro:walk'(T, t) {
+    const s = Math.sin(t * 8);
+    T.lL = s * 0.5; T.lR = -s * 0.5; T.kL = -(0.25 + 0.5 * Math.max(0, -s)); T.kR = -(0.25 + 0.5 * Math.max(0, s));
+    T.y = -0.12 + Math.abs(s) * 0.03; T.lean = -0.34; T.headZ = 0.2; T.aR = 1.9; T.eR = 0.45; T.aL = 0.4 - s * 0.3; T.eL = 0.9; T.abL = 0.3;
+    return 26;
+  },
+  'necro:atk1'(T, t, p, sw) { T.aR = 3.0 - 2.6 * p; T.eR = 0.2; T.twist = 0.45 - 0.8 * p; T.lean = -0.3 - 0.25 * sw; T.aL = 0.3; T.eL = 1.2; T.lL = 0.6; T.kL = -0.7; return 55; },   // overhead smash
+  'necro:atk2'(T, t, p, sw) { T.aR = 1.5; T.eR = 0.1; T.twist = 0.95 - 1.7 * p; T.lean = -0.25; T.aL = 0.2; T.eL = 1.4; T.y = -0.14; return 55; },                           // sweeping swing
+  'necro:atk3'(T, t, p, sw) {      // claw swipe with the free hand
+    T.aL = 2.5 - 2.1 * p; T.eL = 0.25; T.abL = 0.5 * (1 - p); T.twist = -0.6 + 1.2 * p; T.lean = -0.3 - 0.25 * sw; T.aR = 2.3; T.eR = 0.6; T.lL = 0.75; T.kL = -0.8; T.y = -0.16;
+    return 55;
+  },
+  'necro:special'(T, t, p) {       // staff raised, then planted while the claw beckons
+    if (p < 0.4) { T.aR = 2.7; T.eR = 0.2; T.lean = 0.05; T.aL = 0.6; T.eL = 1.0; }
+    else { T.aR = 0.85; T.eR = 0.15; T.lean = -0.5; T.aL = 2.3; T.eL = 0.7; T.abL = 0.4; T.y = -0.2; T.lL = 0.7; T.kL = -0.9; }
+    return 34;
+  },
+  'necro:super'(T, t, p, sw) { T.aL = T.aR = 2.7; T.abL = T.abR = 0.5; T.eL = T.eR = 0.45; T.y = 0.05 + sw * 0.2; T.lean = 0.22; T.headZ = 0.35; T.lL = 0.1; T.lR = -0.1; T.kL = T.kR = -0.3; return 22; },
+  'necro:victory'(T, t) { T.aL = T.aR = 0.95; T.eL = T.eR = 2.0; T.abL = T.abR = -0.35; T.y = 0; T.lean = 0.05; T.twist = -0.65; T.headY = -0.5; T.headZ = Math.sin(t * 3) * 0.05; T.lL = 0.12; T.lR = -0.1; T.kL = T.kR = -0.06; return 10; },
+
+  // ---- T-Train: heavy and wide. Two piston hooks, then a shoulder barge. The launcher fires over the shoulder.
+  'train:idle'(T, t) {
+    const b = Math.sin(t * 2.2);
+    T.y = -0.16 + b * 0.02; T.lL = 0.5; T.kL = -0.7; T.lR = -0.5; T.kR = -0.45; T.aL = 0.6; T.eL = 1.3 + b * 0.05; T.aR = 0.3; T.eR = 1.5; T.abL = T.abR = 0.3; T.lean = -0.1; T.twist = -0.15;
+  },
+  'train:walk'(T, t) {
+    const s = Math.sin(t * 8.5);
+    T.lL = s * 0.6; T.lR = -s * 0.6; T.kL = -(0.3 + 0.6 * Math.max(0, -s)); T.kR = -(0.3 + 0.6 * Math.max(0, s));
+    T.aL = 0.3 - s * 0.4; T.aR = 0.3 + s * 0.4; T.eL = T.eR = 1.3; T.abL = T.abR = 0.3; T.y = -0.1 + Math.abs(s) * 0.08; T.lean = -0.18; T.twist = s * 0.12;
+    return 24;
+  },
+  'train:atk1'(T, t, p, sw) { T.aR = 1.4; T.eR = 1.25; T.abR = 0.5 * (1 - sw); T.twist = -0.35 + 1.25 * sw; T.lean = -0.2; T.aL = 0.7; T.eL = 1.9; T.y = -0.16; T.lL = 0.6; T.kL = -0.8; return 50; },   // right hook
+  'train:atk2'(T, t, p, sw) { T.aL = 1.4; T.eL = 1.25; T.abL = 0.5 * (1 - sw); T.twist = 0.35 - 1.25 * sw; T.lean = -0.2; T.aR = 0.5; T.eR = 1.9; T.y = -0.16; T.lL = 0.6; T.kL = -0.8; return 50; },  // left hook
+  'train:atk3'(T, t, p, sw) {      // shoulder barge, like a train buffer
+    T.lean = -0.3 - 0.35 * sw; T.twist = -0.8; T.aL = 0.25; T.eL = 2.0; T.aR = -0.5; T.eR = 0.8; T.lL = 0.95; T.kL = -1.0; T.lR = -0.75; T.kR = -0.2; T.y = -0.2;
+    return 45;
+  },
+  'train:special'(T, t, p) {       // bends forward so the launcher on the back points over the shoulder
+    T.lean = p < 0.3 ? -0.85 : -1.0 + (p > 0.3 && p < 0.5 ? 0.25 : 0); T.y = -0.26; T.lL = 0.85; T.kL = -1.25; T.lR = -0.55; T.kR = -0.95;
+    T.aL = T.aR = 0.95; T.eL = T.eR = 0.5; T.headZ = 0.75;
+    return 34;
+  },
+  'train:victory'(T, t) { T.aL = T.aR = 0.35; T.eL = T.eR = 1.55; T.abL = T.abR = 0.8; T.y = Math.sin(t * 2.2) * 0.015; T.lean = 0.1; T.twist = -0.65; T.headY = -0.45; T.lL = 0.18; T.lR = -0.16; T.kL = T.kR = -0.05; return 10; },
+
+  // ---- Gundarax: upright and floating on boot jets. Beam sword slashes, then a jet-boosted cross slash.
+  'gundarax:idle'(T, t) {
+    const b = Math.sin(t * 3);
+    T.y = 0.0 + b * 0.03; T.lL = 0.12; T.kL = -0.18; T.lR = -0.08; T.kR = -0.14; T.aL = 0.25; T.eL = 0.4; T.aR = 0.2; T.eR = 0.45; T.abL = T.abR = 0.32 + b * 0.03; T.lean = -0.03;
+  },
+  'gundarax:walk'(T, t) {
+    const s = Math.sin(t * 11);
+    T.lL = s * 0.5; T.lR = -s * 0.5; T.kL = -(0.2 + 0.5 * Math.max(0, -s)); T.kR = -(0.2 + 0.5 * Math.max(0, s));
+    T.aL = T.aR = -0.55; T.eL = T.eR = 0.3; T.abL = T.abR = 0.4; T.y = -0.02 + Math.abs(s) * 0.04; T.lean = -0.26;
+    return 30;
+  },
+  'gundarax:air'(T) { T.lL = 0.1; T.lR = -0.12; T.kL = T.kR = -0.25; T.aL = T.aR = -0.45; T.abL = T.abR = 0.45; T.eL = T.eR = 0.2; T.y = 0; T.lean = -0.14; },
+  'gundarax:atk1'(T, t, p, sw) { T.aR = 2.9 - 2.6 * p; T.eR = 0.12; T.abR = 0.3; T.twist = 0.55 - 1.0 * p; T.lean = -0.1 - 0.15 * sw; T.y = 0; T.lL = 0.4; T.kL = -0.4; T.lR = -0.3; return 55; },
+  'gundarax:atk2'(T, t, p, sw) { T.aL = 0.3 + 2.6 * p; T.eL = 0.12; T.abL = 0.3; T.twist = -0.55 + 1.0 * p; T.lean = -0.1 - 0.1 * sw; T.aR = 0.3; T.eR = 0.3; T.y = 0; T.lL = 0.4; T.kL = -0.4; T.lR = -0.3; return 55; },
+  'gundarax:atk3'(T, t, p) {       // both swords cross in front as the jets carry the lunge
+    const c = sstep(0.15, 0.45, p);
+    T.aL = T.aR = 1.5; T.eL = T.eR = 0.08; T.abL = T.abR = 1.3 - 1.75 * c; T.lean = -0.4; T.y = 0.16; T.lL = -0.25; T.lR = -0.5; T.kL = T.kR = -0.45;
+    return 50;
+  },
+  'gundarax:special'(T) { T.aL = T.aR = 1.55; T.eL = T.eR = 0; T.abL = T.abR = 0.08; T.lean = -0.1; T.y = 0.05; T.lL = 0.3; T.lR = -0.3; T.kL = T.kR = -0.3; return 34; },
+  'gundarax:super'(T, t, p, sw) {  // rises on the jets, arms spread, then points down at the targets
+    T.y = 0.75 * sstep(0, 0.3, p) * (1 - sstep(0.85, 1, p)); T.lL = 0.08; T.lR = -0.08; T.kL = T.kR = -0.2;
+    if (p < 0.3) { T.aL = T.aR = 0.3; T.abL = T.abR = 1.35; T.eL = T.eR = 0.1; T.lean = 0.15; } else { T.aL = T.aR = 1.15; T.abL = T.abR = 0.25; T.eL = T.eR = 0.05; T.lean = -0.25; }
+    return 26;
+  },
+  'gundarax:victory'(T, t) { T.aL = T.aR = 2.75; T.abL = T.abR = -0.28; T.eL = T.eR = 0.2; T.y = 0.02; T.twist = -0.65; T.headY = -0.45; T.lean = 0.05; T.lL = 0.14; T.lR = -0.12; T.kL = T.kR = -0.08; return 10; },
+
+  // ---- Motion Man: never stands still. Dashing machete slash, rifle butt, spin slash. Fires the rifle from a skid.
+  'motion:idle'(T, t) {
+    const b = Math.abs(Math.sin(t * 8));
+    T.y = -0.12 + b * 0.05; T.lean = -0.3; T.lL = 0.6; T.kL = -0.9 + b * 0.15; T.lR = -0.6; T.kR = -0.5 - b * 0.15; T.aR = 0.25; T.eR = 1.2; T.aL = 0.95; T.eL = 1.0; T.twist = -0.2;
+  },
+  'motion:walk'(T, t) {
+    const s = Math.sin(t * 17);
+    T.lL = s * 1.0; T.lR = -s * 1.0; T.kL = -(0.3 + 1.1 * Math.max(0, -s)); T.kR = -(0.3 + 1.1 * Math.max(0, s));
+    T.aL = -s * 1.0; T.aR = s * 1.0; T.eL = T.eR = 1.45; T.y = -0.06 + Math.abs(s) * 0.07; T.lean = -0.5; T.twist = s * 0.22;
+    return 44;
+  },
+  'motion:atk1'(T, t, p, sw) { T.aR = 2.7 - 2.4 * p; T.eR = 0.15; T.twist = 0.6 - 1.1 * p; T.lean = -0.45; T.lL = 0.9; T.kL = -0.9; T.lR = -0.8; T.kR = -0.2; T.aL = 0.3; T.eL = 1.5; T.y = -0.14; return 60; },
+  'motion:atk2'(T, t, p, sw) { T.aL = 0.6 + sw * 0.95; T.eL = 1.25 * (1 - sw); T.twist = -0.2 - 0.55 * sw; T.lean = -0.35; T.aR = -0.3; T.eR = 0.6; T.lL = 0.7; T.kL = -0.8; return 60; },
+  'motion:atk3'(T, t, p) {          // spin with the blade held out
+    T.spin = Math.PI * 2 * Math.min(1, p / 0.45);
+    T.aR = 1.5; T.eR = 0.05; T.abR = 0.2; T.aL = 0.4; T.eL = 1.8; T.lean = -0.12; T.y = -0.08; T.lL = 0.3; T.kL = -0.5; T.lR = -0.3; T.kR = -0.5;
+    return 60;
+  },
+  'motion:special'(T) { T.aL = 1.57; T.eL = 0; T.twist = -0.55; T.lean = 0.18; T.lL = 1.0; T.kL = -0.25; T.lR = -0.25; T.kR = -1.05; T.aR = -0.5; T.eR = 0.4; T.y = -0.14; return 40; },   // skids and fires
+  'motion:super'(T, t, p) {         // runs on the spot to charge up, then fires
+    if (p < 0.4) { const s = Math.sin(t * 28); T.lL = s * 0.8; T.lR = -s * 0.8; T.kL = -(0.4 + Math.max(0, -s)); T.kR = -(0.4 + Math.max(0, s)); T.aL = -s; T.aR = s; T.eL = T.eR = 1.5; T.lean = -0.3; T.y = -0.05 + Math.abs(s) * 0.06; return 50; }
+    T.aL = 1.57; T.eL = 0; T.twist = -0.55; T.lean = 0.3; T.lL = 1.05; T.kL = -0.2; T.lR = -0.3; T.kR = -1.1; T.aR = -0.6; T.eR = 0.4; T.y = -0.16;
+    return 40;
+  },
+  'motion:victory'(T, t) {
+    const s = Math.sin(t * 12);
+    T.lL = 0.3 + s * 0.6; T.lR = 0.3 - s * 0.6; T.kL = -(0.3 + 0.7 * Math.max(0, s)); T.kR = -(0.3 + 0.7 * Math.max(0, -s)); T.aL = -s * 0.6; T.aR = s * 0.6; T.eL = T.eR = 1.4;
+    T.y = Math.abs(s) * 0.06; T.lean = -0.05; T.twist = -0.55 + s * 0.08; T.headY = -0.4;
+    return 30;
+  },
+
+  // ---- Yannekinesis: floats, arms out like a puppeteer. Gravity push, floating backhand, then a pull-down slam.
+  'yann:idle'(T, t) {
+    const b = Math.sin(t * 2.4);
+    T.y = 0.12 + b * 0.05; T.lL = 0.18; T.kL = -0.55; T.lR = -0.1; T.kR = -0.75; T.aL = T.aR = 0.7; T.abL = T.abR = 0.85 + b * 0.06; T.eL = 1.0 + Math.sin(t * 3.1) * 0.15; T.eR = 1.0 + Math.cos(t * 2.7) * 0.15; T.lean = -0.05;
+  },
+  'yann:walk'(T, t) { T.y = 0.14 + Math.sin(t * 4) * 0.03; T.lean = -0.36; T.lL = -0.3; T.kL = -0.5; T.lR = -0.55; T.kR = -0.3; T.aL = T.aR = 0.25; T.abL = T.abR = 0.95; T.eL = T.eR = 0.6; T.headZ = 0.25; return 20; },
+  'yann:air'(T, t) { T.y = 0; T.lL = 0.1; T.kL = -0.6; T.lR = -0.2; T.kR = -0.8; T.aL = T.aR = 0.5; T.abL = T.abR = 1.1; T.eL = T.eR = 0.5; T.lean = -0.1; },
+  'yann:atk1'(T, t, p, sw) { T.aR = 0.7 + sw * 0.87; T.eR = 1.0 * (1 - sw); T.abR = 0.6 * (1 - sw); T.aL = -0.2; T.abL = 0.7; T.eL = 0.6; T.twist = 0.5 * sw; T.lean = -0.15 * sw; T.y = 0.12; T.lL = 0.18; T.kL = -0.55; T.lR = -0.1; T.kR = -0.75; return 50; },   // open-palm gravity push
+  'yann:atk2'(T, t, p, sw) { T.aL = 1.5; T.eL = 0.1; T.abL = 0.1; T.twist = -1.0 + 1.9 * p; T.y = 0.22 + sw * 0.08; T.aR = 0.4; T.abR = 0.9; T.eR = 0.5; T.lL = 0.4; T.kL = -1.0; T.lR = 0.1; T.kR = -1.1; return 50; },                                                   // floating backhand
+  'yann:atk3'(T, t, p) {            // both hands lifted, then dragged down to slam the enemy into the ground
+    if (p < 0.42) { T.aL = T.aR = 2.9; T.abL = T.abR = 0.4; T.eL = T.eR = 0.2; T.y = 0.4; T.lean = 0.15; } else { T.aL = T.aR = 0.35; T.abL = T.abR = 0.5; T.eL = T.eR = 0.1; T.y = 0.02; T.lean = -0.5; }
+    T.lL = 0.2; T.kL = -0.6; T.lR = -0.1; T.kR = -0.8;
+    return 40;
+  },
+  'yann:special'(T, t, p) {         // flicks the gravity ball out of the gauntlet
+    if (p < 0.3) { T.aL = -0.5; T.eL = 1.7; T.twist = -0.5; } else { T.aL = 1.6; T.eL = 0; T.twist = 0.45; T.lean = -0.15; }
+    T.aR = 0.5; T.abR = 0.9; T.eR = 0.7; T.y = 0.14; T.lL = 0.18; T.kL = -0.55; T.lR = -0.1; T.kR = -0.75;
+    return 40;
+  },
+  'yann:super'(T, t, p, sw) { T.y = 0.45 + sw * 0.25; T.aL = T.aR = 1.4; T.abL = T.abR = 1.3; T.eL = T.eR = 0.2; T.lean = 0.16; T.headZ = 0.3; T.lL = 0.1; T.kL = -0.4; T.lR = -0.05; T.kR = -0.6; return 20; },
+  'yann:victory'(T, t) { T.lean = -0.55 + Math.sin(t * 2) * 0.03; T.aR = 0.9; T.eR = 1.7; T.abR = -0.4; T.aL = 0.2; T.abL = 1.1; T.eL = 0.2; T.y = 0; T.twist = -0.5; T.headY = -0.4; T.lL = 0.25; T.lR = -0.3; T.kL = T.kR = -0.1; return 9; },
 };
 
 // name: pose id, t: running clock, p: 0..1 progress through a timed pose
@@ -707,12 +1040,17 @@ export function poseRig(r, name, t, p = 0) {
 
 export function makeTrain() {
   const g = new THREE.Group();
-  g.add(B(2.6, 1.1, 1.3, 0xc0392b, 0, 0.95, 0));
-  g.add(B(1.0, 1.0, 1.3, 0x2b4a9c, -0.9, 1.9, 0));
-  g.add(B(0.4, 0.8, 0.4, 0x222222, 0.8, 1.9, 0));
-  g.add(B(0.4, 0.6, 1.5, 0xf1c40f, 1.5, 0.6, 0));
-  g.add(B(0.3, 0.3, 0.3, 0xfff2a8, 1.35, 1.2, 0, true));
-  for (const x of [-0.9, 0, 0.9]) for (const z of [-0.7, 0.7]) g.add(B(0.6, 0.6, 0.15, 0x222222, x, 0.3, z));
+  const GOLD = 0xd9a514, G2 = 0xa87a10, RED = 0xe02a2a, DK = 0x1c1810;
+  g.add(B(2.7, 1.1, 1.3, GOLD, 0, 0.95, 0));
+  g.add(P(0.6, 0.6, 2.0, GOLD, 0.35, 1.45, 0, 8).rotateZ(Math.PI / 2));     // boiler
+  g.add(B(1.0, 1.2, 1.36, RED, -0.9, 1.95, 0)); g.add(B(1.1, 0.1, 1.5, G2, -0.9, 2.6, 0));   // cab
+  g.add(B(0.5, 0.45, 1.38, 0x7fd8ff, -0.9, 2.1, 0, true));
+  g.add(P(0.16, 0.22, 0.7, DK, 0.9, 2.3, 0, 8)); g.add(P(0.26, 0.2, 0.14, G2, 0.9, 2.7, 0, 8));   // funnel
+  g.add(B(0.16, 0.9, 1.1, GOLD, 1.4, 1.1, 0)); for (let i = 0; i < 4; i++) g.add(B(0.18, 0.1, 0.9, DK, 1.41, 0.8 + i * 0.2, 0));   // gas-mask grille
+  for (const z of [-0.6, 0.6]) g.add(P(0.2, 0.2, 0.2, G2, 1.4, 1.0, z, 8).rotateZ(Math.PI / 2));
+  g.add(B(0.5, 0.5, 1.5, RED, 1.55, 0.45, 0));                                // buffer
+  g.add(B(0.2, 0.26, 0.26, 0xfff2a8, 1.5, 1.75, 0, true));
+  for (const x of [-0.95, 0, 0.95]) for (const z of [-0.7, 0.7]) { g.add(P(0.34, 0.34, 0.14, DK, x, 0.34, z, 8).rotateX(Math.PI / 2)); g.add(P(0.14, 0.14, 0.16, RED, x, 0.34, z, 8).rotateX(Math.PI / 2)); }
   return g;
 }
 
