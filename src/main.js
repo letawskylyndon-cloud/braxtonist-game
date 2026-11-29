@@ -655,6 +655,7 @@ function removeFighter(f) {
   if (f.prop) { scene.remove(f.prop); f.prop = null; }
   if (f.fuseMark) { scene.remove(f.fuseMark); f.fuseMark = null; }
   if (f.mark) { scene.remove(f.mark); f.mark = null; }
+  if (f.orbit) { for (const g of f.orbit) scene.remove(g); f.orbit = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
 }
@@ -666,6 +667,7 @@ function setState(f, s, dur = 0) {
   if (f.prop) { scene.remove(f.prop); f.prop = null; if (f.rig.foreR) f.rig.foreR.visible = true; }
   if (f.mark) { scene.remove(f.mark); f.mark = null; }
   if (f.burrowed) { f.burrowed = false; f.sink = 0; f.hidden = false; }
+  if (f.spinYaw) { f.spinYaw = false; f.yaw = undefined; }
   if (f.hold) { if (f.hold.mesh) scene.remove(f.hold.mesh); f.hold = null; f.grabCd = G.time + 6; }       // let go: cannot be caught again straight away
   if (s === 'down' || s === 'dead') f.groundT = 0;
 }
@@ -1687,18 +1689,6 @@ function think(f, dt) {
     else { f.state = 'idle'; f.fuse = Math.min(f.fuse, 0.4); }           // reached you: a moment to knock it away
     return;
   }
-  if (f.boss && f.def.helmet && !f.unmasked && f.hp < f.maxHp * 0.5) {
-    f.unmasked = true;
-    for (const m of f.rig.tags.helmet || []) m.visible = false;
-    for (const m of f.rig.tags.hair || []) m.visible = true;
-    const hy = f.y + 2.3 * f.scale;
-    for (let i = 0; i < 8; i++) part(f.x, hy, f.z, i % 2 ? 0x4a5856 : 0x23292a, rand(-5, 5), rand(3, 8), rand(-2, 3), rand(0.16, 0.3), 1.0);
-    flash(f.x, hy, f.z, 0xffffff, 2.2, { life: 0.2 }); G.shake = Math.max(G.shake, 0.3); sfx('break');
-    banner(f.def.name, 'loses the helmet!', 1.8);
-    f.def.cd *= 0.7; f.def.speed *= 1.15;            // angrier from here on
-    setState(f, 'hurt', 0.6);
-    return;
-  }
   if (f.boss && f.def.anger && !f.angry && f.hp < f.maxHp * 0.5 && f.y <= 0 && !G.anger) { startAnger(f); return; }
   if (f.boss) {
     if (f.def.taunt && !f.taunted) { f.taunted = true; startMove(f, 'taunt'); return; }      // shows off once before the fight
@@ -1761,6 +1751,15 @@ function pickExtra(f, dx, dz) {
   return ok.length && (f.plan || G.forceExtra) ? pick(ok) : null;
 }
 
+function loseHelmet(f) {
+  f.unmasked = true;
+  for (const m of f.rig.tags.helmet || []) m.visible = false;
+  for (const m of f.rig.tags.hair || []) m.visible = true;
+  const hy = f.y + 2.3 * f.scale;
+  for (let i = 0; i < 8; i++) part(f.x, hy, f.z, i % 2 ? 0x4a5856 : 0x23292a, rand(-5, 5), rand(3, 8), rand(-2, 3), rand(0.16, 0.3), 1.0);
+  flash(f.x, hy, f.z, 0xffffff, 2.2, { life: 0.2 }); G.shake = Math.max(G.shake, 0.3); sfx('break');
+}
+
 // ---- boss anger: at half health the fight stops for a moment, the boss shows its temper, then comes back faster with a new move
 const ANGER = {
   // beats its chest, eyes burn red, steam bursts from its back
@@ -1778,6 +1777,70 @@ const ANGER = {
       if (t - 0.017 <= 1.3) sfx('special');
       for (let i = 0; i < 2; i++) part(f.x - f.face * 0.35 * S + rand(-0.3, 0.3), f.y + rand(1.5, 2.2) * S, f.z + rand(-0.4, 0.4), pick([0xffd23f, 0xff8a1a, 0xff5a1a]), rand(-0.6, 0.6), rand(1.5, 4), 0, rand(0.08, 0.16), 0.4, true, 0);
     }
+  },
+  // two more probes rise out of the floor and circle it
+  prober(f, t) {
+    if (!f.orbit) {
+      f.orbit = [0, 1].map(() => { const g = new THREE.Group(); g.add(Ball(0.2, 0x1c2a24), Ball(0.09, 0x35ff9a, 0.17, 0.02, 0, true), B(0.56, 0.04, 0.56, 0x35ff9a, 0, 0, 0, true)); scene.add(g); return g; });
+      sfx('special');
+    }
+    f.orbitUp = Math.min(1, t / 1.6);
+    if (Math.random() < 0.4) part(f.x + rand(-1.2, 1.2), f.y + rand(0, 1.5), f.z + rand(-0.6, 0.6), 0x35ff9a, 0, rand(1, 3), 0, 0.06, 0.4, true, 0);
+  },
+  // slams the alarm: the helmet comes off and the whole factory goes red
+  nick(f, t) {
+    const W = G.world;
+    if (t >= 0.6 && !W.alarm) { W.alarm = new THREE.AmbientLight(0xff1a1a, 0); scene.add(W.alarm); sfx('warn'); G.shake = Math.max(G.shake, 0.3); flash(f.x + f.face * 0.8, f.y + 1.2 * f.scale, f.z, 0xff2a2a, 2.2, { life: 0.15 }); }
+    if (t >= 1.2 && f.def.helmet && !f.unmasked) loseHelmet(f);
+    if (W.alarm && Math.floor(t / 0.4) !== Math.floor((t - 0.017) / 0.4)) sfx('beep');
+  },
+  // slurps down a whole bowl and swells up
+  noodle(f, t) {
+    const S = f.scale, hx = f.x + f.face * 0.3 * S, hy = f.y + 2.0 * S;
+    if (t < 1.4) { for (let i = 0; i < 2; i++) { const a = rand(-0.6, 0.6); part(hx + f.face * 1.3, hy - 0.5 + a, f.z + rand(-0.3, 0.3), i ? 0xf2d16b : 0xffe9a0, -f.face * 6, 1.2 - a * 2, 0, 0.09, 0.2, true, 0); } if (Math.floor(t / 0.3) !== Math.floor((t - 0.017) / 0.3)) sfx('swing'); }
+    if (t >= 1.5 && !f.swelled) { f.swelled = true; f.rig.root.scale.multiplyScalar(1.14); f.scale *= 1.12; f.radius *= 1.12; sfx('boom'); G.shake = Math.max(G.shake, 0.3); flash(f.x, f.y + 1.4 * S, f.z, 0xffe9a0, 4, { tex: 'ring', life: 0.3, grow: 1.6 }); }
+  },
+  // whistles, and the kraken's arms rise behind the ship
+  golddevil(f, t) {
+    const W = G.world;
+    if (t >= 0.4 && t - 0.017 < 0.4) { sfx('whistle'); flash(f.x + f.face * 0.4, f.y + 2.1 * f.scale, f.z, 0xffffff, 1.2, { tex: 'ring', life: 0.4, grow: 3 }); }
+    if (t > 0.6 && W.krakenAlert !== undefined) { W.krakenAlert = 1; W.krakenX = f.x; }
+    if (t > 1.0 && Math.random() < 0.25) splash(f.x + rand(-7, 7), 0.4, -5.6, 3);
+  },
+  // the helmet lamp turns red and the sea comes in ankle-deep
+  diver(f, t) {
+    const W = G.world, S = f.scale;
+    flash(f.x + f.face * 0.3 * S, f.y + 2.0 * S, f.z + 0.3, 0xff2a2a, 0.6 + Math.min(1, t) * 0.7, { tex: 'soft', life: 0.06 });
+    if (t > 0.8) {
+      if (!W.flood) { W.flood = new THREE.Mesh(new THREE.PlaneGeometry(30, 9.6), new THREE.MeshBasicMaterial({ color: 0x3fa9f5, transparent: true, opacity: 0, depthWrite: false })); W.flood.rotation.x = -Math.PI / 2; W.flood.position.set(G.arena ? G.arena.cx : f.x, 0.14, 0.1); W.flood.renderOrder = 1; scene.add(W.flood); sfx('splash'); }
+      W.flood.material.opacity = Math.min(0.34, (t - 0.8) * 0.3);
+      if (Math.random() < 0.5) splash(f.x + rand(-8, 8), 0.15, rand(-3, 3.4), 2);
+    }
+  },
+  // the jets flare gold and it lifts off the sand
+  evilshark(f, t) {
+    f.y = Math.min(1.7, t * 1.1);
+    if (t < 0.1) { dust(f.x, f.z, 3); groundRing(f.x, f.z, 0xffd23f, 4, 0.4); }
+    for (let i = 0; i < 2; i++) part(f.x - f.face * 0.3 + rand(-0.3, 0.3), f.y + 1.1, f.z + rand(-0.3, 0.3), Math.random() < 0.5 ? 0xffd23f : 0xfff2a0, rand(-1.5, 1.5), rand(-6, -3), rand(-1, 1), 0.16, 0.35, true, 0);
+    if (Math.random() < 0.2) flash(f.x + rand(-0.8, 0.8), f.y + rand(0.6, 2.4), f.z + 0.3, 0xffd23f, rand(0.8, 1.5), { life: 0.15 });
+  },
+  // the cannon overheats and its whole body glows
+  crocboss(f, t) {
+    const S = f.scale;
+    if (t < 0.05) sfx('super');
+    f.flashT = Math.sin(t * 34) > 0.5 ? 0.04 : 0;
+    flash(f.x + rand(-0.6, 0.6) * S, f.y + rand(0.5, 2.0) * S, f.z + 0.3, 0xff7a1a, rand(0.8, 1.6), { tex: 'soft', life: 0.12 });
+    if (Math.random() < 0.6) steam(f.x - f.face * 0.2 * S, f.y + 2.2 * S, f.z - 0.5, 2);
+    if (Math.random() < 0.3) spark(f.x + f.face * 0.6 * S, f.y + 2.0 * S, f.z - 0.4, false, 0xffe14a);
+  },
+  // signals the wrecked robot, and its eye lights up again
+  sharkpilot(f, t, dt) {
+    const F = G.finale;
+    if (!F || F.gone) return;
+    F.R.heat = 1; F.R.jaw = Math.min(0.9, t * 0.6); F.R.update(G.time, dt);
+    const e = seatOf(F.R);
+    if (t >= 0.7 && t - 0.017 < 0.7) { sfx('roar'); G.shake = Math.max(G.shake, 0.3); }
+    if (t > 0.7) flash(e.x, e.y, e.z + 0.5, 0xff2a2a, 1.6 + Math.sin(t * 20) * 0.5, { tex: 'soft', life: 0.07 });
   },
 };
 
@@ -1835,7 +1898,7 @@ function startMove(f, forced) {
   if (m === 'summon' && G.fighters.filter((e) => e.team === 'enemy' && e.alive).length > 3) m = 'swing';
   if (!forced) f.lastMove = m;
   setState(f, 'move');
-  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' || m === 'leapslam' };
+  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' || m === 'leapslam' || m === 'tripledive' || m === 'flamespin' };
   f.pose = 'walk';
 }
 
@@ -1930,6 +1993,129 @@ function updateMove(f, dt) {
         for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - x) < 0.6 + e.radius && Math.abs(e.z - f.z) < 0.7 && Math.abs(e.y + 1.1 - y) < 1.3) { m.hit.add(e); damage(e, D.dmg, f.face, { knock: 5 }); }
         if (m.t > fly) { scene.remove(f.prop); f.prop = null; f.rig.foreR.visible = true; sfx('hit'); next('idle', 0.4); }
       } else if (m.t > 0.4) done();
+      break;
+    }
+    case 'probering':
+      // angry Proberman: three rings of beams round the hero, each tighter than the last. Slip out through a gap.
+      if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.55 && t) {
+        next('super', 1); sfx('laser');
+        const cx = clamp(t.x, G.minX + 1, G.maxX - 1), cz = t.z, col = D.probeColor || 0x35ff9a;
+        const ring = (r, n, delay, off) => { for (let i = 0; i < n; i++) { const a = off + (i / n) * Math.PI * 2, z = cz + Math.sin(a) * r * 0.62; if (z > G.world.zMin - 0.7 && z < G.world.zMax + 0.7) strike({ x: cx + Math.cos(a) * r, z, r: 0.85, delay, dmg: D.dmg * 0.9, hurts: 'player', kind: 'beam', color: col, beam: D.probeColor }); } };
+        ring(3.7, 7, 1.05, 0); ring(2.4, 5, 1.55, 0.5); ring(1.1, 3, 2.05, 0.2);
+      } }
+      else if (m.t > 2.4) done();
+      break;
+    case 'furnace':
+      // angry Nick: the furnaces dump fire in a line along the hero's lane, twice. Step up or down out of it.
+      if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.55) { next('super', 1); m.fired = 0; sfx('warn'); } }
+      else {
+        if (m.fired < 2 && m.t >= m.fired * 0.95 && t) {
+          m.fired++;
+          const cx = G.arena ? G.arena.cx : f.x, z = clamp(t.z, G.world.zMin + 0.3, G.world.zMax - 0.3);
+          for (let i = 0; i < 8; i++) strike({ x: cx - 5.6 + i * 1.6, z, r: 0.95, delay: 0.85 + i * 0.05, dur: 1.0, dmg: D.dmg * 0.6, hurts: 'player', kind: 'fire', color: 0xff7a1a });
+        }
+        if (m.t > 2.7) done();
+      }
+      break;
+    case 'lasso': {
+      // angry Noodle: an arm shoots the length of the lane, wraps the hero and drags them in for a wallop
+      const reach = 7.5;
+      if (m.ph === 0) {
+        if (m.t < 0.35) aim();
+        f.pose = 'windup'; f.telegraph = true;
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, true)); f.mark.rotation.x = -Math.PI / 2; f.mark.rotation.z = Math.PI / 2; f.mark.scale.set(1.3, reach, 1); scene.add(f.mark); }
+        f.mark.position.set(f.x + f.face * (0.6 + reach / 2), 0.05, f.z); f.mark.material.uniforms.p.value = clamp(m.t / 0.75, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        if (m.t > 0.75) {
+          scene.remove(f.mark); f.mark = null; next('atk1', 0.5); sfx('special');
+          for (let i = 0; i < 14; i++) { const u = (i + 0.5) / 14; fx(B(reach / 14 + 0.04, 0.2 - u * 0.08, 0.2 - u * 0.08, i % 2 ? 0xf2d16b : 0xffe9a0, f.x + f.face * (0.6 + u * reach), 1.45 * S + Math.sin(u * Math.PI * 3) * 0.25, f.z + Math.sin(u * 9) * 0.1, true), 0.14 + u * 0.1); }
+          for (const e of G.fighters) {
+            const ex = (e.x - f.x) * f.face;
+            if (e.team === f.team || !isTarget(e) || ex < 0.5 || ex > reach + 0.6 || Math.abs(e.z - f.z) > 0.8 || e.y > 1.3) continue;
+            if (damage(e, D.dmg * 0.5, -f.face, { stun: 0.7 })) { e.kx = -f.face * Math.max(0, ex - 1.8) * 7.2; m.got = true; }       // reeled in
+          }
+        }
+      } else if (m.ph === 1) {
+        if (m.t > 0.4) { if (m.got) { m.type = 'swing'; m.ph = 1; m.t = 0.25; f.st = 0; f.dur = 0.5; f.pose = 'windup'; } else next('idle', 0.5); }
+      } else if (m.t > 0.5) done();
+      break;
+    }
+    case 'krakenstrike':
+      // angry Gold Devil: a whistle, and two of the kraken's arms come down on the deck together
+      if (m.ph === 0) { aim(); f.pose = 'taunt'; f.telegraph = true; if (m.t > 0.6 && t) {
+        next('taunt', 1); sfx('whistle');
+        const side = Math.random() < 0.5 ? -1 : 1;
+        [t.x, t.x + side * 2.7].forEach((x, i) => strike({ x: clamp(x, G.minX + 0.8, G.maxX - 0.8), hw: 0.8, z1: 4.2, delay: 1.25 + i * 0.12, dmg: D.dmg, hurts: 'player', kind: 'tentacle', color: 0x9a6ad0 }));
+        if (G.world.krakenAlert !== undefined) { G.world.krakenAlert = 1.8; G.world.krakenX = t.x; }
+      } }
+      else if (m.t > 1.7) done();
+      break;
+    case 'whirlpool': {
+      // angry Deep Sea: a whirlpool that drags the hero in, then blows. Walk out against the pull, or jump.
+      const R = 5.5;
+      if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.6) { next('crouch', 1); m.c = [f.x + f.face * 1.4 * S, f.z]; G.shake = Math.max(G.shake, 0.3); sfx('boom'); } }
+      else if (m.ph === 1) {
+        const [x, z] = m.c;
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0x35a8ff, false)); f.mark.rotation.x = -Math.PI / 2; f.mark.scale.set(R * 2, R * 1.3, 1); scene.add(f.mark); }
+        f.mark.position.set(x, 0.17, z); f.mark.material.uniforms.p.value = clamp(m.t / 2.4, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        for (let i = 0; i < 3; i++) { const a = G.time * 5 + i * 2.1, r = R * (1 - ((m.t * 0.7 + i * 0.33) % 1)); part(x + Math.cos(a) * r, 0.2, z + Math.sin(a) * r * 0.62, i ? 0xdff4ff : 0xffffff, -Math.sin(a) * 2.5, 0.5, Math.cos(a) * 1.5, 0.1, 0.3, true, 0); }
+        for (const e of G.fighters) {
+          if (e.team === f.team || !isTarget(e) || e.y > 0.05 || e.state === 'down') continue;
+          const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz / 0.65);
+          if (d < R && d > 0.5) { e.x += (dx / d) * 3.3 * dt; e.z += (dz / d) * 2.6 * dt; }
+        }
+        if (m.t > 2.4) {
+          scene.remove(f.mark); f.mark = null; next('idle', 0.7); geyser(x, z); sfx('boom'); G.shake = Math.max(G.shake, 0.3);
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - x, e.z - z) < 1.9 + e.radius && e.y < 1.2) damage(e, D.dmg * 1.3, Math.sign(e.x - x) || 1, { down: true, knock: 4, launch: 10 });
+        }
+      } else if (m.t > 0.7) done();
+      break;
+    }
+    case 'tripledive': {
+      // angry Evil Shark: three bombing passes in a row, back and forth, before it lands
+      const cx = G.arena ? G.arena.cx : G.camX;
+      f.pose = 'air'; f.vy = 0;
+      if (m.ph === 0) { f.y = Math.min(2.9, f.y + dt * 8); if (f.y >= 2.9) { next('air', 1); m.dir = f.x > cx ? -1 : 1; m.drop = 0.1; m.pass = 0; f.face = m.dir; } }
+      else if (m.ph === 1) {
+        f.y = 2.9 + Math.sin(m.t * 6) * 0.15; f.vx = m.dir * 11;
+        if (t) f.vz = clamp((t.z - f.z) * 2.5, -4, 4);
+        m.drop -= dt;
+        if (m.drop <= 0) { m.drop = 0.27; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: D.flyDrop || 'bomb', from: [f.x, f.y, f.z] }); }
+        if ((f.x - (cx + m.dir * (VIEW - 0.8))) * m.dir > 0 || m.t > 1.8) {
+          if (++m.pass >= 3) next('air', 1);
+          else { m.dir = -m.dir; f.face = m.dir; m.t = 0; m.drop = 0.3; flash(f.x, f.y + 1, f.z, 0xffd23f, 2.4, { life: 0.15 }); sfx('swing'); }
+        }
+      } else { f.y = Math.max(0, f.y - dt * 10); if (f.y <= 0) { dust(f.x, f.z, 6); G.shake = Math.max(G.shake, 0.2); f.landT = 0.25; done(); } }
+      break;
+    }
+    case 'flamespin': {
+      // angry Croc Bot: plants its feet and turns twice on the spot with the flamethrower running. Get outside the ring.
+      const R = 4.4;
+      if (m.ph === 0) {
+        f.pose = 'aim'; f.telegraph = true;
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, false)); f.mark.rotation.x = -Math.PI / 2; f.mark.scale.set(R * 2, R * 1.5, 1); scene.add(f.mark); }
+        f.mark.position.set(f.x, 0.05, f.z); f.mark.material.uniforms.p.value = clamp(m.t / 0.85, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        if (m.t > 0.85) { scene.remove(f.mark); f.mark = null; next('special', 1); m.tick = 0; m.a0 = f.face > 0 ? 0 : Math.PI; sfx('super'); }
+      } else if (m.ph === 1) {
+        const a = m.a0 + (m.t / 2.2) * Math.PI * 4, dx = Math.cos(a), dz = -Math.sin(a);
+        f.yaw = a; f.spinYaw = true;
+        m.tick -= dt;
+        if (m.tick <= 0) {
+          m.tick = 0.05;
+          shoot({ x: f.x + dx * 0.9 * S, y: f.y + 1.8 * S, z: f.z + dz * 0.6 * S, vx: dx * rand(8.5, 10), vy: rand(-6.5, -5), vz: dz * rand(5.5, 6.5), team: 'enemy', dmg: D.dmg * 0.3, color: Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, size: [rand(0.35, 0.6)], ball: true, life: 0.42, knock: 3 });
+        }
+        G.shake = Math.max(G.shake, 0.06);
+        if (m.t > 2.2) { f.spinYaw = false; f.yaw = undefined; aim(); next('hurt', 0.9); m.armored = false; steam(f.x, f.y + 2.2 * S, f.z, 6); }       // overheated: open for a moment
+      } else if (m.t > 0.9) done();
+      break;
+    }
+    case 'lastmissiles': {
+      // angry Evil Shark in the finale: points, and the wrecked robot coughs out a few last missiles
+      const F = G.finale, ok = F && !F.gone;
+      if (m.ph === 0) { aim(); f.pose = 'taunt'; f.telegraph = true; if (m.t > 0.6) { next('taunt', 1); m.fired = 0; if (ok) { F.R.jaw = 1; F.R.heat = 1; } sfx('roar'); } }
+      else {
+        if (ok && m.fired < 4 && m.t >= 0.2 + m.fired * 0.32 && t) { m.fired++; robotMissile(clamp(t.x + rand(-2.4, 2.4), F.cx - VIEW, F.cx + VIEW), clamp(t.z + rand(-1.6, 1.6), -3.2, 3.4), m.fired % 2 ? 'mouth' : 'podA', 1.2); }
+        if (m.t > 0.2 + 4 * 0.32 + 0.6 || !ok) { if (ok) { F.R.jaw = 0.45; F.R.heat = 0; } done(); }
+      }
       break;
     }
     case 'leapslam':
@@ -2841,6 +3027,11 @@ function syncFighter(f) {
     f.ring.material.opacity = (0.55 + 0.2 * Math.sin(G.time * 3)) * Math.max(0, 1 - f.y * 0.5);
     f.ring.visible = f.state !== 'dead';
   }
+  if (f.orbit) f.orbit.forEach((g, i) => {
+    const a = G.time * 3 + i * Math.PI;
+    g.position.set(f.x + Math.cos(a) * 1.3 * f.scale, f.y + (0.2 + 1.3 * (f.orbitUp ?? 1)) * f.scale + Math.sin(G.time * 5 + i) * 0.1, f.z + Math.sin(a) * 0.8 * f.scale);
+    g.rotation.y = -a; g.visible = !f.hidden && f.alive;
+  });
   if (f.bar) {
     f.barT -= 1 / 60;
     const on = f.barT > 0 && f.alive && f.state !== 'dead', k = clamp(f.hp / f.maxHp, 0, 1), w = 1.05, y = f.y + 2.2 * f.scale + (f.def.look.kind === 'crab' ? -0.5 : 0);
@@ -2902,6 +3093,7 @@ function updatePlay(dt) {
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
   W.camX = G.camX; W.heroX = G.player.x;
+  if (W.alarm) W.alarm.intensity = 0.9 + 0.6 * Math.sin(G.time * 7);          // the factory alarm, once Nick has hit it
   if (W.flyover) { W.flyover = false; sfx('flyover'); G.shake = Math.max(G.shake, 0.18); }
   if (W.burn !== undefined) {
     // the ship catches fire as the captain loses

@@ -33,7 +33,21 @@ Every regular enemy has two extra attacks on top of its basic one (bikers swing 
 
 ## Boss anger
 
-At half health a boss gets angry: the fight freezes for three seconds, the camera pushes in while the boss plays its own moment, the screen flashes, the boss bar turns purple, and the boss comes back faster with one new move. Done so far for stage 1: Robot Gorilla (leap slam with a shockwave each way that has to be jumped) and Tri Bomb (a carpet of bombs across the street with gaps). A boss opts in with an `anger` entry in `src/data.js`; its moment is in `ANGER` in `src/main.js`. `G.test.anger()` in the console drops the current boss to just under half health.
+At half health a boss gets angry: the fight freezes for three seconds, the camera pushes in while the boss plays its own moment, the screen flashes, the boss bar turns purple, and the boss comes back faster with one new move. Every boss has one:
+
+| Boss | Anger moment | New move |
+| --- | --- | --- |
+| Robot Gorilla | beats its chest, eyes red, steam | leap slam with a shockwave each way that has to be jumped |
+| Tri Bomb | reloads, fuses catch | a carpet of bombs across the street with gaps |
+| Proberman | two more probes rise and circle it | three rings of beams that close in |
+| Nick | hits the alarm, loses the helmet, factory goes red | fire dropped in a line along the hero's lane, twice |
+| The Noodle | slurps a bowl and swells up | a lasso down the lane that reels the hero in for a hit |
+| Gold Devil | whistles for the kraken | two tentacles slam the deck together |
+| Deep Sea | lamp turns red, water floods in | a whirlpool that drags the hero in, then blows |
+| Evil Shark (beach) | jets flare gold, lifts off | three bombing passes in a row |
+| The Croc Bot | cannon overheats, body glows | two full turns with the flamethrower running |
+| Evil Shark (finale) | signals the wrecked robot, its eye relights | the wreck fires a few last missiles |
+ A boss opts in with an `anger` entry in `src/data.js`; its moment is in `ANGER` in `src/main.js`. `G.test.anger()` in the console drops the current boss to just under half health.
 
 ## iPhone and home-screen web app
 
