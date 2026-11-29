@@ -182,6 +182,8 @@ const HARD_HINTS = {
   bottle: 'FIRE BOTTLE: KEEP OFF THE BURNING PATCH', ricochet: 'RICOCHET: IT BOUNCES OFF THE KERB, SO MOVE',
   magnet: 'MAGNET: STEP OUT OF ITS LANE', mortar: 'MORTAR: LEAVE THE RED RINGS',
   whirl: 'WHIRLWIND: KEEP CLEAR UNTIL IT GETS DIZZY', chainshot: 'CHAIN SHOT: JUMP OVER IT',
+  shellspin: 'SHELL SPIN: JUMP IT, AND HIT IT WHEN IT STOPS', bubblewall: 'BUBBLE WALL: USE THE GAP, OR POP ONE',
+  deathroll: 'DEATH ROLL: SIDESTEP THE LUNGE, OR MASH FREE', roaddive: 'ROAD DIVE: OUTRUN THE FIN, THEN GET CLEAR',
 };
 const onHard = () => save.diff === 'hard';
 function hint(key) {
@@ -2051,11 +2053,12 @@ function updatePlayer(p, dt) {
     h.t -= dt;
     if (h.kind === 'grab') {
       const c = h.by;
-      if (!c.alive || c.state !== 'move' || !c.move || c.move.type !== 'grab') h.t = 0;
+      if (!c.alive || c.state !== 'move' || !c.move || c.move.type !== (h.move || 'grab')) h.t = 0;
       else {
-        p.x = c.x + c.face * 0.95 * c.scale; p.z = c.z + 0.05; p.y = 0.3; p.face = -c.face;
+        if (h.roll) { const a = c.yaw || 0; p.x = c.x + Math.cos(a) * 0.9 * c.scale; p.z = c.z - Math.sin(a) * 0.5 * c.scale; p.y = 0.25; p.tumble = (p.tumble || 0) + dt * 13; }      // dragged round in a death roll
+        else { p.x = c.x + c.face * 0.95 * c.scale; p.z = c.z + 0.05; p.y = 0.3; p.face = -c.face; }
         h.tick -= dt;
-        if (h.tick <= 0) { h.tick = 0.4; p.hp -= 2; p.flashT = 0.08; G.hits++; sfx('hit'); if (p.hp <= 0) { kill(p, c.face); return; } }      // the squeeze
+        if (h.tick <= 0) { h.tick = 0.4; p.hp -= h.dmg || 2; p.flashT = 0.08; G.hits++; sfx('hit'); if (p.hp <= 0) { kill(p, c.face); return; } }      // the squeeze
       }
     } else {
       p.y += (1.7 - p.y) * Math.min(1, dt * 4);
@@ -2304,6 +2307,10 @@ function pickExtra(f, dx, dz) {
     if (type === 'mortar' && ax > 3 && ax < 10 && az < 3.2 && (f.kegCd || 0) < G.time) { if (az > 0.6 && (f.plan || G.forceExtra)) return type; ok.push(type); }      // its answer to you leaving its lane
     if (type === 'whirl' && ax > 1.5 && ax < 6.5 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'chainshot' && ax > 2.6 && ax < f.def.keep + 4 && az < 1.5 && (f.kegCd || 0) < G.time) ok.push(type);
+    if (type === 'shellspin' && ax > 2 && ax < 9 && (f.kegCd || 0) < G.time) ok.push(type);
+    if (type === 'bubblewall' && ax > 3.2 && ax < 9.5 && (f.kegCd || 0) < G.time && (G.wallCd || 0) < G.time) { if (az > 0.6 && (f.plan || G.forceExtra)) return type; ok.push(type); }
+    if (type === 'deathroll') { if (ax > 1.2 && ax < 4.6 && az < 0.7 && (G.player.grabCd || 0) < G.time && (f.kegCd || 0) < G.time && (f.plan || G.forceExtra)) return type; continue; }
+    if (type === 'roaddive' && ax > 2.5 && ax < 9.5 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
     if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
@@ -2927,6 +2934,99 @@ function updateMove(f, dt) {
         if (m.n < 3 && m.t > m.n * 0.2) { m.n++; f.st = 0; enemyShoot(f, D.ranged, D.dmg * 0.55); }
         if (m.t > 0.7) next('idle', 0.4);
       } else if (m.t > 0.4) { done(); f.cd += 0.8; }                    // a longer breather after a burst
+      break;
+    case 'deathroll': {
+      // Hard only: a low lunge with the jaws open. If it catches you it rolls you over and over until you mash free.
+      const p = t && t.isPlayer ? t : G.player;
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; f.kegCd = G.time + 7; if (m.t > 0.55) { next('pounce', 0.3); sfx('swing'); } }
+      else if (m.ph === 1) {
+        f.vx = f.face * 11;
+        const ex = (p.x - f.x) * f.face;
+        if (isTarget(p) && p.state !== 'held' && p.state !== 'down' && !(p.invuln > 0) && ex > -0.3 && ex < 1.7 * S && Math.abs(p.z - f.z) < 0.75 && p.y < 0.6 && (p.grabCd || 0) < G.time) {
+          setState(p, 'held'); p.hold = { kind: 'grab', move: 'deathroll', by: f, t: 2.0, tick: 0.3, dmg: 3, roll: true }; m.got = true; sfx('hit');
+          banner('DEATH ROLL!', 'mash a button', 1.2);
+          next('deathroll', 1); m.a0 = f.face > 0 ? 0 : Math.PI;
+        } else if (m.t > 0.3) next('crouch', 0.6);                       // missed: flat on its belly for a moment
+      } else if (m.ph === 2) {
+        if (m.got) {
+          f.yaw = m.a0 + m.t * 11; f.spinYaw = true;
+          if (Math.random() < 0.8) dust(f.x + rand(-1, 1), f.z + rand(-0.6, 0.6), 1);
+          G.shake = Math.max(G.shake, 0.08);
+          if (p.state !== 'held' || !p.hold || p.hold.by !== f) { f.spinYaw = false; f.yaw = undefined; next('hurt', 0.9); }
+        } else if (m.t > 0.6) done();
+      } else if (m.t > 0.9) done();
+      break;
+    }
+    case 'roaddive':
+      // Hard only: dives under the road with only its fin showing, runs you down, then goes quiet and bursts up beneath you
+      if (m.ph === 0) {
+        f.burrowed = true; f.pose = 'crouch'; f.kegCd = G.time + 9; f.sink = clamp(m.t / 0.45, 0, 1) * 2.6 * S; if (m.t > 0.15) f.invuln = 0.2;
+        if (Math.random() < 0.7) dust(f.x + rand(-0.5, 0.5), f.z + rand(-0.3, 0.3), 1);
+        if (m.t > 0.45) { next('crouch', 1); f.hidden = true; m.hits = new Map(); sfx('splash'); }
+      } else if (m.ph === 1) {
+        f.invuln = 0.2; f.hidden = true;
+        if (!f.prop) { f.prop = new THREE.Group(); const fin = P(0.0, 0.42, 1.0, 0x5a6a7a, 0, 0.5, 0, 4); fin.scale.z = 0.16; f.prop.add(fin, B(0.5, 0.06, 0.1, 0x35e0ff, 0.1, 0.1, 0, true)); scene.add(f.prop); }
+        if (t) {
+          const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1, step = Math.min(7.2 * dt, d);
+          f.x = clamp(f.x + (dx / d) * step, G.minX + 0.5, G.maxX - 0.5); f.z = clamp(f.z + (dz / d) * step, G.world.zMin, G.world.zMax);
+          if (Math.abs(dx) > 0.2) f.face = dx > 0 ? 1 : -1;
+        }
+        f.prop.position.set(f.x, 0, f.z); f.prop.rotation.y = f.face > 0 ? 0 : Math.PI;
+        if (Math.random() < 0.8) part(f.x - f.face * 0.4, 0.1, f.z + rand(-0.2, 0.2), Math.random() < 0.5 ? 0xffe14a : 0x9aa0aa, -f.face * rand(1, 4), rand(1.5, 4), rand(-1.5, 1.5), 0.07, 0.3, true);
+        for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 0.6 + e.radius && e.y < 0.9 && (m.hits.get(e) || 0) < G.time) { m.hits.set(e, G.time + 0.7); damage(e, D.dmg * 0.5, f.face, { knock: 3 }); }
+        if (m.t > 1.6) { scene.remove(f.prop); f.prop = null; next('crouch', 1); }
+      } else if (m.ph === 2) {
+        f.invuln = 0.2; f.hidden = true;
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, false)); f.mark.rotation.x = -Math.PI / 2; f.mark.scale.setScalar(3.0); scene.add(f.mark); }
+        f.mark.position.set(f.x, 0.05, f.z); f.mark.material.uniforms.p.value = clamp(m.t / 0.5, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        if (m.t > 0.5) {
+          scene.remove(f.mark); f.mark = null; f.hidden = false; f.sink = 0; f.burrowed = false; f.y = 0.01; f.vy = 9;
+          next('atk1', 0.4); sfx('boom'); G.shake = Math.max(G.shake, 0.25);
+          groundRing(f.x, f.z, 0x9aa0aa, 3.8, 0.4); dust(f.x, f.z, 10); decal(f.x, f.z, 2.2, 5);
+          for (let i = 0; i < 12; i++) part(f.x + rand(-0.6, 0.6), 0.2, f.z + rand(-0.4, 0.4), pick([0x4a4a55, 0x6a6a75, 0x2a2a30]), rand(-4, 4), rand(4, 9), rand(-3, 3), rand(0.1, 0.22), 0.8);
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 1.5 + e.radius && e.y < 1.0) damage(e, D.dmg * 1.5, Math.sign(e.x - f.x) || 1, { down: true, knock: 4, launch: 10 });
+        }
+      } else if (m.t > 0.9) done();
+      break;
+    case 'shellspin':
+      // Hard only: pulls into its shell and slides about the beach like a puck, bouncing off the edges, then pops out dizzy
+      if (m.ph === 0) {
+        aim(); f.pose = 'shell'; f.telegraph = true; f.kegCd = G.time + 8;
+        if (Math.random() < 0.6) dust(f.x + rand(-0.5, 0.5), f.z + rand(-0.3, 0.3), 1);
+        if (m.t > 0.6) {
+          next('shell', 1); m.armored = true; m.hits = new Map(); m.tick = 0; sfx('launch');
+          const ex = t ? t.x - f.x : f.face, ez = t ? t.z - f.z : 0, d = Math.hypot(ex, ez) || 1;
+          m.dx = ex / d; m.dz = ez / d;
+          if (Math.abs(m.dz) < 0.35) { m.dz = (m.dz < 0 ? -1 : 1) * 0.35; const k = Math.hypot(m.dx, m.dz); m.dx /= k; m.dz /= k; }      // never dead straight: it has to come off an edge
+        }
+      } else if (m.ph === 1) {
+        const lo = G.world.zMin + 0.3, hi = G.world.zMax - 0.3, x0 = G.minX + 0.7, x1 = G.maxX - 0.7;
+        let hitEdge = false;
+        if (f.z <= lo && m.dz < 0 || f.z >= hi && m.dz > 0) { m.dz = -m.dz; hitEdge = true; }
+        if (f.x <= x0 && m.dx < 0 || f.x >= x1 && m.dx > 0) { m.dx = -m.dx; hitEdge = true; }
+        if (hitEdge) { flash(f.x, 0.4, f.z, 0xffffff, 1.6, { life: 0.12 }); dust(f.x, f.z, 4); sfx('thunk'); }
+        f.vx = m.dx * 8.2; f.vz = m.dz * 8.2;
+        f.yaw = m.t * 24; f.spinYaw = true;
+        if ((m.tick -= dt) <= 0) { m.tick = 0.1; dust(f.x, f.z, 1); flash(f.x, 0.35, f.z, 0xffffff, 2.6 * S, { tex: 'ring', life: 0.12, grow: 0.2 }); }
+        for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 1.0 * S + e.radius && e.y < 0.8 && (m.hits.get(e) || 0) < G.time) { m.hits.set(e, G.time + 0.7); damage(e, D.dmg * 1.1, Math.sign(m.dx) || 1, { down: true, knock: 7 }); }
+        if (m.t > 2.3) { f.spinYaw = false; f.yaw = undefined; aim(); next('hurt', 1.0); m.armored = false; }
+      } else {
+        if (Math.random() < 0.3) flash(f.x + rand(-0.4, 0.4), f.y + 1.9 * S, f.z, 0xffe14a, 0.3, { life: 0.12 });
+        if (m.t > 1.0) done();
+      }
+      break;
+    case 'bubblewall':
+      // Hard only: a row of bubbles right across the beach, drifting toward you, with one gap in it (two bubbles wide)
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; f.kegCd = G.time + 8; G.wallCd = G.time + 3.5; if (m.t > 0.7) {
+        next('atk1', 0.4); sfx('special'); sfx('bubble');
+        const zs = []; for (let z = G.world.zMin + 0.45; z < G.world.zMax - 0.2; z += 1.12) zs.push(z);
+        // the gap is never right where the target is standing
+        let gap = Math.floor(rand(0, zs.length - 1));
+        if (t && Math.abs(zs[gap] + 0.56 - t.z) < 1.3) gap = (gap + 3) % (zs.length - 1);
+        zs.forEach((z, i) => { if (i !== gap && i !== gap + 1) shoot({ x: f.x + f.face * 1.1, y: 0.75, z, vx: f.face * 3.6, team: 'enemy', dmg: D.dmg * 0.9, r: 0.42, rz: 0.2, life: 3.6, color: 0xbfe9ff, pop: true, splash: true, knock: 4,
+          build: () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 7), new THREE.MeshBasicMaterial({ color: 0x6fc8ff, transparent: true, opacity: 0.62, depthWrite: false })), Ball(0.11, 0xffffff, -0.2, 0.22, 0.32, true), Ball(0.05, 0xffffff, -0.02, 0.36, 0.3, true)); return g; } }); });
+      } }
+      else if (m.t > 0.8) { done(); f.cd += 0.6; }
       break;
     case 'whirl':
       // Hard only: spins across the deck with both blades out, turning after you as it goes, then stands there dizzy
