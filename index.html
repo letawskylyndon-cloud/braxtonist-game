@@ -71,6 +71,8 @@
   /* an angry boss: the bar turns purple */
   #boss.angry .bar > i { background: linear-gradient(#f3c8ff, #c05af0 30%, #7a1cc0 72%, #3a0c6a); }
   #boss.angry .name { color: #e08aff; }
+  #boss.furious .bar > i { background: linear-gradient(#ffe9a0, #ff8a2a 30%, #d0281a 72%, #5a0c0c); }
+  #boss.furious .name { color: #ff8a5a; }
   /* the robot's bar: five wave segments */
   #bosssegs { display: none; position: absolute; inset: 0; gap: var(--px); background: #07070d; }
   #boss.waves #bosssegs { display: flex; }
@@ -190,7 +192,7 @@
   #help .btn { display: inline-block; }
   .touchonly { display: none !important; }
   @media (pointer: coarse) { .touchonly { display: grid !important; } .keysonly { display: none !important; } #title .keys { visibility: hidden; } }
-  #tiplist { column-count: 2; column-gap: 2.4em; font-size: .62em; line-height: 1.7; margin-bottom: 1.2em; width: 60cqw; }
+  #tiplist { column-count: 2; column-gap: 2.4em; font-size: .58em; line-height: 1.65; margin-bottom: 1.2em; width: 60cqw; }
   #tiplist > div { break-inside: avoid; margin-bottom: 1em; }
   #tiplist h4 { margin: 0 0 .3em; color: #ffb347; font-size: 1.1em; }
   #tiplist p { margin: 0; color: #e6e9f2; }

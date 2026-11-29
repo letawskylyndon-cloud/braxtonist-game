@@ -82,7 +82,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -126,7 +126,7 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 const DIFF = {
   easy: { name: 'EASY', hurt: 0.6, hp: 0.85, lives: 3, turns: 1, note: 'ENEMIES HIT SOFTER AND ATTACK ONE AT A TIME. 3 SPARE LIVES.' },
   normal: { name: 'NORMAL', hurt: 1, hp: 1, lives: 2, turns: 2, note: 'THE GAME AS IT WAS MADE. 2 SPARE LIVES.' },
-  hard: { name: 'HARD', hurt: 1.2, hp: 1.1, lives: 2, turns: 3, note: 'ENEMIES KNOW EXTRA ATTACKS AND USE THEM ALL FROM THE START. THREE ATTACK AT ONCE.' },
+  hard: { name: 'HARD', hurt: 1.2, hp: 1.1, lives: 2, turns: 3, note: 'ENEMIES KNOW EXTRA ATTACKS AND USE THEM FROM THE START. BOSSES GO FURIOUS WHEN NEARLY BEATEN.' },
 };
 const rules = () => DIFF[save.diff] || DIFF.normal;
 // the pet's buff: `buff('speed')` is true when that is the one chosen
@@ -830,7 +830,7 @@ function loadLevel(i) {
   G.menu = null;
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
-  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry');
+  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious');
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff); CAST.opacity = 0.42;
   G.world.fx = FXAPI;
@@ -2105,7 +2105,7 @@ function lightFuse(f) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hu
 
 function updateAI(f, dt) {
   if (f.orbit && f.state !== 'dead') probeFire(f, dt);
-  if (f.angry && Math.random() < 0.14) flash(f.x + rand(-0.4, 0.4) * f.scale, f.y + rand(1.2, 2.2) * f.scale, f.z + 0.2, 0xff2a2a, rand(0.4, 0.8), { tex: 'soft', life: 0.3, vy: 1.5 });
+  if (f.angry && Math.random() < (f.furious ? 0.4 : 0.14)) flash(f.x + rand(-0.4, 0.4) * f.scale, f.y + rand(1.2, 2.2) * f.scale, f.z + 0.2, 0xff2a2a, rand(0.4, 0.8), { tex: 'soft', life: 0.3, vy: 1.5 });
   if (f.fuse !== undefined) {
     f.fuse -= dt; f.beep -= dt;
     // a red ring under it shows how far the blast will reach, filling as the fuse burns down
@@ -2243,6 +2243,7 @@ function think(f, dt) {
     return;
   }
   if (f.boss && f.def.anger && !f.angry && f.hp < f.maxHp * 0.5 && f.y <= 0 && !G.anger) { startAnger(f); return; }
+  if (f.boss && f.angry && !f.furious && onHard() && f.hp < f.maxHp * 0.25 && f.y <= 0 && !G.anger) { goFurious(f); return; }
   if (f.boss) {
     if (f.def.taunt && !f.taunted) { f.taunted = true; startMove(f, 'taunt'); return; }      // shows off once before the fight
     if (f.cd <= 0) { startMove(f); return; }
@@ -2426,6 +2427,19 @@ function startAnger(f) {
   G.strikes = [];
 }
 
+// Hard only: with a quarter of its health left an angry boss goes furious. No pause this time: a roar, and straight into
+// a harder version of its anger move, which it keeps using in that form.
+function goFurious(f) {
+  const D = f.def;
+  f.furious = true; D.cd *= 0.85;
+  G.white = Math.max(G.white, 0.55); G.shake = Math.max(G.shake, 0.6); sfx('roar'); musicTempo(1.2);
+  banner(`${D.name} IS FURIOUS!`, '', 1.6);
+  $('boss').classList.add('furious');
+  groundRing(f.x, f.z, 0xff2a2a, 9, 0.5); flash(f.x, f.y + 1.4 * f.scale, f.z, 0xffd23f, 6, { tex: 'ring', life: 0.4, grow: 2 });
+  for (const p of G.players || [G.player]) if (p && isTarget(p)) p.invuln = Math.max(p.invuln, 0.6);
+  startMove(f, D.anger.move);
+}
+
 function updateAnger(dt) {
   const A = G.anger, f = A.f, D = f.def;
   A.t += dt; f.st += dt; f.anim += dt;
@@ -2571,19 +2585,22 @@ function updateMove(f, dt) {
         const cx = clamp(t.x, G.minX + 1, G.maxX - 1), cz = t.z, col = D.probeColor || 0x35ff9a;
         const ring = (r, n, delay, off) => { for (let i = 0; i < n; i++) { const a = off + (i / n) * Math.PI * 2, z = cz + Math.sin(a) * r * 0.62; if (z > G.world.zMin - 0.7 && z < G.world.zMax + 0.7) strike({ x: cx + Math.cos(a) * r, z, r: 0.85, delay, dmg: D.dmg * 0.9, hurts: 'player', kind: 'beam', color: col, beam: D.probeColor }); } };
         ring(3.7, 7, 1.05, 0); ring(2.4, 5, 1.55, 0.5); ring(1.1, 3, 2.05, 0.2);
+        // furious: then the middle goes too, and the outer ring fires a second time
+        if (f.furious) { strike({ x: cx, z: cz, r: 1.0, delay: 2.5, dmg: D.dmg * 0.9, hurts: 'player', kind: 'beam', color: col, beam: D.probeColor }); ring(3.7, 7, 2.75, 0.45); }
       } }
-      else if (m.t > 2.4) done();
+      else if (m.t > (f.furious ? 3.1 : 2.4)) done();
       break;
     case 'furnace':
       // angry Nick: the furnaces dump fire in a line along the hero's lane, twice. Step up or down out of it.
       if (m.ph === 0) { aim(); f.pose = 'super'; f.telegraph = true; if (m.t > 0.55) { next('super', 1); m.fired = 0; sfx('warn'); } }
       else {
-        if (m.fired < 2 && m.t >= m.fired * 0.95 && t) {
+        const lines = f.furious ? 4 : 2, gap = f.furious ? 0.75 : 0.95;       // furious: four lines of fire, closer together
+        if (m.fired < lines && m.t >= m.fired * gap && t) {
           m.fired++;
           const cx = G.arena ? G.arena.cx : f.x, z = clamp(t.z, G.world.zMin + 0.3, G.world.zMax - 0.3);
           for (let i = 0; i < 8; i++) strike({ x: cx - 5.6 + i * 1.6, z, r: 0.95, delay: 0.85 + i * 0.05, dur: 1.0, dmg: D.dmg * 0.6, hurts: 'player', kind: 'fire', color: 0xff7a1a });
         }
-        if (m.t > 2.7) done();
+        if (m.t > (f.furious ? 3.9 : 2.7)) done();
       }
       break;
     case 'lasso': {
@@ -2604,7 +2621,11 @@ function updateMove(f, dt) {
           }
         }
       } else if (m.ph === 1) {
-        if (m.t > 0.4) { if (m.got) { m.type = 'swing'; m.ph = 1; m.t = 0.25; f.st = 0; f.dur = 0.5; f.pose = 'windup'; } else next('idle', 0.5); }
+        if (m.t > 0.4) {
+          if (m.got) { m.type = 'swing'; m.ph = 1; m.t = 0.25; f.st = 0; f.dur = 0.5; f.pose = 'windup'; }
+          else if (f.furious && !m.again) { m.again = true; m.ph = 0; m.t = 0.3; f.st = 0; aim(); }       // furious: missed, so it turns and throws the other arm straight away
+          else next('idle', 0.5);
+        }
       } else if (m.t > 0.5) done();
       break;
     }
@@ -2613,10 +2634,11 @@ function updateMove(f, dt) {
       if (m.ph === 0) { aim(); f.pose = 'taunt'; f.telegraph = true; if (m.t > 0.6 && t) {
         next('taunt', 1); sfx('whistle');
         const side = Math.random() < 0.5 ? -1 : 1;
-        [t.x, t.x + side * 2.7].forEach((x, i) => strike({ x: clamp(x, G.minX + 0.8, G.maxX - 0.8), hw: 0.8, z1: 4.2, delay: 1.25 + i * 0.12, dmg: D.dmg, hurts: 'player', kind: 'tentacle', color: 0x9a6ad0 }));
+        // furious: four arms instead of two, coming down one after another across the deck
+        (f.furious ? [t.x, t.x + side * 2.7, t.x - side * 2.7, t.x + side * 5.4] : [t.x, t.x + side * 2.7]).forEach((x, i) => strike({ x: clamp(x, G.minX + 0.8, G.maxX - 0.8), hw: 0.8, z1: 4.2, delay: 1.25 + i * (f.furious ? 0.3 : 0.12), dmg: D.dmg, hurts: 'player', kind: 'tentacle', color: 0x9a6ad0 }));
         if (G.world.krakenAlert !== undefined) { G.world.krakenAlert = 1.8; G.world.krakenX = t.x; }
       } }
-      else if (m.t > 1.7) done();
+      else if (m.t > (f.furious ? 2.4 : 1.7)) done();
       break;
     case 'whirlpool': {
       // angry Deep Sea: a whirlpool that drags the hero in, then blows. Walk out against the pull, or jump.
@@ -2630,10 +2652,12 @@ function updateMove(f, dt) {
         for (const e of G.fighters) {
           if (e.team === f.team || !isTarget(e) || e.y > 0.05 || e.state === 'down') continue;
           const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz / 0.65);
-          if (d < R && d > 0.5) { e.x += (dx / d) * 3.3 * dt; e.z += (dz / d) * 2.6 * dt; }
+          if (d < R && d > 0.5) { const pull = f.furious ? 1.25 : 1; e.x += (dx / d) * 3.3 * pull * dt; e.z += (dz / d) * 2.6 * pull * dt; }
         }
         if (m.t > 2.4) {
           scene.remove(f.mark); f.mark = null; next('idle', 0.7); geyser(x, z); sfx('boom'); G.shake = Math.max(G.shake, 0.3);
+          // furious: it pulls harder, and four more spouts go up in a ring round the first
+          if (f.furious) for (let i = 0; i < 4; i++) { const a = 0.6 + i * Math.PI / 2; strike({ x: clamp(x + Math.cos(a) * 3.3, G.minX + 0.6, G.maxX - 0.6), z: clamp(z + Math.sin(a) * 2.1, G.world.zMin + 0.3, G.world.zMax - 0.3), r: 1.3, delay: 0.75, dmg: D.dmg * 0.9, hurts: 'player', kind: 'geyser', color: 0x35a8ff }); }
           for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - x, e.z - z) < 1.9 + e.radius && e.y < 1.2) damage(e, D.dmg * 1.3, Math.sign(e.x - x) || 1, { down: true, knock: 4, launch: 10 });
         }
       } else if (m.t > 0.7) done();
@@ -2648,7 +2672,11 @@ function updateMove(f, dt) {
         f.y = 2.9 + Math.sin(m.t * 6) * 0.15; f.vx = m.dir * 11;
         if (t) f.vz = clamp((t.z - f.z) * 2.5, -4, 4);
         m.drop -= dt;
-        if (m.drop <= 0) { m.drop = 0.27; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: D.flyDrop || 'bomb', from: [f.x, f.y, f.z] }); }
+        if (m.drop <= 0) {
+          m.drop = 0.27; sfx('shoot'); strike({ x: f.x + m.dir * 1.2, z: f.z, r: 1.3, delay: 0.75, dmg: D.dmg, hurts: 'player', kind: D.flyDrop || 'bomb', from: [f.x, f.y, f.z] });
+          // furious: twice the load, the second lot thrown out to one side then the other
+          if (f.furious) { m.alt = -(m.alt || 1); strike({ x: f.x + m.dir * 1.2, z: clamp(f.z + m.alt * 2.3, G.world.zMin + 0.2, G.world.zMax - 0.2), r: 1.3, delay: 0.9, dmg: D.dmg, hurts: 'player', kind: D.flyDrop || 'bomb', from: [f.x, f.y, f.z] }); }
+        }
         if ((f.x - (cx + m.dir * (VIEW - 0.8))) * m.dir > 0 || m.t > 1.8) {
           if (++m.pass >= 3) next('air', 1);
           else { m.dir = -m.dir; f.face = m.dir; m.t = 0; m.drop = 0.3; flash(f.x, f.y + 1, f.z, 0xffd23f, 2.4, { life: 0.15 }); sfx('swing'); }
@@ -2667,6 +2695,7 @@ function updateMove(f, dt) {
       } else if (m.ph === 1) {
         const a = m.a0 + (m.t / 2.2) * Math.PI * 4, dx = Math.cos(a), dz = -Math.sin(a);
         f.yaw = a; f.spinYaw = true;
+        if (f.furious && t) { const ex = t.x - f.x, ez = t.z - f.z, d = Math.hypot(ex, ez) || 1; f.vx = (ex / d) * 1.9; f.vz = (ez / d) * 1.9; }      // furious: it walks after you while it turns
         m.tick -= dt;
         if (m.tick <= 0) {
           m.tick = 0.05;
@@ -2682,8 +2711,9 @@ function updateMove(f, dt) {
       const F = G.finale, ok = F && !F.gone;
       if (m.ph === 0) { aim(); f.pose = 'taunt'; f.telegraph = true; if (m.t > 0.6) { next('taunt', 1); m.fired = 0; if (ok) { F.R.jaw = 1; F.R.heat = 1; } sfx('roar'); } }
       else {
-        if (ok && m.fired < 4 && m.t >= 0.2 + m.fired * 0.32 && t) { m.fired++; robotMissile(clamp(t.x + rand(-2.4, 2.4), F.cx - VIEW, F.cx + VIEW), clamp(t.z + rand(-1.6, 1.6), -3.2, 3.4), m.fired % 2 ? 'mouth' : 'podA', 1.2); }
-        if (m.t > 0.2 + 4 * 0.32 + 0.6 || !ok) { if (ok) { F.R.jaw = 0.45; F.R.heat = 0; } done(); }
+        const shots = f.furious ? 7 : 4;                                 // furious: nearly twice as many
+        if (ok && m.fired < shots && m.t >= 0.2 + m.fired * 0.32 && t) { m.fired++; robotMissile(clamp(t.x + rand(-2.4, 2.4), F.cx - VIEW, F.cx + VIEW), clamp(t.z + rand(-1.6, 1.6), -3.2, 3.4), m.fired % 2 ? 'mouth' : 'podA', 1.2); }
+        if (m.t > 0.2 + shots * 0.32 + 0.6 || !ok) { if (ok) { F.R.jaw = 0.45; F.R.heat = 0; } done(); }
       }
       break;
     }
@@ -2697,8 +2727,10 @@ function updateMove(f, dt) {
         const k = clamp(m.t / 0.75, 0, 1);
         f.x = lerp(m.from[0], m.to[0], k); f.z = lerp(m.from[1], m.to[1], k); f.y = Math.sin(k * Math.PI) * 4.6 + 0.01; f.vy = 0;
         if (k >= 1) {
-          f.y = 0; next('crouch', 0.7); G.shake = Math.max(G.shake, 0.7); dust(f.x, f.z, 14);
+          f.y = 0; G.shake = Math.max(G.shake, 0.7); dust(f.x, f.z, 14);
           shockwave(f.x, 1, D.dmg, f.team); shockwave(f.x, -1, D.dmg, f.team);
+          if (f.furious && (m.leaps = (m.leaps || 0) + 1) < 3) { m.ph = 0; m.t = 0.2; m.to = null; f.st = 0; f.pose = 'crouch'; }      // furious: three leaps, one after another
+          else next('crouch', 0.7);
         }
       } else if (m.t > 0.7) done();
       break;
@@ -2708,13 +2740,15 @@ function updateMove(f, dt) {
         next('super', 0.4); m.fired = 0; m.list = [];
         const cx = G.arena ? G.arena.cx : f.x, dir = Math.random() < 0.5 ? 1 : -1;
         for (let i = 0; i < 6; i++) for (const z of i % 2 ? [0.2] : [-2.2, 2.6]) m.list.push([cx + dir * (-5.25 + i * 2.1), z]);
+        // furious: a second row right behind the first, landing where the gaps were
+        if (f.furious) for (let i = 0; i < 6; i++) for (const z of i % 2 ? [-2.2, 2.6] : [0.2]) m.list.push([cx + dir * (-5.25 + i * 2.1), z, 0.5]);
       } }
       else if (m.ph === 1) {
         if (m.fired < m.list.length && m.t >= m.fired * 0.13) {
-          const [x, z] = m.list[m.fired], side = m.fired++ % 2 ? -0.4 : 0.4, gx = f.x + f.face * 1.3 * S, gy = f.y + 2.4 * S;
+          const [x, z, late = 0] = m.list[m.fired], side = m.fired++ % 2 ? -0.4 : 0.4, gx = f.x + f.face * 1.3 * S, gy = f.y + 2.4 * S;
           f.st = 0; sfx('shoot'); G.shake = Math.max(G.shake, 0.1);
           flash(gx, gy, f.z + side, 0xffaa22, 1.5, { life: 0.1 }); if (m.fired % 3 === 0) steam(gx, gy, f.z + side, 2);
-          strike({ x, z, r: 1.4, delay: 1.3, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [gx, gy, f.z + side] });
+          strike({ x, z, r: 1.4, delay: 1.3 + late, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [gx, gy, f.z + side] });
         }
         if (m.fired >= m.list.length && m.t > m.list.length * 0.13 + 0.9) done();
       }
