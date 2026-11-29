@@ -653,6 +653,7 @@ function removeFighter(f) {
   if (f.bar) { scene.remove(f.bar.back, f.bar.fill); f.bar = null; }
   if (f.prop) { scene.remove(f.prop); f.prop = null; }
   if (f.fuseMark) { scene.remove(f.fuseMark); f.fuseMark = null; }
+  if (f.mark) { scene.remove(f.mark); f.mark = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
 }
@@ -662,6 +663,9 @@ function setState(f, s, dur = 0) {
   f.actFn = null; f.actTick = null;
   f.state = s; f.st = 0; f.dur = dur; f.hitDone = false; f.telegraph = false; f.bounced = false; f.tumble = 0;
   if (f.prop) { scene.remove(f.prop); f.prop = null; if (f.rig.foreR) f.rig.foreR.visible = true; }
+  if (f.mark) { scene.remove(f.mark); f.mark = null; }
+  if (f.burrowed) { f.burrowed = false; f.sink = 0; f.hidden = false; }
+  if (f.hold) { if (f.hold.mesh) scene.remove(f.hold.mesh); f.hold = null; f.grabCd = G.time + 6; }       // let go: cannot be caught again straight away
   if (s === 'down' || s === 'dead') f.groundT = 0;
 }
 
@@ -708,6 +712,7 @@ function kill(t, dirx) {
 function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
+  if (t.state === 'held') return false;                 // being held is the attack: nobody else gets a free hit
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
   if (t.isPlayer) G.hits++; else if (t.team === 'enemy' && !t.boss) showFoeBar(t);
@@ -760,7 +765,9 @@ function meleeHit(a, o) {
     // a rolling bomb can be batted back at whoever sent it
     for (const s of G.shots) {
       const dx = (s.x - a.x) * a.face;
-      if (!s.bomb || s.team === 'player' || dx < -0.4 || dx > o.range + 0.6 || Math.abs(s.z - a.z) > 1.0) continue;
+      if (s.team === 'player' || dx < -0.4 || dx > o.range + 0.6 || Math.abs(s.z - a.z) > 1.0) continue;
+      if (s.pop) { s.life = 0; any = true; sfx('splash'); addPower(3); continue; }                       // a big bubble bursts
+      if (!s.bomb) continue;
       s.team = 'player'; s.vx = a.face * 10; s.life = Math.max(s.life, 1.0); s.hit.clear(); any = true;
       spark(s.x, 0.6, s.z, true, 0xffe14a); sfx('hit'); addPower(4);
     }
@@ -1036,6 +1043,11 @@ function updateShots(dt) {
         if (s.y < t.y - 0.2 || s.y > t.y + 2 * t.scale) continue;
         s.hit.add(t);
         if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, who, s.color); dead = true; break; }
+        if (s.trap && t.isPlayer) {
+          // the hero is caught inside and carried up; the bubble itself becomes the one around them
+          if (t.state !== 'held' && t.state !== 'down' && t.state !== 'dead' && !(t.invuln > 0)) { setState(t, 'held'); t.hold = { kind: 'bubble', t: 1.4, mesh: s.mesh }; s.kept = true; sfx('special'); banner('BUBBLED!', 'mash a button', 1.1); }
+          dead = true; break;
+        }
         if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
         if (s.implode) flash(t.x, t.y + 1.1 * t.scale, t.z, s.color, 2.6, { tex: 'ring', life: 0.3, grow: -0.85 });
         if (s.pierce-- <= 0) { dead = true; break; }
@@ -1050,6 +1062,7 @@ function updateShots(dt) {
         }
       }
     }
+    if (dead && s.kept) { G.shots.splice(i, 1); continue; }
     if (dead) {
       if (s.splat) burst(s.x, s.y, s.z, s.splat, 9, 4, 0.1, false);
       if (s.splash) splash(s.x, s.y, s.z, 10); else { burst(s.x, s.y, s.z, s.color || 0xffffff, 4, 3, 0.12, true); flash(s.x, s.y, s.z, s.color || 0xffffff, 0.8, { tex: 'soft', life: 0.12 }); }
@@ -1497,6 +1510,28 @@ function updatePlayer(p, dt) {
   } else if (p.state === 'hurt') {
     p.vx = p.vz = 0;
     if (p.st >= p.dur) setState(p, 'idle');
+  } else if (p.state === 'held') {
+    const h = p.hold;
+    p.vx = p.vz = p.vy = 0;
+    if (input.pressed('attack') || input.pressed('jump') || input.pressed('special')) { h.t -= 0.22; flash(p.x + rand(-0.4, 0.4), p.y + rand(0.8, 1.6), p.z + 0.3, 0xffffff, 0.7, { life: 0.1 }); sfx('swing'); }
+    h.t -= dt;
+    if (h.kind === 'grab') {
+      const c = h.by;
+      if (!c.alive || c.state !== 'move' || !c.move || c.move.type !== 'grab') h.t = 0;
+      else {
+        p.x = c.x + c.face * 0.95 * c.scale; p.z = c.z + 0.05; p.y = 0.3; p.face = -c.face;
+        h.tick -= dt;
+        if (h.tick <= 0) { h.tick = 0.4; p.hp -= 2; p.flashT = 0.08; G.hits++; sfx('hit'); if (p.hp <= 0) { kill(p, c.face); return; } }      // the squeeze
+      }
+    } else {
+      p.y += (1.7 - p.y) * Math.min(1, dt * 4);
+      h.mesh.position.set(p.x, p.y + 1.0, p.z); h.mesh.scale.setScalar(1.75 + Math.sin(G.time * 9) * 0.06);
+    }
+    if (h.t <= 0) {
+      const bubble = h.kind === 'bubble';
+      if (bubble) { splash(p.x, p.y + 1, p.z, 12); sfx('splash'); }
+      setState(p, p.y > 0.4 ? 'air' : 'idle'); p.airAtk = false; p.invuln = 0.7;
+    }
   } else if (p.state === 'down') {
     p.vx = p.vz = 0;
     if (p.groundT > 0.6) { setState(p, 'getup', 0.3); p.invuln = 1.3; }
@@ -1701,12 +1736,16 @@ function pickExtra(f, dx, dz) {
   for (const [type, from] of ex) {
     if (at < from || (G.forceExtra && G.forceExtra !== type)) continue;
     if (type === 'rollback') { if (ax < 2.0 && az < 1.0 && (f.rollCd || 0) < G.time) return type; continue; }      // always backs off when crowded
+    if (type === 'grab') { if (ax < 1.9 * f.scale && az < 0.7 && (G.player.grabCd || 0) < G.time && (f.plan || G.forceExtra)) return type; continue; }
     if (type === 'blunder') { if (ax < 2.6 && az < 0.9 && (f.rollCd || 0) < G.time) return type; continue; }       // point blank is what it is for
     if (type === 'chain' && ax < 3.6 && az < 1.0) ok.push(type);
     if (type === 'charge' && ax > 1.8 && ax < 6.5 && az < 1.3) ok.push(type);
     if (type === 'burst' && ax > 2.2 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
     if (type === 'fist' && ax > 2.2 && ax < 5.6 && az < 0.6) ok.push(type);
     if (type === 'lunge' && ax > 1.6 && ax < 4.2 && az < 0.6) ok.push(type);
+    if (type === 'burrow' && ax > 2.8 && ax < 9) ok.push(type);
+    if (type === 'bigbubble' && ax > 2.5 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
+    if (type === 'jet' && ax > 1.5 && ax < 8.5 && az < 0.45) ok.push(type);
     if (type === 'rollbomb' && ax > 1.3 && ax < 7.5 && az < 1.4) ok.push(type);
     if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
@@ -1816,6 +1855,74 @@ function updateMove(f, dt) {
         for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - x) < 0.6 + e.radius && Math.abs(e.z - f.z) < 0.7 && Math.abs(e.y + 1.1 - y) < 1.3) { m.hit.add(e); damage(e, D.dmg, f.face, { knock: 5 }); }
         if (m.t > fly) { scene.remove(f.prop); f.prop = null; f.rig.foreR.visible = true; sfx('hit'); next('idle', 0.4); }
       } else if (m.t > 0.4) done();
+      break;
+    }
+    case 'grab': {
+      // a crab's grab: claws wide, then a snap that holds the hero until they mash free
+      const p = G.player;
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) {
+        next('atk1', 0.3); sfx('swing');
+        const ex = (p.x - f.x) * f.face;
+        if (isTarget(p) && p.state !== 'held' && p.state !== 'down' && !(p.invuln > 0) && ex > -0.2 && ex < 1.9 * S && Math.abs(p.z - f.z) < 0.8 && p.y < 0.6 && (p.grabCd || 0) < G.time) {
+          setState(p, 'held'); p.hold = { kind: 'grab', by: f, t: 1.5, tick: 0.35 }; m.got = true; sfx('hit');
+          banner('GRABBED!', 'mash a button', 1.2);
+        }
+      } }
+      else if (m.ph === 1) {
+        if (m.got) { f.pose = 'hold'; if (p.state !== 'held' || !p.hold || p.hold.by !== f) next('hurt', 0.7); }      // the hero broke free: the crab reels
+        else if (m.t > 0.5) done();
+      } else if (m.t > 0.7) done();
+      break;
+    }
+    case 'burrow':
+      // digs under the sand, tunnels to the target and bursts up beneath them. Keep moving while the sand ripples.
+      if (m.ph === 0) {
+        f.burrowed = true; f.pose = 'crouch'; f.sink = clamp(m.t / 0.5, 0, 1) * 2.3 * S; if (m.t > 0.15) f.invuln = 0.2;
+        if (Math.random() < 0.7) dust(f.x + rand(-0.5, 0.5), f.z + rand(-0.3, 0.3), 1);
+        if (m.t > 0.5) { next('crouch', 1); f.hidden = true; }
+      } else if (m.ph === 1) {
+        f.invuln = 0.2; f.hidden = true;
+        if (m.t < 1.25 && t) {
+          const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1, step = Math.min(6.5 * dt, d);
+          f.x = clamp(f.x + (dx / d) * step, G.minX + 0.5, G.maxX - 0.5); f.z = clamp(f.z + (dz / d) * step, G.world.zMin, G.world.zMax);
+        }
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, false)); f.mark.rotation.x = -Math.PI / 2; f.mark.scale.setScalar(2.6); scene.add(f.mark); }
+        f.mark.position.set(f.x, 0.05, f.z); f.mark.material.uniforms.p.value = clamp(m.t / 1.7, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        if (Math.random() < 0.6) part(f.x + rand(-0.6, 0.6), 0.05, f.z + rand(-0.4, 0.4), 0xe3c88a, rand(-1, 1), rand(1.5, 3.5), rand(-0.5, 0.5), rand(0.08, 0.16), 0.4);
+        if (m.t > 1.7) {
+          scene.remove(f.mark); f.mark = null; f.hidden = false; f.sink = 0; f.burrowed = false; f.y = 0.01; f.vy = 7.5;
+          next('atk1', 0.4); sfx('boom'); G.shake = Math.max(G.shake, 0.2);
+          groundRing(f.x, f.z, 0xe3c88a, 3.4, 0.4); dust(f.x, f.z, 10);
+          for (let i = 0; i < 12; i++) part(f.x + rand(-0.6, 0.6), 0.2, f.z + rand(-0.4, 0.4), pick([0xe3c88a, 0xc9a45c, 0xf2e0a8]), rand(-4, 4), rand(4, 9), rand(-3, 3), rand(0.1, 0.22), 0.8);
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 1.3 + e.radius && e.y < 1.0) damage(e, D.dmg * 1.3, Math.sign(e.x - f.x) || 1, { down: true, knock: 4, launch: 9 });
+        }
+      } else if (m.t > 0.8) done();
+      break;
+    case 'bigbubble':
+      // a big slow bubble that carries the hero up into the air. Pop it with a hit before it arrives.
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.6) {
+        next('atk1', 0.4); sfx('special');
+        shoot({ x: f.x + f.face * 1.0, y: f.y + 1.0, z: f.z, vx: f.face * 3.2, team: 'enemy', dmg: 4, r: 0.6, life: 4.5, color: 0xbfe9ff, trap: true, pop: true, splash: true,
+          build: () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 8), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.42, depthWrite: false })), Ball(0.1, 0xffffff, -0.25, 0.3, 0.42, true), Ball(0.05, 0xffffff, -0.05, 0.45, 0.42, true)); return g; } });
+      } }
+      else if (m.t > 0.6) { done(); f.cd += 0.5; }
+      break;
+    case 'jet': {
+      // a hard jet of water straight along the crab's lane; the strip shows where
+      const len = 9;
+      if (m.ph === 0) {
+        if (!m.aimed) { m.aimed = true; aim(); }
+        f.pose = 'windup'; f.telegraph = true;
+        if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, true)); f.mark.rotation.x = -Math.PI / 2; f.mark.rotation.z = Math.PI / 2; f.mark.scale.set(1.2, len, 1); scene.add(f.mark); }
+        f.mark.position.set(f.x + f.face * (0.7 + len / 2), 0.05, f.z); f.mark.material.uniforms.p.value = clamp(m.t / 0.85, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        if (m.t > 0.85) {
+          scene.remove(f.mark); f.mark = null; next('atk1', 0.4); sfx('laser'); f.kx = -f.face * 3;
+          const cx = f.x + f.face * (0.7 + len / 2), y = f.y + 0.95;
+          fx(B(len, 0.5, 0.5, 0xbfe9ff, cx, y, f.z, true), 0.16); fx(B(len, 0.24, 0.24, 0xffffff, cx, y, f.z, true), 0.2);
+          for (let i = 0; i < 9; i++) splash(f.x + f.face * (1 + i), 0.3, f.z + rand(-0.3, 0.3), 3);
+          for (const e of G.fighters) { const ex = (e.x - f.x) * f.face; if (e.team !== f.team && isTarget(e) && ex > 0.3 && ex < len + 0.7 && Math.abs(e.z - f.z) < 0.7 && e.y < 1.3) damage(e, D.dmg * 1.3, f.face, { down: true, knock: 7 }); }
+        }
+      } else if (m.t > 0.7) done();
       break;
     }
     case 'lunge':
@@ -2063,7 +2170,7 @@ function physics(f, dt) {
   if (f.flashT > 0) f.flashT -= dt;
   f.x += (f.vx + f.kx) * dt; f.z += f.vz * dt;
   f.kx *= Math.exp(-(f.y > 0 ? 1.5 : 7) * dt);
-  if (f.y > 0 || f.vy > 0) {
+  if ((f.y > 0 || f.vy > 0) && f.state !== 'held') {
     f.vy -= GRAV * dt; f.y += f.vy * dt;
     if (f.y <= 0) {
       const impact = f.vy;
@@ -2516,6 +2623,7 @@ function poseOf(f) {
     case 'getup': return ['getup', f.st / f.dur];
     case 'special': case 'super': case 'move': return [f.pose, f.st / (f.dur || 1)];
     case 'rise': return ['super', 0];
+    case 'held': return [f.hold && f.hold.kind === 'bubble' ? 'air' : 'hurt', 0.5];
     case 'flyoff': return ['air', 0];
     case 'reboard': return [f.pose || 'air', f.poseT || 0];
     default: return [f.state, 0];
