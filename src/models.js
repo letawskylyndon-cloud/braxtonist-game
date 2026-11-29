@@ -1707,9 +1707,11 @@ const POSE = {
   'pirate:windup'(T) { T.aR = 2.7; T.eR = 0.9; T.twist = 0.45; T.lean = 0.1; T.aL = 1.0; T.eL = 0.6; T.y = -0.1; return 26; },
   'pirate:atk1'(T, t, p) { const d = Math.min(1, p * 2.4); T.aR = 2.7 - 2.3 * d; T.eR = 0.2; T.twist = 0.45 - 1.25 * d; T.lean = -0.25 * d; T.aL = -0.5; T.eL = 1.2; T.abL = 0.5; T.lL = 0.85; T.kL = -0.9; T.lR = -0.7; T.kR = -0.2; T.y = -0.16; return 55; },
   // ---- Pirate gunners: pistol up by the shoulder, then levelled; the shot kicks the arm up
+  'pirate:lunge'(T) { T.aR = 1.57; T.eR = 0; T.twist = -0.75; T.lean = -0.5; T.aL = -0.9; T.eL = 0.3; T.lL = 1.0; T.kL = -1.1; T.lR = -0.9; T.kR = -0.1; T.y = -0.3; T.headZ = 0.35; return 40; },
   'pirategun:idle'(T, t) { const b = Math.sin(t * 3); T.y = -0.06 + b * 0.015; T.aR = 0.9; T.eR = 2.2; T.aL = 0.3; T.eL = 1.5; T.abL = 0.7; T.lean = 0.02; T.twist = -0.3; T.lL = 0.3; T.kL = -0.35; T.lR = -0.3; T.kR = -0.25; },
   'pirategun:walk'(T, t) { POSE['biker:walk'](T, t); T.aR = 0.9; T.eR = 2.2; T.abR = 0; return 26; },
   'pirategun:windup'(T) { T.aR = 1.57; T.eR = 0; T.twist = -0.55; T.aL = -0.5; T.eL = 1.3; T.abL = 0.4; T.headY = 0.4; T.lean = 0; T.y = -0.06; T.lL = 0.4; T.kL = -0.45; T.lR = -0.4; T.kR = -0.3; return 28; },
+  'pirategun:toss'(T) { T.aL = 3.0; T.eL = 0.5; T.abL = 0.3; T.twist = 0.5; T.lean = 0.15; T.aR = 0.9; T.eR = 2.2; T.lL = 0.4; T.kL = -0.4; T.lR = -0.35; T.kR = -0.2; T.y = -0.08; return 26; },
   'pirategun:atk1'(T, t, p, sw) { POSE['pirategun:windup'](T); T.aR = 1.57 + sw * 0.75; T.eR = sw * 0.4; T.lean = sw * 0.12; return 55; },
 
   // ---- The Noodle: loose and wobbly. Lashes out with an arm like a whip, spins with both arms out, throws bowls.

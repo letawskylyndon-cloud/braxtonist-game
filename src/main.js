@@ -81,6 +81,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
+G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -756,6 +757,13 @@ function meleeHit(a, o) {
     if (damage(t, o.dmg, a.face, o)) { any = true; if (a.isPlayer) addPower(o.dmg * 0.55 * a.def.gain); }
   }
   if (a.team === 'player') {
+    // a rolling bomb can be batted back at whoever sent it
+    for (const s of G.shots) {
+      const dx = (s.x - a.x) * a.face;
+      if (!s.bomb || s.team === 'player' || dx < -0.4 || dx > o.range + 0.6 || Math.abs(s.z - a.z) > 1.0) continue;
+      s.team = 'player'; s.vx = a.face * 10; s.life = Math.max(s.life, 1.0); s.hit.clear(); any = true;
+      spark(s.x, 0.6, s.z, true, 0xffe14a); sfx('hit'); addPower(4);
+    }
     for (const b of [...G.world.breakables]) {
       if (o.seen) { if (o.seen.has(b)) continue; }
       const dx = (b.x - a.x) * a.face;
@@ -1017,14 +1025,17 @@ function updateShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     if (s.grav) s.vy -= GRAV * s.grav * dt;
     let dead = s.life <= 0 || Math.abs(s.x - G.camX) > 15;
-    if (s.y <= 0.1 && s.grav) { dead = true; if (s.explode) explosion(s.x, s.z, s.explode, s.dmg, s.team === 'player' ? 'enemy' : 'player'); }
+    const who = s.hurtsAll ? 'all' : s.team === 'player' ? 'enemy' : 'player';
+    if (s.y <= 0.1 && s.grav) { dead = true; if (s.explode) explosion(s.x, s.z, s.explode, s.dmg, who); }
+    if (s.bomb && s.life <= 0) explosion(s.x, s.z, s.explode, s.dmg, who, s.color);
+    if (s.bomb && s.life < 0.8 && Math.floor(s.life * 16) % 2 === 0) flash(s.x, s.y + 0.4, s.z, 0xff2a2a, 0.9, { tex: 'soft', life: 0.06 });
     if (!dead) {
       for (const t of G.fighters) {
         if (t.team === s.team || !isTarget(t) || s.hit.has(t)) continue;
         if (Math.abs(t.x - s.x) > s.r + t.radius || Math.abs(t.z - s.z) > s.r + 0.55) continue;
         if (s.y < t.y - 0.2 || s.y > t.y + 2 * t.scale) continue;
         s.hit.add(t);
-        if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, s.team === 'player' ? 'enemy' : 'player', s.color); dead = true; break; }
+        if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, who, s.color); dead = true; break; }
         if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
         if (s.implode) flash(t.x, t.y + 1.1 * t.scale, t.z, s.color, 2.6, { tex: 'ring', life: 0.3, grow: -0.85 });
         if (s.pierce-- <= 0) { dead = true; break; }
@@ -1070,6 +1081,7 @@ function strike(o) {
   switch (s.kind) {
     case 'fire': s.prop = Ball(0.45, 0xff8822, 0, 0, 0, true); break;
     case 'bomb': s.prop = Ball(0.4, 0x151515); break;
+    case 'keg': s.prop = new THREE.Group(); s.prop.add(P(0.3, 0.3, 0.62, 0x8a5a2e, 0, 0, 0, 8), P(0.32, 0.32, 0.07, 0x2a2a30, 0, 0.2, 0, 8), P(0.32, 0.32, 0.07, 0x2a2a30, 0, -0.2, 0, 8), Ball(0.08, 0xffc84a, 0, 0.36, 0, true)); break;
     case 'missile': {
       s.prop = new THREE.Group();
       s.prop.add(P(0.16, 0.16, 0.95, 0xf2f2f2, 0, 0, 0, 8), P(0.0, 0.16, 0.36, 0xff2a2a, 0, 0.65, 0, 8), P(0.17, 0.17, 0.12, 0xe0a81c, 0, 0.3, 0, 8), B(0.62, 0.3, 0.05, 0xe0a81c, 0, -0.36, 0), B(0.05, 0.3, 0.62, 0xe0a81c, 0, -0.36, 0), P(0.13, 0.0, 0.5, 0xffc84a, 0, -0.72, 0, 8, true));
@@ -1136,8 +1148,9 @@ function updateStrikes(dt) {
     if (!s.done && s.kind === 'geyser' && Math.random() < 0.5) part(s.x + rand(-0.8, 0.8), 0.05, s.z + rand(-0.5, 0.5), 0xbfe9ff, 0, rand(0.5, 1.5), 0, 0.07, 0.35, true, 0);   // bubbling up before it blows
     if (!s.done && s.t >= s.delay) {
       s.done = true;
-      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
+      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, keg: 0xffaa22, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
       if (s.kind === 'geyser') geyser(s.x, s.z);
+      if (s.kind === 'keg') { flash(s.x, 0.9, s.z, 0xff8822, s.r * 1.6, { tex: 'soft', life: 0.26, grow: 0.9 }); flash(s.x, 0.9, s.z, 0xffffff, s.r * 1.1, { life: 0.16 }); decal(s.x, s.z, s.r * 1.6, 5); for (let k = 0; k < 6; k++) part(s.x, 0.4, s.z, 0x8a5a2e, rand(-5, 5), rand(3, 8), rand(-3, 3), rand(0.12, 0.22), 0.8); }
       if (s.hw) { for (let z = s.z0; z < s.z1; z += 1) burst(s.x, 0.4, z, col, 2, 3, 0.2, s.kind === 'laser'); sfx(s.kind === 'laser' ? 'laser' : 'boom'); }
       else { burst(s.x, 0.4, s.z, col, 14, 7, 0.28, s.kind !== 'slam'); sfx('boom'); }
       G.shake = Math.max(G.shake, s.kind === 'slam' ? 0.4 : 0.15);
@@ -1688,10 +1701,14 @@ function pickExtra(f, dx, dz) {
   for (const [type, from] of ex) {
     if (at < from || (G.forceExtra && G.forceExtra !== type)) continue;
     if (type === 'rollback') { if (ax < 2.0 && az < 1.0 && (f.rollCd || 0) < G.time) return type; continue; }      // always backs off when crowded
+    if (type === 'blunder') { if (ax < 2.6 && az < 0.9 && (f.rollCd || 0) < G.time) return type; continue; }       // point blank is what it is for
     if (type === 'chain' && ax < 3.6 && az < 1.0) ok.push(type);
     if (type === 'charge' && ax > 1.8 && ax < 6.5 && az < 1.3) ok.push(type);
     if (type === 'burst' && ax > 2.2 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
     if (type === 'fist' && ax > 2.2 && ax < 5.6 && az < 0.6) ok.push(type);
+    if (type === 'lunge' && ax > 1.6 && ax < 4.2 && az < 0.6) ok.push(type);
+    if (type === 'rollbomb' && ax > 1.3 && ax < 7.5 && az < 1.4) ok.push(type);
+    if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
     if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
   }
@@ -1801,6 +1818,50 @@ function updateMove(f, dt) {
       } else if (m.t > 0.4) done();
       break;
     }
+    case 'lunge':
+      // a pirate's lunge: a quick step back, then a fast stab that carries them well forward
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; f.vx = -f.face * 1.2; if (m.t > 0.42) { next('lunge', 0.24); sfx('swing'); } }
+      else if (m.ph === 1) {
+        f.vx = f.face * 13;
+        if (Math.random() < 0.6) flash(f.x + f.face * 0.9, f.y + 1.25, f.z, 0xffffff, 0.9, { tex: 'arc', life: 0.1, rot: -1.57 * f.face, flip: f.face });
+        for (const e of G.fighters) { const ex = (e.x - f.x) * f.face; if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && ex > -0.3 && ex < 1.6 + e.radius && Math.abs(e.z - f.z) < 0.7 && Math.abs(e.y - f.y) < 1.4) { m.hit.add(e); damage(e, D.dmg * 1.1, f.face, { knock: 6 }); } }
+        if (m.t > 0.24) next('crouch', 0.5);
+      } else if (m.t > 0.5) done();                                         // over-reached: open for a moment
+      break;
+    case 'rollbomb':
+      // rolls a lit bomb along the deck. Hit it and it rolls back the way it came.
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true;
+        if (t) { f.vz = clamp(t.z - f.z, -1, 1) * 2.4; if (Math.abs(t.x - f.x) < 3.2) f.vx = -f.face * 3.2; }      // backs off and lines up first
+        if (m.t > 0.55) {
+        next('atk1', 0.4);
+        shoot({ x: f.x + f.face * 0.8, y: 0.32, z: f.z, vx: f.face * 5.5, team: 'enemy', dmg: 13, r: 0.36, life: 2.6, bomb: true, hurtsAll: true, explode: 1.8, color: 0xff8822, trail: 0xffaa22, spin: true,
+          build: () => { const g = new THREE.Group(); g.add(Ball(0.3, 0x151515), B(0.07, 0.2, 0.07, 0x8a6a3a, 0, 0.32, 0), Ball(0.09, 0xffc84a, 0, 0.44, 0, true)); return g; } });
+        sfx('swing');
+      } }
+      else if (m.t > 0.45) done();
+      break;
+    case 'blunder': {
+      // a short, wide blast up close: get out of the cone, or behind it
+      const reach = 2.9;
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; f.rollCd = G.time + 3.5; if (m.t > 0.55) {
+        next('atk1', 0.3); f.kx = -f.face * 5; sfx('boom'); G.shake = Math.max(G.shake, 0.15);
+        const x = f.x + f.face * 0.9 * S, y = f.y + 1.2 * S;
+        flash(x, y, f.z, 0xffd27a, 2.4, { life: 0.12 }); flash(x + f.face * 0.5, y, f.z, 0xffffff, 1.4, { tex: 'soft', life: 0.1 });
+        for (let i = 0; i < 9; i++) part(x, y, f.z, 0xffe9a0, f.face * rand(9, 14), rand(-1.5, 1.5), rand(-4, 4), 0.07, 0.22, true, 0);
+        for (let i = 0; i < 4; i++) flash(x + f.face * rand(0.2, 1.4), y + rand(-0.2, 0.3), f.z + rand(-0.4, 0.4), 0xd8d8d8, rand(0.5, 0.9), { tex: 'soft', solid: true, life: rand(0.4, 0.7), grow: 1.6, op: 0.5, vy: 0.6 });
+        for (const e of G.fighters) { const ex = (e.x - f.x) * f.face; if (e.team !== f.team && isTarget(e) && ex > 0 && ex < reach + e.radius && Math.abs(e.z - f.z) < 0.5 + ex * 0.4 && Math.abs(e.y - f.y) < 1.6) damage(e, D.dmg * (ex < 1.6 ? 1.4 : 1.0), f.face, { down: true, knock: 7 }); }
+      } }
+      else if (m.t > 0.9) done();                                           // reloading
+      break;
+    }
+    case 'keg':
+      // lobs a powder keg at where you are standing; the ring shows where it lands, and it hurts pirates too
+      if (m.ph === 0) { aim(); f.pose = 'toss'; f.telegraph = true; f.kegCd = G.time + 7; if (m.t > 0.5 && t) {
+        next('atk1', 0.4); sfx('swing');
+        strike({ x: clamp(t.x, G.minX + 1, G.maxX - 1), z: t.z, r: 1.7, delay: 1.15, dmg: 12, kind: 'keg', from: [f.x, f.y + 2.0 * S, f.z], arc: 3 });
+      } }
+      else if (m.t > 0.6) { done(); f.cd += 0.5; }
+      break;
     case 'spread':
       // three bolts in a fan: stand between the lines
       if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) { next('atk1', 0.3); for (const vz of [-2.4, 0, 2.4]) enemyShoot(f, D.ranged, D.dmg * 0.6, vz); } }
