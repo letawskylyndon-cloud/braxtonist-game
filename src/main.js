@@ -181,6 +181,7 @@ const HINTS = {
 const HARD_HINTS = {
   bottle: 'FIRE BOTTLE: KEEP OFF THE BURNING PATCH', ricochet: 'RICOCHET: IT BOUNCES OFF THE KERB, SO MOVE',
   magnet: 'MAGNET: STEP OUT OF ITS LANE', mortar: 'MORTAR: LEAVE THE RED RINGS',
+  whirl: 'WHIRLWIND: KEEP CLEAR UNTIL IT GETS DIZZY', chainshot: 'CHAIN SHOT: JUMP OVER IT',
 };
 const onHard = () => save.diff === 'hard';
 function hint(key) {
@@ -1565,7 +1566,7 @@ function updateShots(dt) {
     if (!dead) {
       for (const t of G.fighters) {
         if (t.team === s.team || !isTarget(t) || s.hit.has(t)) continue;
-        if (Math.abs(t.x - s.x) > s.r + t.radius || Math.abs(t.z - s.z) > s.r + 0.55) continue;
+        if (Math.abs(t.x - s.x) > s.r + t.radius || Math.abs(t.z - s.z) > (s.rz ?? s.r) + 0.55) continue;
         if (s.y < t.y - 0.2 || s.y > t.y + 2 * t.scale) continue;
         s.hit.add(t);
         if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, who, s.color); dead = true; break; }
@@ -1596,7 +1597,8 @@ function updateShots(dt) {
     }
     if (s.trail && Math.random() < 0.8) part(s.x + rand(-0.2, 0.2), s.y + rand(-0.2, 0.2), s.z + rand(-0.2, 0.2), s.trail, 0, rand(0, 1), 0, 0.08, 0.28, true, 0.5);
     s.mesh.position.set(s.x, s.y, s.z);
-    if (s.spin === 'flat') { s.mesh.rotation.y += dt * 14; s.mesh.rotation.z = Math.sin(s.life * 9) * 0.25; }
+    if (s.spin === 'roll') { for (const c of s.mesh.children) if (c.userData.ball) c.rotation.z -= dt * 10 * Math.sign(s.vx); s.mesh.rotation.y = Math.sin(s.life * 7) * 0.12; }
+    else if (s.spin === 'flat') { s.mesh.rotation.y += dt * 14; s.mesh.rotation.z = Math.sin(s.life * 9) * 0.25; }
     else if (s.spin) { s.mesh.rotation.z += dt * 12; s.mesh.rotation.x += dt * 9; }
   }
 }
@@ -2300,6 +2302,8 @@ function pickExtra(f, dx, dz) {
     if (type === 'ricochet' && ax > 2.4 && ax < f.def.keep + 4 && az > 0.7 && (f.kegCd || 0) < G.time) { if (f.plan || G.forceExtra) return type; continue; }      // for when you have stepped out of its lane
     if (type === 'magnet' && ax > 2.4 && ax < 7 && az < 0.8 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'mortar' && ax > 3 && ax < 10 && az < 3.2 && (f.kegCd || 0) < G.time) { if (az > 0.6 && (f.plan || G.forceExtra)) return type; ok.push(type); }      // its answer to you leaving its lane
+    if (type === 'whirl' && ax > 1.5 && ax < 6.5 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
+    if (type === 'chainshot' && ax > 2.6 && ax < f.def.keep + 4 && az < 1.5 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
     if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
@@ -2923,6 +2927,42 @@ function updateMove(f, dt) {
         if (m.n < 3 && m.t > m.n * 0.2) { m.n++; f.st = 0; enemyShoot(f, D.ranged, D.dmg * 0.55); }
         if (m.t > 0.7) next('idle', 0.4);
       } else if (m.t > 0.4) { done(); f.cd += 0.8; }                    // a longer breather after a burst
+      break;
+    case 'whirl':
+      // Hard only: spins across the deck with both blades out, turning after you as it goes, then stands there dizzy
+      if (m.ph === 0) { aim(); f.pose = 'crouch'; f.telegraph = true; f.kegCd = G.time + 7; if (m.t > 0.55) { next('whirl', 1); m.armored = true; m.dx = f.face; m.dz = 0; m.tick = 0; m.hits = new Map(); sfx('swing'); } }
+      else if (m.ph === 1) {
+        if (t) { const ex = t.x - f.x, ez = t.z - f.z, d = Math.hypot(ex, ez) || 1, k = Math.min(1, dt * 2.6); m.dx += (ex / d - m.dx) * k; m.dz += (ez / d - m.dz) * k; }
+        const d = Math.hypot(m.dx, m.dz) || 1;
+        f.vx = (m.dx / d) * 5.6; f.vz = (m.dz / d) * 5.6;
+        f.yaw = m.t * 17; f.spinYaw = true;
+        if ((m.tick -= dt) <= 0) { m.tick = 0.14; flash(f.x, f.y + 1.2 * S, f.z, 0xffffff, 3.4 * S, { tex: 'ring', life: 0.14, grow: 0.25 }); sfx('swing'); }
+        if (Math.random() < 0.7) part(f.x + rand(-1.3, 1.3), 0.1, f.z + rand(-0.8, 0.8), 0xc9b89a, rand(-2, 2), rand(1, 3), 0, 0.08, 0.3, false);
+        for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 1.5 * S + e.radius && e.y < 1.0 && (m.hits.get(e) || 0) < G.time) { m.hits.set(e, G.time + 0.5); damage(e, D.dmg * 0.75, Math.sign(e.x - f.x) || 1, { knock: 6 }); }
+        if (m.t > 1.5) { f.spinYaw = false; f.yaw = undefined; aim(); next('hurt', 1.0); m.armored = false; }
+      } else {
+        if (Math.random() < 0.3) flash(f.x + rand(-0.4, 0.4), f.y + 2.4 * S, f.z, 0xffe14a, 0.3, { life: 0.12 });      // seeing stars
+        if (m.t > 1.0) done();
+      }
+      break;
+    case 'chainshot':
+      // Hard only: two cannonballs on a chain, low and wide along the deck. Too wide to sidestep in time: jump it.
+      if (m.ph === 0) {
+        aim(); f.pose = 'windup'; f.telegraph = true; f.kegCd = G.time + 6;
+        const W = 1.5, x0 = f.x + f.face * 1.0 * S;
+        for (let i = 0; i < 9; i++) flash(x0 + f.face * (0.6 + i * 0.75 + ((m.t * 3) % 1) * 0.75), 0.12, f.z + (i % 2 ? W : -W), 0xff5a5a, 0.22, { tex: 'soft', life: dt * 1.5 });
+        if (m.t > 0.7) {
+          next('atk1', 0.3); sfx('gun'); sfx('chain'); f.kx = -f.face * 3;
+          const build = () => {
+            const g = new THREE.Group();
+            for (const z of [-W, W]) { const b = Ball(0.3, 0x24242c, 0, 0, z); b.userData.ball = true; b.add(B(0.1, 0.62, 0.1, 0x4a4a55, 0, 0, 0)); g.add(b); }
+            for (let i = -4; i <= 4; i++) g.add(B(0.1, i % 2 ? 0.14 : 0.07, 0.24, 0x9aa0aa, 0, 0, i * 0.27));
+            return g;
+          };
+          shoot({ x: x0, y: 0.5, z: f.z, vx: f.face * 7.5, team: 'enemy', dmg: D.dmg * 1.4, color: 0x9aa0aa, r: 0.4, rz: W, down: true, knock: 6, life: 2.4, build, spin: 'roll' });
+          flash(x0, 0.9, f.z, 0xffe9a0, 1.6, { life: 0.12 });
+        }
+      } else if (m.t > 0.7) { done(); f.cd += 0.5; }
       break;
     case 'magnet': {
       // Hard only: holds out a magnet and drags you down its lane into a punch. Step up or down out of the lane, or hit it first.
