@@ -8,7 +8,7 @@ import { buildWorld } from './world.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
-import { sfx, initAudio, setMuted, isMuted } from './sfx.js';
+import { sfx, initAudio, setMuted, isMuted, setVolumes } from './sfx.js';
 import { music, jingle, duck, musicTempo, musicState } from './music.js';
 
 const RW = 640, RH = 360;      // PS2-era resolution with sharp pixels
@@ -30,16 +30,16 @@ const RT = new THREE.WebGLRenderTarget(RW, RH, { minFilter: THREE.LinearFilter, 
 const postScene = new THREE.Scene();
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const POST = new THREE.ShaderMaterial({
-  uniforms: { map: { value: RT.texture }, px: { value: new THREE.Vector2(1 / RW, 1 / RH) }, white: { value: 0 } },
+  uniforms: { map: { value: RT.texture }, px: { value: new THREE.Vector2(1 / RW, 1 / RH) }, white: { value: 0 }, glow: { value: 1 } },
   depthTest: false, depthWrite: false, toneMapped: false,
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D map; uniform vec2 px; uniform float white; varying vec2 vUv;
+    uniform sampler2D map; uniform vec2 px; uniform float white, glow; varying vec2 vUv;
     float bayer(vec2 p) { return fract(dot(floor(mod(p, 4.0)), vec2(0.53125, 0.21875)) + 0.03125); }
     void main() {
       vec3 c = texture2D(map, vUv).rgb;
       vec3 g = vec3(0.0);
-      for (int i = 0; i < 12; i++) {
+      if (glow > 0.5) for (int i = 0; i < 12; i++) {            // the glow is the costly part: the Low graphics setting skips it
         float a = float(i) * 2.399963, r = 1.5 + float(i) * 0.6;
         g += max(texture2D(map, vUv + vec2(cos(a), sin(a)) * r * px).rgb - 0.72, 0.0);
       }
@@ -98,19 +98,20 @@ function setMode(m) {
   $('clear').classList.toggle('hide', m !== 'clear');
   $('setup').classList.toggle('hide', m !== 'setup');
   $('help').classList.toggle('hide', m !== 'help');
-  if (m === 'help' && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
+  $('settings').classList.toggle('hide', m !== 'settings');
+  if ((m === 'help' || m === 'settings') && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
   if (m !== 'play') document.body.dataset.power = '';
   if (m === 'pause') { G.pauseIdx = 0; showPause(); }
   // music follows the screen
   if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup') music('title');
   else if (m === 'clear') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
-  duck(m === 'pause' || (m === 'help' && !G.menu));
+  duck(m === 'pause' || ((m === 'help' || m === 'settings') && !G.menu));
 }
 
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, diff: 'normal', muted: false, hints: [], helped: false };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
@@ -120,6 +121,41 @@ const DIFF = {
   hard: { name: 'HARD', hurt: 1.35, hp: 1.2, lives: 2, turns: 3, note: 'ENEMIES HIT HARDER, LAST LONGER, AND THREE ATTACK AT ONCE.' },
 };
 const rules = () => DIFF[save.diff] || DIFF.normal;
+
+// ---- settings: each has a list of values it steps through
+const OPTS = [
+  { key: 'music', name: 'MUSIC', vals: [0, 1, 2, 3, 4, 5], def: 4, bar: true },
+  { key: 'sfx', name: 'SOUND EFFECTS', vals: [0, 1, 2, 3, 4, 5], def: 4, bar: true },
+  { key: 'shake', name: 'SCREEN SHAKE', vals: [true, false], labels: ['ON', 'OFF'], def: true },
+  { key: 'flash', name: 'FLASHES', vals: [true, false], labels: ['FULL', 'REDUCED'], def: true },
+  { key: 'gfx', name: 'GRAPHICS', vals: ['high', 'low'], labels: ['HIGH', 'LOW (FASTER)'], def: 'high' },
+  { key: 'btn', name: 'TOUCH BUTTON SIZE', vals: [0, 1, 2], labels: ['SMALL', 'NORMAL', 'LARGE'], def: 1 },
+  { key: 'lefty', name: 'TOUCH BUTTONS ON THE', vals: [false, true], labels: ['RIGHT', 'LEFT'], def: false },
+];
+const OPT_DEF = Object.fromEntries(OPTS.map((o) => [o.key, o.def]));
+const opt = () => ({ ...OPT_DEF, ...save.opt });
+function applyOpts() {
+  const o = opt();
+  setVolumes(o.music / 4, o.sfx / 4);
+  POST.uniforms.glow.value = o.gfx === 'low' ? 0 : 1;
+  document.body.style.setProperty('--ts', [0.82, 1, 1.18][o.btn]);
+  document.body.toggleAttribute('data-lefty', o.lefty); input.lefty = o.lefty;
+  $('movehelp').textContent = `DRAG ANYWHERE ON THE ${o.lefty ? 'RIGHT' : 'LEFT'} SIDE TO MOVE`;
+}
+function showOpts() {
+  const o = opt();
+  [...$('olist').children].forEach((el, i) => {
+    const O = OPTS[i], v = o[O.key];
+    el.classList.toggle('sel', i === G.optIdx);
+    el.lastChild.innerHTML = O.bar ? O.vals.slice(1).map((n) => `<i${n <= v ? ' class="on"' : ''}></i>`).join('') : O.labels[O.vals.indexOf(v)];
+  });
+}
+function stepOpt(i, dir) {
+  const O = OPTS[i], n = O.vals.length, at = O.vals.indexOf(opt()[O.key]);
+  save.opt[O.key] = O.vals[O.bar ? clamp(at + dir, 0, n - 1) : (at + dir + n) % n];
+  store(); applyOpts(); showOpts(); sfx('ui');
+}
+function openOpts(back) { G.optBack = back; G.optIdx = 0; G.optT = 0.3; showOpts(); setMode('settings'); }
 const RANKS = 'CBAS';
 
 // A tip shown the first time each enemy attack turns up, then never again.
@@ -131,7 +167,8 @@ const HINTS = {
   tailsweep: 'TAIL SWEEP: BACK OFF OR JUMP', leap: 'LEAPING BITE: LEAVE THE RED RING', finrang: 'FIN BOOMERANG: IT COMES BACK', lasersweep: 'LASER SWEEP: JUMP OVER THE LINE',
 };
 function hint(key) {
-  if (!HINTS[key] || save.hints.includes(key) || G.mode !== 'play') return;
+  if (!HINTS[key] || G.mode !== 'play' || G.hintKey === key && G.hintT > 0 || save.hints.filter((k) => k === key).length >= 2) return;
+  G.hintKey = key;
   save.hints.push(key); store();
   $('hint').textContent = HINTS[key]; $('hint').classList.remove('hide'); G.hintT = 4.5;
   sfx('ui');
@@ -139,6 +176,7 @@ function hint(key) {
 
 // ---- choosing a stage and a difficulty
 function showSetup() {
+  G.resetArmed = false; $('streset').textContent = 'RESET PROGRESS';
   [...$('stlist').children].forEach((el, i) => {
     const open = i <= save.cleared, best = (save.best[save.diff] || {})[i];
     el.classList.toggle('sel', i === G.stageIdx); el.classList.toggle('locked', !open);
@@ -146,6 +184,8 @@ function showSetup() {
   });
   document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
   $('ddesc').textContent = rules().note;
+  const rec = (save.top[save.diff] || {})[G.stageIdx];
+  $('stbest').textContent = rec ? `BEST SCORE ${String(rec.score).padStart(6, '0')}   BEST TIME ${Math.floor(rec.time / 60)}:${String(rec.time % 60).padStart(2, '0')}` : 'NOT BEATEN ON THIS DIFFICULTY YET';
 }
 function openSetup() { G.stageIdx = Math.min(save.cleared, LEVELS.length - 1); showSetup(); setMode('setup'); }       // starts on the furthest stage reached
 function beginGame() {
@@ -153,19 +193,20 @@ function beginGame() {
   if (save.helped) return go();
   save.helped = true; store(); showHelp(go);                                  // first time: the controls come up before the game does
 }
-function showHelp(next) { G.helpNext = next; G.helpT = 0.6; setMode('help'); }
+function showHelp(next) { G.helpNext = next; helpPage(0); setMode('help'); }
+function helpPage(i) { G.helpPage = i; G.helpT = 0.6; $('help1').classList.toggle('hide', i !== 0); $('help2').classList.toggle('hide', i !== 1); }
 
 // ---- the pause menu
 const PM = [...document.querySelectorAll('[data-pm]')];
 function showPause() {
-  PM.forEach((el, i) => { el.classList.toggle('sel', i === G.pauseIdx); if (el.dataset.pm === 'sound') el.textContent = `SOUND: ${isMuted() ? 'OFF' : 'ON'}`; });
+  PM.forEach((el, i) => el.classList.toggle('sel', i === G.pauseIdx));
 }
 function pauseDo(k) {
   sfx('ui');
   if (k === 'resume') setMode('play');
   else if (k === 'restart') { G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx); }
   else if (k === 'help') showHelp(() => setMode('pause'));
-  else if (k === 'sound') { setMuted(!isMuted()); save.muted = isMuted(); store(); showPause(); }
+  else if (k === 'settings') openOpts(() => setMode('pause'));
   else if (k === 'quit') { buildTitle(); setMode('title'); }
 }
 function wireMenus() {
@@ -175,6 +216,23 @@ function wireMenus() {
     $('stlist').append(el);
   });
   document.querySelectorAll('[data-diff]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); save.diff = el.dataset.diff; store(); sfx('ui'); showSetup(); }));
+  // the list of enemy attacks, four to a stage, in the order the tips are written
+  const keys = Object.keys(HINTS);
+  $('tiplist').innerHTML = LEVELS.map((L, i) => `<div><h4>STAGE ${i + 1}: ${L.name}</h4>${keys.slice(i * 4, i * 4 + 4).map((k) => `<p>${HINTS[k].replace(':', ':</b>').replace(/^/, '<b>')}</p>`).join('')}</div>`).join('');
+  OPTS.forEach((O, i) => {
+    const el = document.createElement('button'); el.className = 'orow'; el.innerHTML = `<span>${O.name}</span><b></b>`;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode !== 'settings') return; G.optIdx = i; const half = el.getBoundingClientRect(); stepOpt(i, O.bar && e.clientX < half.left + half.width * 0.6 ? -1 : 1); });
+    $('olist').append(el);
+  });
+  $('oback').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'settings') { sfx('ui'); G.optBack(); } });
+  $('stopts').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); openOpts(() => setMode('setup')); });
+  // erase saved progress: asks once more before it does it
+  $('streset').addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false }); store();
+    G.stageIdx = 0; sfx('break'); showSetup();
+  });
   $('stback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
@@ -739,7 +797,7 @@ function loadLevel(i) {
   $('hint').classList.add('hide'); G.hintT = 0;
   G.track = G.level.theme;
   $('boss').classList.add('hide');
-  G.hits = 0; G.levelT = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
+  G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
   setMode('play');
   $('banner').classList.add('hide'); G.bannerT = 0;
   // the stage name slides in across the level
@@ -966,11 +1024,14 @@ function levelComplete() {
   $('clscore').textContent = String(G.score).padStart(6, '0');
   $('cltime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   $('clhits').textContent = h;
+  $('clcombo').textContent = G.comboMax;
   const rank = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
   $('clrank').textContent = rank;
   save.cleared = Math.max(save.cleared, G.levelIdx + 1);                      // the next stage is unlocked for good
   const best = (save.best[save.diff] ||= {}), old = best[G.levelIdx];
   if (!old || RANKS.indexOf(rank) > RANKS.indexOf(old)) best[G.levelIdx] = rank;
+  const top = (save.top[save.diff] ||= {}), was = top[G.levelIdx], pts = G.score - G.levelStartScore;
+  top[G.levelIdx] = { score: Math.max(was ? was.score : 0, pts), time: Math.min(was ? was.time : 1e9, secs) };
   store();
   $('banner').classList.add('hide'); G.bannerT = 0;
   sfx('super');
@@ -1103,11 +1164,12 @@ function damage(t, dmg, dirx, o = {}) {
   if (t.isPlayer) dmg *= rules().hurt;
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
-  if (t.isPlayer) G.hits++; else if (t.team === 'enemy' && !t.boss) showFoeBar(t);
+  if (t.isPlayer) { G.hits++; G.comboT = 0; } else if (t.team === 'enemy') { G.combo = (G.comboT > 0 ? G.combo : 0) + 1; G.comboT = 2.2; G.comboMax = Math.max(G.comboMax, G.combo); if (!t.boss) showFoeBar(t); }
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
   if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
   if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx('hit');
+  if (t.hp <= 0 && willBlow(t)) { t.hp = 1; lightFuse(t); return true; }       // the finishing blow sets it off instead
   if (t.hp <= 0) { kill(t, dirx); return true; }
   if (t.boss) {
     t.stagger += dmg;
@@ -1235,7 +1297,7 @@ function flatMesh(tex, color, size) {
   return m;
 }
 
-const roomForFx = () => { if (G.parts.length > 260) { const o = G.parts.shift(); scene.remove(o.mesh); } };
+const roomForFx = () => { if (G.parts.length > (opt().gfx === 'low' ? 110 : 260)) { const o = G.parts.shift(); scene.remove(o.mesh); } };
 
 // a camera-facing flash that grows and fades
 function flash(x, y, z, color, size, o = {}) {
@@ -1935,6 +1997,10 @@ function updatePlayer(p, dt) {
 }
 
 // ---------------------------------------------------------------- AI
+// Self-destruct: one robot at a time, and only some robots are the type to do it.
+const willBlow = (f) => f.fuse === undefined && !f.boss && f.team === 'enemy' && hasExtra(f, 'boom') && (f.bomber ??= Math.random() < 0.65 || !!G.forceExtra) && !G.fighters.some((e) => e.fuse !== undefined);
+function lightFuse(f) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); hint('boom'); }
+
 function updateAI(f, dt) {
   if (f.angry && Math.random() < 0.14) flash(f.x + rand(-0.4, 0.4) * f.scale, f.y + rand(1.2, 2.2) * f.scale, f.z + 0.2, 0xff2a2a, rand(0.4, 0.8), { tex: 'soft', life: 0.3, vy: 1.5 });
   if (f.fuse !== undefined) {
@@ -1953,8 +2019,7 @@ function updateAI(f, dt) {
       return;
     }
   } else if (f.def.extra && !f.boss && f.team === 'enemy' && f.hp < f.maxHp * 0.55 && isTarget(f) && f.y <= 0 && f.state !== 'down' && hasExtra(f, 'boom')) {
-    f.bomber ??= Math.random() < 0.65 || !!G.forceExtra;
-    if (f.bomber && !G.fighters.some((e) => e.fuse !== undefined)) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); hint('boom'); }
+    if (willBlow(f)) lightFuse(f);
   }
   if (f.lifeT !== undefined && isTarget(f)) { f.lifeT -= dt; if (f.lifeT <= 0) { burst(f.x, 1, f.z, 0xe8e4d0, 8, 3, 0.16); removeFighter(f); return; } }
   switch (f.state) {
@@ -2273,7 +2338,7 @@ function shockwave(x, dir, dmg, team) {
   G.emitters.push({ life: 1.25, tick(dt) {
     lx += dir * 9 * dt; gone += 9 * dt;
     const h = 0.55 * Math.max(0.25, 1 - gone / 12);
-    fx(B(0.14, h, z1 - z0, 0xf2e6c8, lx, h / 2, (z0 + z1) / 2, true), 0.034);
+    fx(B(0.22, h * 1.5, z1 - z0, 0xfff2c8, lx, h * 0.75, (z0 + z1) / 2, true), 0.034); fx(B(0.5, 0.03, z1 - z0, 0xff8a1a, lx + dir * 0.45, 0.04, (z0 + z1) / 2, true), 0.034);
     for (let i = 0; i < 4; i++) part(lx, 0.1, rand(z0, z1), pick([0xc9b89a, 0xe8dcc0, 0x9a9388]), rand(-1, 1) - dir * 2, rand(2, 5), 0, rand(0.1, 0.22), 0.4);
     for (const e of G.fighters) if (e.team !== team && isTarget(e) && !hit.has(e) && Math.abs(e.x - lx) < 0.45 && e.y < 0.45) { hit.add(e); damage(e, dmg, dir, { down: true, knock: 5 }); }
   } });
@@ -3131,6 +3196,7 @@ function robotMissile(x, z, from, delay = 1.15) {
 
 function updateFinale(dt) {
   const F = G.finale;
+  $('hud').classList.toggle('cine', !!F && ['arrive', 'roar', 'board', 'liftoff', 'flee'].includes(F.ph));
   if (!F || F.ph === 'done') return;
   F.t += dt; F.fxT -= dt;
   const R = F.R, p = G.player, W = G.world, t = G.time;
@@ -3406,7 +3472,7 @@ function syncFighter(f) {
   const blink = f.invuln > 0 && !(f.shieldT > 0) && f.state !== 'super' && Math.floor(G.time * 20) % 2 === 0;
   r.visible = !f.hidden && !blink && !(f.state === 'dead' && f.groundT > 0.5 && Math.floor(G.time * 16) % 2 === 0);
   r.updateMatrixWorld(true);
-  const showCast = r.visible && f.state !== 'rise' && f.y < 6 && !(f.sink > 0.05);
+  const showCast = r.visible && f.state !== 'rise' && f.y < 6 && !(f.sink > 0.05) && opt().gfx !== 'low';
   for (const c of f.casts) { c.sm.visible = showCast; if (showCast) c.sm.matrix.multiplyMatrices(castM, c.src.matrixWorld); }
   const s = f.radius * 1.9 * Math.max(0.4, 1 - f.y * 0.12);
   f.shadow.position.set(f.x, 0.03, f.z); f.shadow.scale.setScalar(s);
@@ -3517,6 +3583,12 @@ function updateHud() {
     G.bossGhost = k >= G.bossGhost ? k : Math.max(k, G.bossGhost - 0.006);
     $('bossfill').style.width = k * 100 + '%'; $('bossghost').style.width = G.bossGhost * 100 + '%';
   }
+  if (G.comboT > 0) G.comboT -= 1 / 60;
+  const showCombo = G.comboT > 0 && G.combo >= 3 && G.mode === 'play';
+  if (showCombo !== HUD.combo || (showCombo && HUD.comboN !== G.combo)) {
+    HUD.combo = showCombo; $('combo').classList.toggle('hide', !showCombo);
+    if (showCombo && HUD.comboN !== G.combo) { HUD.comboN = G.combo; $('combon').textContent = G.combo; $('combo').classList.remove('bump'); void $('combo').offsetWidth; $('combo').classList.add('bump'); }
+  }
   if (G.hintT > 0) { G.hintT -= 1 / 60; if (G.hintT <= 0) $('hint').classList.add('hide'); }
   if (G.bannerT > 0) { G.bannerT -= 1 / 60; if (G.bannerT <= 0) $('banner').classList.add('hide'); }
 }
@@ -3524,10 +3596,11 @@ function updateHud() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  input.poll();
   const real = Math.min(1 / 30, (now - last) / 1000);
   const dt = real * (G.slowT > 0 ? 0.3 : 1);                  // slow motion for a boss's final hit
   if (G.slowT > 0) G.slowT -= real;
-  G.white = Math.max(0, G.white - real * 2.2); POST.uniforms.white.value = G.white * 0.85;
+  G.white = Math.max(0, G.white - real * 2.2); POST.uniforms.white.value = G.white * (opt().flash ? 0.85 : 0.25);
   last = now;
 
   if (input.pressed('mute')) { setMuted(!isMuted()); save.muted = isMuted(); store(); }
@@ -3548,9 +3621,17 @@ function frame(now) {
       else if (input.any()) { sfx('pick'); beginGame(); }
       break;
     }
+    case 'settings': {
+      G.optT -= dt;
+      const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0), side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0);
+      if (step) { G.optIdx = (G.optIdx + step + OPTS.length) % OPTS.length; sfx('ui'); showOpts(); }
+      if (side) stepOpt(G.optIdx, side);
+      if (G.optT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); G.optBack(); }
+      break;
+    }
     case 'help':
       G.helpT -= dt;
-      if (G.helpT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); const n = G.helpNext; G.helpNext = null; n(); }
+      if (G.helpT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); if (G.helpPage === 0) helpPage(1); else { const n = G.helpNext; G.helpNext = null; n(); } }
       break;
     case 'story':
       G.storyT -= dt;
@@ -3585,7 +3666,7 @@ function frame(now) {
     for (const f of G.fighters) syncFighter(f);
     updateHud();
     let sx = 0, sy = 0;
-    if (G.shake > 0) { G.shake -= dt; sx = rand(-1, 1) * G.shake * 0.8; sy = rand(-1, 1) * G.shake * 0.8; }
+    if (G.shake > 0) { G.shake -= dt; if (opt().shake) { sx = rand(-1, 1) * G.shake * 0.8; sy = rand(-1, 1) * G.shake * 0.8; } }
     updateLamps();
     // the camera pushes in for boss entrances and for the victory pose
     let zoom = 0, fx = G.camX, fy = 1.25;
@@ -3613,6 +3694,7 @@ function frame(now) {
 initInput(initAudio);
 setMuted(save.muted);
 wireMenus();
+applyOpts();
 paintLogo($('logo'));
 // keep a copy of the game in the browser so it works offline once installed to a home screen (not inside the Android app or an embedded page)
 if ('serviceWorker' in navigator && window.top === window.self && document.querySelector('link[rel="manifest"]') && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});

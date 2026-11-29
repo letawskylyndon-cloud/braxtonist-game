@@ -78,7 +78,10 @@ That writes `Braxtonist.apk` in the project folder, leaving out the home-screen 
 - **Stage and difficulty:** after picking a hero you choose a stage (beaten stages and the next one are open) and Easy, Normal or Hard. The numbers behind each are in `DIFF` in `src/main.js`.
 - **How to play:** shown once before the first game, and from the pause menu. It shows touch controls on a phone and keys on a computer.
 - **Tips:** the first time each enemy attack is used, a one-line tip appears at the bottom of the screen (`HINTS` in `src/main.js`).
-- **Pause menu:** resume, restart stage, how to play, sound on/off, quit to title.
+- **Pause menu:** resume, restart stage, how to play, settings, quit to title.
+- **Settings:** music and sound-effect volume, screen shake, flashes, graphics (Low skips the glow, the character-shaped shadows and half the particles), touch button size, and touch buttons on the left for left-handed play. Reached from the pause menu and the stage screen. `OPTS` in `src/main.js`.
+- **Controller:** X hit, A jump, B special, Y super, Start pause, D-pad or left stick to move; in menus A confirms and B goes back.
+- **Hit counter:** counts hits in a row and shows the best run on the clear screen. The stage screen shows the best score and time for each stage and difficulty, and has a Reset Progress button.
 
 ## Screens
 

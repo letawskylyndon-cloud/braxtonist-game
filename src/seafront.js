@@ -236,6 +236,7 @@ export function buildSeafront(scene, W) {
   const L = W.length;
   W.spawner = makeManhole; W.doorZ = -4.75; W.doorRise = true; W.dark = 0;
   W.doorColor = 0x55606a; W.signColor = 0xff3355;
+  W.bossClear = 7;                                              // nothing parked in the middle of the plaza
   W.breakFor = (a) => (a.type === 'boss' ? ['hydrant', 'trashcan', 'bike', 'phonebooth'] : null);     // no cars or bus stops on the plaza
   const boss = W.arenas.find((a) => a.type === 'boss'), mid = W.arenas.find((a) => a.type === 'mid');
   scene.background = new THREE.Color(0xbfe0ee);

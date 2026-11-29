@@ -1,7 +1,7 @@
 // Tiny synthesized sound effects (no audio files needed). The music lives in music.js.
-import { initMusic, muteMusic } from './music.js';
+import { initMusic, muteMusic, musicVolume } from './music.js';
 
-let ctx = null, noise = null, muted = false;
+let ctx = null, noise = null, muted = false, fx = null, fxVol = 1;
 
 export function initAudio() {
   try {
@@ -9,11 +9,13 @@ export function initAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    fx = ctx.createGain(); fx.gain.value = fxVol; fx.connect(ctx.destination);       // every sound effect goes through this, so they have one volume
     initMusic(ctx);
   } catch { ctx = null; }
 }
 export function setMuted(v) { muted = !!v; muteMusic(muted); }                // sound effects and music together
 export const isMuted = () => muted;
+export function setVolumes(music, effects) { fxVol = effects; if (fx) fx.gain.value = effects; musicVolume(music); }
 // no sound while the game is in the background
 document.addEventListener('visibilitychange', () => { if (ctx) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
 
@@ -21,13 +23,13 @@ function tone(type, f0, f1, dur, vol = 0.15) {
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(fx); o.start(t); o.stop(t + dur);
 }
 function hiss(dur, vol = 0.2, freq = 1200) {
   const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), t = ctx.currentTime;
   s.buffer = noise; f.type = 'lowpass'; f.frequency.value = freq;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f).connect(g).connect(ctx.destination); s.start(t); s.stop(t + dur);
+  s.connect(f).connect(g).connect(fx); s.start(t); s.stop(t + dur);
 }
 
 const SOUNDS = {

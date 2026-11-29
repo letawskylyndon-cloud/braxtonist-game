@@ -116,7 +116,8 @@ export function buildWorld(scene, level) {
     for (let i = 0, tries = 0; i < n && tries < 40 && kinds.length; tries++) {
       const kind = pick(kinds);
       const def = BREAK[kind];
-      const x = a.cx + rand(-9.5, 9.5);
+      const keep = a.type === 'boss' ? W.bossClear || 0 : 0;            // some boss arenas keep their middle empty
+      const x = a.cx + (keep ? (Math.random() < 0.5 ? -1 : 1) * rand(keep, 9.5) : rand(-9.5, 9.5));
       const z = def.back || Math.random() < 0.7 ? rand(-3.1, -2.2) : rand(2.4, 3.2);
       if (!free(x, z, def.r)) continue;
       used.push({ x, z, r: def.r });

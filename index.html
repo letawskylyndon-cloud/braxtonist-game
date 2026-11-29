@@ -164,6 +164,25 @@
   #help .btn { display: inline-block; }
   .touchonly { display: none !important; }
   @media (pointer: coarse) { .touchonly { display: grid !important; } .keysonly { display: none !important; } #title .keys { visibility: hidden; } }
+  #tiplist { column-count: 2; column-gap: 2.4em; font-size: .62em; line-height: 1.7; margin-bottom: 1.2em; width: 60cqw; }
+  #tiplist > div { break-inside: avoid; margin-bottom: 1em; }
+  #tiplist h4 { margin: 0 0 .3em; color: #ffb347; font-size: 1.1em; }
+  #tiplist p { margin: 0; color: #e6e9f2; }
+  #tiplist b { color: #ffe14a; font-weight: 700; }
+  #streset { position: absolute; left: 3%; bottom: 4.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #hud.cine .plate, #hud.cine #score { opacity: .18; }
+  .plate, #score { transition: opacity .4s; }
+  #olist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); margin-bottom: 1em; min-width: 46cqw; }
+  .orow { pointer-events: auto; font: inherit; font-size: .8em; color: #fff; text-shadow: .12em .12em 0 #000; display: grid; grid-template-columns: 1fr 14em; gap: 1em; align-items: center; text-align: left; padding: .6em .8em; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  .orow.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  .orow b { color: #ffe14a; font-weight: 700; display: flex; gap: var(--px); justify-content: flex-end; }
+  .orow b i { flex: 1; height: calc(var(--px) * 6); background: #07070d; border: var(--px) solid #3a3f58; }
+  .orow b i.on { background: linear-gradient(#fff, #ffd23f 50%); }
+  #stopts { position: absolute; left: 3%; bottom: 10.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #stbest { color: #ffe14a; min-height: 1.6em; }
+  #combo { position: absolute; right: 3%; top: 22%; text-align: right; color: #ffe14a; }
+  #combo b { display: block; font-size: 3em; line-height: 1; color: #fff; }
+  #combo.bump b { animation: pop .12s steps(3); }
   #pmenu { display: flex; flex-direction: column; gap: .8em; }
   #pmenu .btn.sel { filter: brightness(1.35); box-shadow: inset var(--px) var(--px) 0 rgba(255, 255, 255, .5), 0 0 0 calc(var(--px) * 2) #fff, 0 0 0 calc(var(--px) * 3) #07070d; }
 
@@ -191,6 +210,10 @@
   /* kept clear of a phone's notch and home bar */
   #touch { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); pointer-events: none; display: none; }
   @media (pointer: coarse) { body[data-mode="play"] #touch { display: block; } }
+  /* the four action buttons sit in one block, so they can be resized together or moved to the left for left-handed play */
+  #pad { position: absolute; right: 0; bottom: 0; width: 46vmin; height: 58vmin; transform-origin: 100% 100%; transform: scale(var(--ts, 1)); }
+  body[data-lefty] #pad { right: auto; left: 0; transform-origin: 0 100%; transform: scale(var(--ts, 1)) translateX(100%) scaleX(-1); }
+  body[data-lefty] #pad .tb svg { transform: scaleX(-1); }
   #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; box-sizing: border-box; color: var(--c); border: .9vmin solid var(--c); background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .28), rgba(10, 10, 20, .5) 60%);
     box-shadow: 0 0 0 .5vmin rgba(7, 7, 13, .7), inset 0 0 0 .4vmin rgba(7, 7, 13, .6); display: flex; align-items: center; justify-content: center; }
   #touch .tb svg { width: 58%; height: 58%; fill: currentColor; stroke: #07070d; stroke-width: 1.2; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
@@ -229,9 +252,10 @@
     <div id="intro" class="ink"><small id="intro-n"></small><b id="intro-name"></b></div>
     <div id="banner" class="ink hide"></div>
     <div id="hint" class="ink hide"></div>
+    <div id="combo" class="ink hide"><b id="combon"></b><span>HITS</span></div>
     <div id="clear" class="metal hide" data-act="start"><div class="panel">
       <h2>STAGE CLEAR!</h2>
-      <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b></div>
+      <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b><span>BEST COMBO</span><b id="clcombo"></b></div>
       <div class="rank"><span>RANK</span><b id="clrank"></b></div>
       <div class="more pulse">PRESS A BUTTON / TAP TO CONTINUE</div>
     </div></div>
@@ -267,17 +291,21 @@
     <div class="heading ink">CHOOSE YOUR STAGE</div>
     <div id="stpanel" class="metal"><div class="panel">
       <div id="stlist"></div>
+      <div class="small" id="stbest"></div>
       <div class="dlabel">DIFFICULTY</div>
       <div id="dlist"><button class="btn" data-diff="easy">EASY</button><button class="btn" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
       <div class="small" id="ddesc"></div>
     </div></div>
+    <button class="btn" id="streset">RESET PROGRESS</button>
+    <button class="btn" id="stopts">SETTINGS</button>
     <div class="pick"><button class="btn" id="stback">&#9664; BACK</button><button class="btn pulse" data-act="start">START</button></div>
   </div>
 
   <div id="help" class="layer screen hide" data-act="start"><div class="metal"><div class="panel">
+    <div id="help1">
     <h2>HOW TO PLAY</h2>
     <div class="hgrid touchonly">
-      <span class="ic" style="--c:#d8dce6"><svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z"/></svg></span><span>DRAG ANYWHERE ON THE LEFT SIDE TO MOVE</span>
+      <span class="ic" style="--c:#d8dce6"><svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z"/></svg></span><span id="movehelp">DRAG ANYWHERE ON THE LEFT SIDE TO MOVE</span>
       <span class="ic" style="--c:#ff4a3a"><svg viewBox="0 0 24 24"><path d="M5 9h3V7h3v2h1V6h3v3h1V8h3v8l-3 4H8l-3-4z"/></svg></span><span>HIT. KEEP TAPPING FOR A COMBO. HOLD IT ON THE LAST HIT FOR A HEAVY ATTACK</span>
       <span class="ic" style="--c:#35a8ff"><svg viewBox="0 0 24 24"><path d="M12 3l8 8h-5v5H9v-5H4zM6 18h12v3H6z"/></svg></span><span>JUMP. HIT IN THE AIR TO DIVE</span>
       <span class="ic" style="--c:#35e09a"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 6l-2.4 6.4L22 15l-6.6.6L14 22l-2-5.4L10 22l-1.4-6.4L2 15l3.4-2.6L3 6l6.4 2.4z"/></svg></span><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
@@ -290,6 +318,7 @@
       <kbd>K</kbd><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
       <kbd>L</kbd><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
       <kbd>P</kbd><span>PAUSE</span>
+      <kbd>CONTROLLER</kbd><span>X HIT, A JUMP, B SPECIAL, Y SUPER, START PAUSE</span>
     </div>
     <ul>
       <li>ENEMIES FLASH WHITE BEFORE A BIG ATTACK.</li>
@@ -297,11 +326,22 @@
       <li>HIT WHILE RUNNING FOR A DASH ATTACK.</li>
       <li>HITTING ENEMIES AND GETTING HIT BOTH FILL THE POWER BAR.</li>
     </ul>
+    <div class="btn pulse">NEXT &#9654;</div>
+    </div>
+    <div id="help2" class="hide">
+    <h2>ENEMY ATTACKS</h2>
+    <div id="tiplist"></div>
     <div class="btn pulse">GOT IT &#9654;</div>
+    </div>
+  </div></div></div>
+
+  <div id="settings" class="layer screen hide"><div class="metal"><div class="panel"><h2>SETTINGS</h2>
+    <div id="olist"></div>
+    <button class="btn" id="oback">DONE</button>
   </div></div></div>
 
   <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2>
-    <div id="pmenu"><button class="btn" data-pm="resume">RESUME</button><button class="btn" data-pm="restart">RESTART STAGE</button><button class="btn" data-pm="help">HOW TO PLAY</button><button class="btn" data-pm="sound">SOUND: ON</button><button class="btn" data-pm="quit">QUIT TO TITLE</button></div>
+    <div id="pmenu"><button class="btn" data-pm="resume">RESUME</button><button class="btn" data-pm="restart">RESTART STAGE</button><button class="btn" data-pm="help">HOW TO PLAY</button><button class="btn" data-pm="settings">SETTINGS</button><button class="btn" data-pm="quit">QUIT TO TITLE</button></div>
   </div></div></div>
 
   <div id="over" class="layer screen hide"><div class="metal"><div class="panel">
@@ -311,10 +351,12 @@
 </div>
 
 <div id="touch">
+  <div id="pad">
   <div class="tb" data-act="attack" style="--c:#ff4a3a;right:22vmin;bottom:6vmin"><svg viewBox="0 0 24 24"><path d="M5 9h3V7h3v2h1V6h3v3h1V8h3v8l-3 4H8l-3-4z"/></svg></div>
   <div class="tb" data-act="jump" style="--c:#35a8ff;right:4vmin;bottom:18vmin"><svg viewBox="0 0 24 24"><path d="M12 3l8 8h-5v5H9v-5H4zM6 18h12v3H6z"/></svg></div>
   <div class="tb" data-act="special" style="--c:#35e09a;right:26vmin;bottom:26vmin"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 6l-2.4 6.4L22 15l-6.6.6L14 22l-2-5.4L10 22l-1.4-6.4L2 15l3.4-2.6L3 6l6.4 2.4z"/></svg></div>
   <div class="tb" data-act="super" style="--c:#ffd23f;right:8vmin;bottom:38vmin"><svg viewBox="0 0 24 24"><path d="M14 2L5 13h5l-2 9 10-12h-5z"/></svg></div>
+  </div>
   <div class="tb" data-act="pause" style="--c:#d8dce6;left:3vmin;top:3vmin;width:10vmin;height:10vmin"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></div>
 </div>
 <div id="stick"><div id="nub"></div></div>

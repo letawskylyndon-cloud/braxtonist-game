@@ -608,7 +608,7 @@ export function makeRig(look) {
   const root = templates.get(key).clone(true);
   const rig = { root, weapon: !!look.weapon, style: styleOf(look), flashed: false, meshes: [], pulse: [], tags: {} };
   for (const n of BONES) rig[n] = root.getObjectByName(n);
-  for (const n of ['wingL', 'wingR']) { const o = root.getObjectByName(n); if (o) rig[n] = o; }
+  for (const n of ['wingL', 'wingR', 'swayHi', 'swayLo']) { const o = root.getObjectByName(n); if (o) rig[n] = o; }
   root.traverse((o) => {
     if (!o.isMesh || o.userData.outline) return;
     if (o.userData.pulse) { o.material = o.material.clone(); rig.pulse.push({ mat: o.material, base: o.material.color.clone() }); }
@@ -699,9 +699,19 @@ function buildRig(look) {
   const fin = (c) => upper.add(B(0.34, 0.5, 0.07, c, -0.36, 0.55, 0));
 
   const GOLD = 0xe0a81c;
+  // Cloth that hangs down the back swings as the character moves. It goes on one of two extra bones, hinged at the
+  // shoulders (capes) or at the waist (coat tails), which poseRig tilts back with the stride.
+  const sway = {};
+  const hang = (mesh, kind) => {
+    kind ||= mesh.position.y + mesh.scale.y / 2 > 0.4 ? 'swayHi' : 'swayLo';
+    if (!sway[kind]) { const g = sway[kind] = grp(kind); g.position.set(-0.26, kind === 'swayHi' ? 0.8 : 0.1, 0); upper.add(g); extraBones.push(g); }
+    mesh.position.x -= sway[kind].position.x; mesh.position.y -= sway[kind].position.y;
+    sway[kind].add(mesh);
+    return mesh;
+  };
   const cape = (c, stripes) => {
-    upper.add(B(0.06, 1.15, 0.95, c, -0.31, 0.2, 0));
-    if (stripes) stripes.forEach((sc, i) => upper.add(B(0.07, 0.14, 0.97, sc, -0.315, 0.62 - i * 0.28, 0)));
+    hang(B(0.06, 1.15, 0.95, c, -0.31, 0.2, 0), 'swayHi');
+    if (stripes) stripes.forEach((sc, i) => hang(B(0.07, 0.14, 0.97, sc, -0.315, 0.62 - i * 0.28, 0), 'swayHi'));
   };
   const pads = (c, size = 0.2) => { for (const z of [-1, 1]) upper.add(Ball(size, c, 0, 0.76, z * (0.4 * L.wide + 0.1))); };
   const shins = (c) => { for (const k of [kneeL, kneeR]) k.add(P(0.145, 0.115, 0.26, c, 0.01, -0.2, 0, 5)); };
@@ -905,8 +915,8 @@ function buildRig(look) {
         const e = B(0.44, 0.04, 0.05, YEL, 0, 0.8, s * 0.7); e.rotation.x = s * 0.4; upper.add(e);
         upper.add(Ball(0.1, PUR, 0, 0.93, s * 0.44));
       }
-      const cape = tx(B(0.05, 1.35, 0.9, 0xffffff, -0.36, 0.12, 0), 'cape'); cape.rotation.z = -0.14; upper.add(cape);
-      for (const s of [-1, 1]) { const wing = tx(B(0.5, 1.3, 0.05, 0xffffff, -0.16, 0.12, s * 0.5), 'cape'); wing.rotation.y = s * 0.45; wing.rotation.z = -0.1; upper.add(wing); }   // the cape wraps round the sides
+      const cape = tx(B(0.05, 1.35, 0.9, 0xffffff, -0.36, 0.12, 0), 'cape'); cape.rotation.z = -0.14; hang(cape, 'swayHi');
+      for (const s of [-1, 1]) { const wing = tx(B(0.5, 1.3, 0.05, 0xffffff, -0.16, 0.12, s * 0.5), 'cape'); wing.rotation.y = s * 0.45; wing.rotation.z = -0.1; hang(wing, 'swayHi'); }   // the cape wraps round the sides
       beltBand(PUR);
       for (const f of [foreL, foreR]) { f.add(P(0.122, 0.112, 0.17, YEL, 0, -0.2, 0, 8)); f.add(B(0.05, 0.1, 0.12, BLK, 0.1, -0.2, 0)); }
       foreL.add(live(Ball(0.2, ORB, 0.03, -0.56, 0, true), ORB));                               // gravity ball in the gauntlet
@@ -990,7 +1000,7 @@ function buildRig(look) {
         if (k === 2) head.add(P(0.47, 0.47, 0.025, GOLD, 0, 0.475, 0, 3));
         head.add(B(0.1, 0.34, 0.12, HAIR, -0.24, 0.12, 0));                                         // ponytail
         upper.add(P(0.16, 0.2, 0.1, COAT, 0, 0.83, 0, 8));
-        for (const s of [-1, 1]) { const tail = B(0.05, 0.75, 0.34, COAT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.12; upper.add(tail); upper.add(B(0.3, 0.06, 0.24, GOLD, 0, 0.84, s * 0.5)); }
+        for (const s of [-1, 1]) { const tail = B(0.05, 0.75, 0.34, COAT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.12; hang(tail, 'swayLo'); upper.add(B(0.3, 0.06, 0.24, GOLD, 0, 0.84, s * 0.5)); }
         foreR.add(B(0.1, 0.26, 0.08, 0x6b4522, 0.02, -0.52, 0)); foreR.add(B(0.07, 0.4, 0.07, 0x4a4a52, 0.07, -0.82, 0)); foreR.add(B(0.09, 0.05, 0.09, GOLD, 0.07, -0.63, 0));   // flintlock
         for (const kn of [kneeL, kneeR]) kn.add(B(0.14, 0.06, 0.2, GOLD, 0.2, -seg + 0.16, 0));
       } else {
@@ -1140,7 +1150,7 @@ function buildRig(look) {
         const pl = B(0.44, 0.08, 0.38, RED, 0, 0.86, s * 0.5); pl.rotation.x = s * 0.35; upper.add(pl);
         const e = B(0.46, 0.05, 0.06, BLK, 0, 0.8, s * 0.7); e.rotation.x = s * 0.35; upper.add(e);
         for (const x of [-0.12, 0.12]) upper.add(Ball(0.06, BLK, x, 0.93, s * 0.5));
-        const tail = tx(B(0.5, 1.05, 0.05, 0xffffff, -0.06, -0.45, s * 0.36), 'thigh'); tail.rotation.x = s * -0.08; upper.add(tail);   // coat tails
+        const tail = tx(B(0.5, 1.05, 0.05, 0xffffff, -0.06, -0.45, s * 0.36), 'thigh'); tail.rotation.x = s * -0.08; hang(tail, 'swayLo');   // coat tails
       }
       const back = tx(B(0.05, 1.1, 0.72, 0xffffff, -0.26, -0.46, 0), 'thigh'); back.rotation.z = -0.14; upper.add(back);
       beltBand(BLK);
@@ -1197,7 +1207,7 @@ function buildRig(look) {
       for (const s of [-1, 1]) {
         upper.add(Ball(0.22, RED, 0, 0.78, s * 0.52)); upper.add(Ball(0.13, YEL, 0, 0.91, s * 0.52)); upper.add(P(0.235, 0.235, 0.04, YEL, 0, 0.7, s * 0.52, 8));
         upper.add(B(0.06, 0.52, 0.09, WHT, 0.255, 0.5, s * 0.21));                              // lapels
-        const tail = B(0.05, 0.8, 0.36, WHT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.14; upper.add(tail);   // coat tails
+        const tail = B(0.05, 0.8, 0.36, WHT, -0.22, -0.3, s * 0.19); tail.rotation.z = -0.14; hang(tail, 'swayLo');   // coat tails
         const hilt = P(0.045, 0.045, 0.5, STEEL, -0.36, 0.62, s * 0.13, 8); hilt.rotation.x = s * 0.5; upper.add(hilt);
         upper.add(Ball(0.06, YEL, -0.36, 0.84, s * 0.25));
       }
@@ -1224,7 +1234,7 @@ function buildRig(look) {
       head.add(B(0.07, 0.08, 0.06, L.skin, 0.245, 0.2, 0));
       upper.add(P(0.17, 0.21, 0.12, ORG, 0, 0.84, 0, 8));
       for (const s of [-1, 1]) {
-        const tail = tx(B(0.05, 1.0, 0.36, 0xffffff, -0.2, -0.42, s * 0.19), 'arm'); tail.rotation.z = -0.12; upper.add(tail);   // long studded coat tails
+        const tail = tx(B(0.05, 1.0, 0.36, 0xffffff, -0.2, -0.42, s * 0.19), 'arm'); tail.rotation.z = -0.12; hang(tail, 'swayLo');   // long studded coat tails
         upper.add(tx(B(0.26, 0.6, 0.05, 0xffffff, -0.12, -0.26, s * 0.38), 'arm'));
         upper.add(B(0.07, 0.56, 0.1, ORG2, 0.25, 0.5, s * 0.2));
       }
@@ -1284,7 +1294,7 @@ function buildRig(look) {
       upper.add(P(0.24, 0.3, 0.2, TAN, 0.02, 0.82, 0, 8)); upper.add(B(0.1, 0.5, 0.16, TAN, 0.24, 0.5, 0.06));                                 // scarf
       for (const s of [-1, 1]) {
         upper.add(B(0.34, 0.07, 0.34, GOLD, 0, 0.86, s * 0.52)); for (let i = 0; i < 4; i++) upper.add(B(0.04, 0.16, 0.04, GOLD, -0.12 + i * 0.08, 0.76, s * 0.68));   // epaulettes with fringe
-        const tail = B(0.05, 0.95, 0.4, COAT, -0.23, -0.38, s * 0.2); tail.rotation.z = -0.13; upper.add(tail); upper.add(B(0.055, 0.05, 0.4, GOLD, -0.3, -0.84, s * 0.2));
+        const tail = B(0.05, 0.95, 0.4, COAT, -0.23, -0.38, s * 0.2); tail.rotation.z = -0.13; hang(tail, 'swayLo'); hang(B(0.055, 0.05, 0.4, GOLD, -0.3, -0.84, s * 0.2));
         upper.add(B(0.3, 0.46, 0.05, COAT, -0.1, -0.2, s * 0.4 * L.wide)); upper.add(B(0.31, 0.05, 0.055, GOLD, -0.1, -0.42, s * 0.4 * L.wide));      // short hip flaps, so the legs show
       }
       beltBand(0x6a2a2a);
@@ -1825,6 +1835,12 @@ export function poseRig(r, name, t, p = 0) {
   r.armL.rotation.z = J.aL; r.armR.rotation.z = J.aR; r.armL.rotation.x = J.abL; r.armR.rotation.x = -J.abR;
   r.foreL.rotation.z = J.eL; r.foreR.rotation.z = J.eR;
   r.legL.rotation.z = J.lL; r.legR.rotation.z = J.lR; r.kneeL.rotation.z = J.kL; r.kneeR.rotation.z = J.kR;
+  if (r.swayHi || r.swayLo) {
+    // cloth trails behind: further back the longer the stride and the harder the lean, with a flutter on top
+    const stride = Math.abs(J.lL - J.lR), back = Math.min(0.5, 0.02 + stride * 0.3 + Math.max(0, -J.lean - 0.15) * 0.4), flap = Math.sin(t * 8) * (0.025 + stride * 0.09);
+    if (r.swayHi) r.swayHi.rotation.z = -(back + flap);
+    if (r.swayLo) r.swayLo.rotation.z = -(back * 1.2 + Math.sin(t * 8 - 0.9) * (0.03 + stride * 0.1));
+  }
   if (r.wingL) { const w = J.wing; r.wingR.rotation.set(0, -0.3 * w, -(0.05 + 0.95 * w)); r.wingL.rotation.set(0, 0.3 * w, -(0.05 + 0.85 * w)); }
 }
 

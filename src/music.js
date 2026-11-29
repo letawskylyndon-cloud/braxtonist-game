@@ -50,8 +50,8 @@ const JINGLES = {
   over: { bpm: 80, wave: 'triangle', notes: [[64, 0, 1], [62, 1, 1], [60, 2, 1], [57, 3, 2.5], [45, 3, 2.5]] },
 };
 
-let ctx = null, out = null, noise = null, muted = false, pending, cur = null, tempo = 1, ducked = 1;
-const level = () => (muted ? 0 : 0.6 * ducked);
+let ctx = null, out = null, noise = null, muted = false, pending, cur = null, tempo = 1, ducked = 1, vol = 1;
+const level = () => (muted ? 0 : 0.6 * ducked * vol);
 const setOut = () => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); };
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
@@ -65,6 +65,7 @@ export function initMusic(audio) {
 }
 export const musicState = () => ({ track: cur ? cur.name : null, step: cur ? cur.step : 0, tempo, level: level(), running: !!ctx && ctx.state === 'running' });      // for the test scripts
 export function muteMusic(v) { muted = v; setOut(); }
+export function musicVolume(v) { vol = v; setOut(); }
 export function duck(on) { ducked = on ? 0.35 : 1; setOut(); }                // quieter behind the pause menu
 export function musicTempo(k) { tempo = k; }                                  // an angry boss speeds it up
 
