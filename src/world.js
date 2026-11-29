@@ -1,0 +1,136 @@
+// Level geometry: floors, backdrops, enemy spawners, breakables and hazard props.
+import * as THREE from 'three';
+import { B, Ball, M } from './models.js';
+import { rand, pick, mkTex, speckle, plane, glow, sun } from './kit.js';
+import { buildCity, CITY_BREAK } from './city.js';
+import { buildFactory, FACTORY_BREAK } from './factory.js';
+import { buildShip, SHIP_BREAK } from './ship.js';
+import { buildBeach, BEACH_BREAK } from './beach.js';
+import { buildSeafront, SEAFRONT_BREAK } from './seafront.js';
+
+const FLOORS = {
+  asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
+  road: (g, w, h) => { speckle(g, w, h, '#5a5d66'); g.fillStyle = '#e8e8e8'; g.fillRect(8, 30, 28, 3); },
+  metal: (g, w, h) => {
+    speckle(g, w, h, '#5b6068'); g.strokeStyle = '#3a3e45'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
+    g.fillStyle = '#8a9099'; for (const [x, y] of [[5, 5], [w - 7, 5], [5, h - 7], [w - 7, h - 7]]) g.fillRect(x, y, 2, 2);
+  },
+  planks: (g, w, h) => {
+    speckle(g, w, h, '#8a5a2e');
+    for (let y = 0; y < h; y += 8) {
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, w, 1);
+      g.fillRect(((y * 7) % w), y, 1, 8);
+      if ((y / 8) % 3 === 0) { g.fillStyle = 'rgba(255,220,160,.08)'; g.fillRect(0, y + 1, w, 7); }
+    }
+  },
+  sand: (g, w, h) => speckle(g, w, h, '#e3c88a', 500),
+};
+
+function floorTex(kind, rx, ry) {
+  const t = mkTex('floor-' + kind, 64, 64, FLOORS[kind]);
+  t.repeat.set(rx, ry);
+  return t;
+}
+
+// ---------- breakables ----------
+// parts: [w,h,d,color,x,y,z,glow]
+const BREAK = {
+  car: { hp: 8, r: 1.7, back: true, parts: (c) => [[3.2, 0.7, 1.5, c, 0, 0.6, 0], [1.7, 0.6, 1.3, 0x1c2733, -0.1, 1.2, 0], [0.6, 0.6, 1.6, 0x111111, -1, 0.3, 0], [0.6, 0.6, 1.6, 0x111111, 1, 0.3, 0], [0.1, 0.2, 1.2, 0xfff2a8, 1.6, 0.65, 0, true]] },
+  hydrant: { hp: 2, r: 0.5, parts: () => [[0.36, 0.7, 0.36, 0xd32f2f, 0, 0.35, 0], [0.46, 0.12, 0.46, 0xd32f2f, 0, 0.76, 0], [0.6, 0.14, 0.14, 0xbdbdbd, 0, 0.45, 0]] },
+  tree: { back: true, hp: 4, r: 0.6, parts: () => [[0.3, 1.6, 0.3, 0x6b4a2a, 0, 0.8, 0], [1.4, 1.2, 1.4, 0x2e8b3d, 0, 2.2, 0], [0.9, 0.6, 0.9, 0x38a34a, 0, 3.0, 0]] },
+  trashcan: { hp: 2, r: 0.5, parts: () => [[0.6, 0.9, 0.6, 0x7a8088, 0, 0.45, 0], [0.7, 0.1, 0.7, 0x5a6068, 0, 0.95, 0]] },
+  crate: { hp: 3, r: 0.7, parts: () => [[1, 1, 1, 0xa9793f, 0, 0.5, 0], [1.04, 0.12, 1.04, 0x7a5528, 0, 0.9, 0], [1.04, 0.12, 1.04, 0x7a5528, 0, 0.1, 0]] },
+  pipes: { hp: 4, r: 1.0, parts: () => [[1.9, 0.4, 0.4, 0xb5651d, 0, 0.2, -0.22], [1.9, 0.4, 0.4, 0xb5651d, 0, 0.2, 0.22], [1.9, 0.4, 0.4, 0xc9762a, 0, 0.6, 0]] },
+  cannon: { hp: 6, r: 0.9, parts: () => [[1.5, 0.42, 0.42, 0x1a1a1a, 0.2, 0.7, 0], [1.0, 0.4, 0.7, 0x6b4a2a, -0.1, 0.35, 0], [0.5, 0.5, 0.9, 0x3a2a1a, -0.1, 0.25, 0]] },
+  barrel: { hp: 2, r: 0.55, parts: () => [[0.7, 1.0, 0.7, 0x8a5a2e, 0, 0.5, 0], [0.74, 0.08, 0.74, 0x333333, 0, 0.8, 0], [0.74, 0.08, 0.74, 0x333333, 0, 0.2, 0]] },
+  weaponrack: { hp: 3, r: 0.8, drop: 'power', parts: () => [[1.6, 0.1, 0.4, 0x6b4a2a, 0, 1.3, 0], [0.1, 1.4, 0.4, 0x6b4a2a, -0.75, 0.7, 0], [0.1, 1.4, 0.4, 0x6b4a2a, 0.75, 0.7, 0], [0.07, 1.0, 0.07, 0xd0d6dc, -0.35, 0.7, 0], [0.07, 1.0, 0.07, 0xd0d6dc, 0, 0.7, 0], [0.07, 1.0, 0.07, 0xd0d6dc, 0.35, 0.7, 0]] },
+  treasure: { hp: 3, r: 0.7, drop: 'gold', parts: () => [[1.0, 0.6, 0.7, 0x6b4a2a, 0, 0.3, 0], [0.9, 0.16, 0.6, 0xffd23f, 0, 0.66, 0, true], [0.12, 0.2, 0.74, 0xc9a227, 0, 0.35, 0]] },
+  sandcastle: { hp: 2, r: 0.7, parts: () => [[1.2, 0.5, 1.2, 0xd4b06a, 0, 0.25, 0], [0.7, 0.5, 0.7, 0xd4b06a, 0, 0.75, 0], [0.3, 0.4, 0.3, 0xd4b06a, 0, 1.2, 0], [0.04, 0.3, 0.04, 0x333333, 0, 1.5, 0], [0.2, 0.12, 0.02, 0xd32f2f, 0.1, 1.6, 0]] },
+  umbrella: { back: true, hp: 2, r: 0.6, parts: (c) => [[0.08, 2.0, 0.08, 0xeeeeee, 0, 1, 0], [1.9, 0.14, 1.9, c, 0, 2.05, 0], [1.0, 0.14, 1.0, 0xffffff, 0, 2.15, 0]] },
+  bike: { hp: 4, r: 0.9, parts: () => [[1.3, 0.35, 0.3, 0x8a1c1c, 0, 0.65, 0], [0.55, 0.55, 0.14, 0x111111, -0.6, 0.28, 0], [0.55, 0.55, 0.14, 0x111111, 0.6, 0.28, 0], [0.08, 0.5, 0.6, 0xbdbdbd, 0.5, 0.95, 0]] },
+  phonebooth: { back: true, hp: 5, r: 0.6, parts: () => [[0.9, 2.2, 0.9, 0xc62828, 0, 1.1, 0], [0.92, 1.0, 0.6, 0x9fd8ff, 0, 1.4, 0, true], [1.0, 0.14, 1.0, 0x8e1c1c, 0, 2.25, 0]] },
+  busstop: { back: true, hp: 5, r: 1.1, parts: () => [[2.2, 0.1, 0.9, 0x3d6fa5, 0, 2.2, 0], [0.1, 2.2, 0.1, 0x8a9099, -1, 1.1, 0], [0.1, 2.2, 0.1, 0x8a9099, 1, 1.1, 0], [1.6, 0.12, 0.4, 0x8a5a2e, 0, 0.5, 0], [2.0, 1.2, 0.05, 0x9fd8ff, 0, 1.4, -0.4]] },
+};
+const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
+
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK, SEAFRONT_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+
+function makeBreakable(kind, x, z) {
+  const def = BREAK[kind];
+  let g = new THREE.Group(), colors = [], extra = {};
+  const color = pick(CAR_COLORS);
+  if (def.build) ({ mesh: g, colors, ...extra } = def.build(color, z));
+  else for (const [w, h, d, c, px, py, pz, glow] of def.parts(color)) { g.add(B(w, h, d, c, px, py, pz, !!glow)); colors.push(c); }
+  g.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) o.castShadow = true; });
+  g.position.set(x, 0, z);
+  return { kind, x, z, hp: def.hp, maxHp: def.hp, r: def.r, drop: def.drop, mesh: g, colors, shake: 0, ...extra };
+}
+
+// ---------- themes ----------
+const THEMES = {
+  city: buildCity,
+
+  factory: buildFactory,
+
+  ship: buildShip,
+
+  beach: buildBeach,
+
+  seafront: buildSeafront,
+};
+
+function makeSpawner(scene, x, W) {
+  const z = -4.9;
+  scene.add(B(2.6, 3.0, 1.0, W.doorColor, x, 1.5, z));
+  scene.add(B(1.7, 2.3, 1.04, 0x050505, x, 1.15, z));
+  scene.add(B(2.8, 0.3, 1.1, W.signColor, x, 3.15, z, true));
+  scene.add(B(0.3, 0.3, 0.1, 0xff2222, x - 1.05, 2.6, z + 0.52, true));
+  scene.add(B(0.3, 0.3, 0.1, 0xff2222, x + 1.05, 2.6, z + 0.52, true));
+}
+
+export function buildWorld(scene, level) {
+  const W = {
+    length: 142, zMin: -3.4, zMax: 3.6, doorZ: -4.4,
+    gaps: [], steamXs: [], boats: [], blocked: [], arenas: [], breakables: [],
+    doorColor: 0x555555, signColor: 0xffffff,
+    lights: [], anim: [], sunOff: [-6, 12, 2.5], vans: false, spawner: null, steamPipes: [], fx: null, camX: 0,
+  };
+  for (let i = 0; i < 6; i++) {
+    const cx = 20 + 22 * i;
+    const type = i === 2 ? 'mid' : i === 5 ? 'boss' : 'mook';
+    W.arenas.push({ cx, type, spawnX: type === 'mook' ? cx + rand(-4, 4) : null });
+  }
+  THEMES[level.theme](scene, W, level);
+
+  // the "4 spawners" that bring the enemies in
+  for (const a of W.arenas) if (a.spawnX !== null) { (W.spawner || makeSpawner)(scene, a.spawnX, W); W.blocked.push(a.spawnX); }
+
+  // breakables
+  const used = [];
+  const free = (x, z, r) => used.every((u) => Math.abs(u.x - x) > r + u.r + 0.4 || Math.abs(u.z - z) > 1.2)
+    && W.blocked.every((b) => Math.abs(b - x) > r + 1.6 || z > -1.5)
+    && !W.gaps.some(([a, b]) => x > a - 1 && x < b + 1 && z > 1);
+  for (const a of W.arenas) {
+    const n = a.type === 'mook' ? 4 : 2;
+    const kinds = (W.breakFor && W.breakFor(a)) || level.breakables;      // a stage can say what suits a particular arena
+    for (let i = 0, tries = 0; i < n && tries < 40 && kinds.length; tries++) {
+      const kind = pick(kinds);
+      const def = BREAK[kind];
+      const x = a.cx + rand(-9.5, 9.5);
+      const z = def.back || Math.random() < 0.7 ? rand(-3.1, -2.2) : rand(2.4, 3.2);
+      if (!free(x, z, def.r)) continue;
+      used.push({ x, z, r: def.r });
+      const b = makeBreakable(kind, x, z);
+      scene.add(b.mesh);
+      W.breakables.push(b);
+      i++;
+    }
+  }
+
+  W.zMaxAt = (x) => (W.gaps.some(([a, b]) => x > a && x < b) ? 4.8 : W.zMax);
+  let clock = 0;
+  W.update = (dt) => { clock += dt; for (const b of W.boats) b.prop.rotation.z += dt * 18; for (const f of W.anim) f(clock, dt); };
+  return W;
+}
+
+export { Ball };

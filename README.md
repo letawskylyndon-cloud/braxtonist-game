@@ -1,1 +1,81 @@
-# braxtonist-game
+# Braxtonist
+
+A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
+The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard, and so are the Flying Evil Shark Robot and the finale. The HUD, title screen, character select and story cards are done too; a play-through on a phone is the last step.
+
+## Play
+
+Any static file server works (ES modules don't load from `file://`):
+
+```
+npm start        # or: python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+| Action  | Keyboard            | Touch |
+| ------- | ------------------- | ----- |
+| Move    | WASD / arrows       | drag on the left side |
+| Attack  | J or Z (tap for a 3-hit combo) | HIT |
+| Heavy attack | Hold attack through a hit | Hold HIT |
+| Running attack | Attack after running for half a second | Run, then HIT |
+| Jump attack | Attack in the air | JUMP, then HIT |
+| Jump    | Space or X (flyers: press again / hold to glide) | JUMP |
+| Special | K or C (costs power) | SPCL |
+| Super   | L or V (needs POWER MAX) | SUPER |
+| Pause / mute | P / M          | II |
+
+Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter, `&arena=5` jumps to the final boss of that stage. `?select` opens character select and `?card=robbery` previews one story card (the names are in the `CARDS` table in `src/main.js`).
+
+## Enemy attacks
+
+Regular enemies are getting two extra attacks each, stage by stage (stages 1 and 2 are done: bikers swing a chain and shoulder-tackle, laser bikers fire a three-shot burst and roll away when crowded; robots fire a rocket fist and self-destruct at low health, blaster robots fire a three-way spread and a charged shot). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
+
+## iPhone and home-screen web app
+
+There is no iPhone app file: iPhones only install apps signed through Apple. Instead the web version installs to a phone's home screen. Put the project at a public web address (for example GitHub Pages serving this folder), open it in Safari, tap Share, then "Add to Home Screen". It gets the Braxtonist icon, opens full screen, and works offline after the first visit.
+
+- `manifest.webmanifest` and the tags at the top of `index.html` give it its name, icon and full-screen mode.
+- `sw.js` keeps a copy of every file in the browser. It lists the files by name, so add any new file in `src/` to that list.
+- `icons/` holds the home-screen icons; `fonts/` holds the title font so nothing is fetched from elsewhere.
+
+## Android app
+
+`android/` holds a small wrapper that shows the game full screen in landscape, with every file packed inside so it runs with no connection. Build it with a JDK and the Android SDK (build-tools and a platform):
+
+```
+ANDROID_SDK=/path/to/android-sdk android/build.sh
+```
+
+That writes `Braxtonist.apk` in the project folder, leaving out the home-screen install tags. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
+
+## Screens
+
+- **Title:** the logo over a slow flight down Neon Retro City.
+- **Character select:** the six heroes on lit pedestals. The chosen one steps down and runs through their moves; a side panel shows stats and move names.
+- **Story cards:** each story beat is a posed scene set in the stage it belongs to, with the words on a strip underneath.
+- **HUD:** metal-framed bars with the hero's portrait, flames on the power bar at POWER MAX, a boss bar with the boss's portrait, a small bar over a regular enemy when it is hit, the stage name sliding in, and a clear screen with score, time, hits taken and a rank.
+- **Touch:** round buttons with icons for hit, jump, special and super.
+
+## What's in
+
+- **6 fighters:** The Fish, Necro, T-Train, Gundarax, Motion Man, Yannekinesis, each with a special and a super.
+- **5 stages:** Neon Retro City, Factory, Pirate Ship, Beach, Beachside City. Each has 4 enemy spawners, a mid boss and a final boss.
+- **Breakables and dangers** per stage (falling fire, steam pipes, kraken tentacles, broken rails, tsunami, boat propellers, window lasers).
+- **Finale:** the Flying Evil Shark Robot hovers over the plaza and sends down 5 waves of bots (shown as 5 segments on its bar), with a missile barrage after each: aimed shots from its mouth, or a pattern across the plaza from its wing pods. Then it slams down, the cockpit lifts and Evil Shark jumps out to fight. Once beaten, Evil Shark climbs back in and flies off, the robot goes down in the sea, and Evil Shark bails out and escapes down the storm drain.
+
+## Where things live
+
+- `src/data.js` - characters, enemies, bosses, levels and story text. Start here to rename or rebalance.
+- `src/models.js` - character models, painted texture atlases, outlines and the blended animation system.
+- `src/world.js` - level scenery, spawners and breakables for stages 2 to 4.
+- `src/city.js` - Neon Retro City: storefronts, neon, vans, bikes and detailed props.
+- `src/factory.js` - The Factory: furnaces, conveyor, welding arms, robot dispensers and Nick's control room.
+- `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
+- `src/beach.js` - The Beach: surf and tide, palms, boats, the burning wreck offshore, crab burrows and the rocky point.
+- `src/ui.js` - the painted title logo and the portraits rendered from each character's head.
+- `src/robot.js` - the Flying Evil Shark Robot: hull, jaw, cockpits, fins, missile pods, searchlight.
+- `src/seafront.js` - Beachside City: seafront shops, the afternoon-to-night light change, manholes, window snipers and the plaza.
+- `src/kit.js` - shared stage helpers (textures, ground planes, lights).
+- `src/main.js` - game loop, combat, AI, bosses, hazards and HUD.
+- `vendor/` - three.js r170 (MIT).

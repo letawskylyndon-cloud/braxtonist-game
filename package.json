@@ -1,0 +1,9 @@
+{
+  "name": "braxtonist-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "5-level low-poly 3D beat 'em up",
+  "scripts": {
+    "start": "python3 -m http.server 8000"
+  }
+}
