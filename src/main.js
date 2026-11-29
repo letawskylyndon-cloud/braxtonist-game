@@ -180,6 +180,7 @@ const HINTS = {
 // attacks enemies only use on Hard, two per stage in the same order
 const HARD_HINTS = {
   bottle: 'FIRE BOTTLE: KEEP OFF THE BURNING PATCH', ricochet: 'RICOCHET: IT BOUNCES OFF THE KERB, SO MOVE',
+  magnet: 'MAGNET: STEP OUT OF ITS LANE', mortar: 'MORTAR: LEAVE THE RED RINGS',
 };
 const onHard = () => save.diff === 'hard';
 function hint(key) {
@@ -2297,6 +2298,8 @@ function pickExtra(f, dx, dz) {
     if (type === 'rollbomb' && ax > 1.3 && ax < 7.5 && az < 1.4) ok.push(type);
     if (type === 'bottle' && ax > 2.6 && ax < 8.5 && az < 2.8 && (f.kegCd || 0) < G.time && (G.fireCd || 0) < G.time) ok.push(type);
     if (type === 'ricochet' && ax > 2.4 && ax < f.def.keep + 4 && az > 0.7 && (f.kegCd || 0) < G.time) { if (f.plan || G.forceExtra) return type; continue; }      // for when you have stepped out of its lane
+    if (type === 'magnet' && ax > 2.4 && ax < 7 && az < 0.8 && (f.kegCd || 0) < G.time) ok.push(type);
+    if (type === 'mortar' && ax > 3 && ax < 10 && az < 3.2 && (f.kegCd || 0) < G.time) { if (az > 0.6 && (f.plan || G.forceExtra)) return type; ok.push(type); }      // its answer to you leaving its lane
     if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
     if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
@@ -2920,6 +2923,54 @@ function updateMove(f, dt) {
         if (m.n < 3 && m.t > m.n * 0.2) { m.n++; f.st = 0; enemyShoot(f, D.ranged, D.dmg * 0.55); }
         if (m.t > 0.7) next('idle', 0.4);
       } else if (m.t > 0.4) { done(); f.cd += 0.8; }                    // a longer breather after a burst
+      break;
+    case 'magnet': {
+      // Hard only: holds out a magnet and drags you down its lane into a punch. Step up or down out of the lane, or hit it first.
+      const hx = f.x + f.face * 0.85 * S, hy = f.y + 1.3 * S;
+      if (m.ph === 0) {
+        aim(); f.pose = 'magnet'; f.telegraph = true; f.kegCd = G.time + 6;
+        if (!f.prop) {
+          f.prop = new THREE.Group();
+          f.prop.add(B(0.14, 0.5, 0.16, 0xd0342a, -0.1, 0, 0), B(0.3, 0.13, 0.16, 0xd0342a, 0.1, 0.19, 0), B(0.3, 0.13, 0.16, 0xd0342a, 0.1, -0.19, 0), B(0.12, 0.14, 0.17, 0xdfe6ea, 0.3, 0.19, 0), B(0.12, 0.14, 0.17, 0xdfe6ea, 0.3, -0.19, 0));
+          scene.add(f.prop); sfx('zap');
+        }
+        if (m.t > 0.5) { next('magnet', 1.25); m.hum = 0; }
+      } else if (m.ph === 1) {
+        f.telegraph = true;
+        const e = t && Math.abs(t.z - f.z) < 0.9 && Math.abs(t.x - f.x) < 7.5 && (t.x - f.x) * f.face > 0 ? t : null;
+        if (e && e.state !== 'down' && e.state !== 'dead' && e.state !== 'held') {
+          e.kx = -f.face * 5.2;
+          // crackling line from the magnet to whoever it has hold of
+          const n = 7, ty = e.y + 1.1 * e.scale;
+          for (let i = 1; i < n; i++) { const k = i / n; flash(hx + (e.x - hx) * k, hy + (ty - hy) * k + rand(-0.22, 0.22), f.z + (e.z - f.z) * k, i % 2 ? 0x7ad8ff : 0xffffff, 0.2, { tex: 'soft', life: dt * 1.5 }); }
+          if (Math.random() < 0.5) flash(e.x, ty, e.z, 0x7ad8ff, 1.6, { tex: 'ring', life: 0.2, grow: -0.8 });
+          if (Math.abs(e.x - f.x) < 1.5 * S + e.radius) { next('atk1', 0.35); sfx('swing'); m.punch = true; }
+        }
+        if ((m.hum -= dt) <= 0) { m.hum = 0.3; sfx('zap'); }
+        if (m.ph === 1 && m.t > 1.25) next('idle', 0.6);                // nothing caught: it stands there cooling off
+      } else if (m.punch) {
+        if (!m.did && m.t > 0.1) { m.did = true; for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.abs(e.x - f.x) < 1.9 * S + e.radius && (e.x - f.x) * f.face > -0.3 && Math.abs(e.z - f.z) < 0.9) damage(e, D.dmg * 1.3, f.face, { down: true, knock: 7 }); }
+        if (m.t > 0.5) done();
+      } else if (m.t > 0.6) done();
+      if (f.prop) { f.prop.position.set(hx, hy, f.z); f.prop.rotation.y = f.face > 0 ? 0 : Math.PI; f.prop.visible = m.ph < 2; }
+      break;
+    }
+    case 'mortar':
+      // Hard only: points its blaster at the sky and drops two shells, one on you and one where you are heading
+      if (m.ph === 0) {
+        aim(); f.pose = 'mortar'; f.telegraph = true; f.kegCd = G.time + 7;
+        if (m.t > 0.55 && t) {
+          next('mortar', 0.5); m.n = 0; m.tx = t.x; m.tz = t.z;
+          m.lead = Math.abs(t.vx) > 0.5 ? Math.sign(t.vx) : t.face;
+        }
+      } else if (m.ph === 1) {
+        if (m.n < 2 && m.t > m.n * 0.28) {
+          const x = clamp(m.tx + m.lead * m.n * 2.6, G.minX + 0.8, G.maxX - 0.8), from = [f.x + f.face * 0.3 * S, f.y + 2.5 * S, f.z];
+          strike({ x, z: clamp(m.tz + (m.n ? rand(-0.8, 0.8) : 0), G.world.zMin + 0.4, G.world.zMax - 0.4), r: 1.35, delay: 1.25, dmg: D.dmg * 1.5, hurts: 'player', kind: 'bomb', from, arc: 6.5 });
+          flash(from[0], from[1], from[2], 0xffaa00, 1.2, { life: 0.1 }); sfx('launch'); f.st = 0; m.n++;
+        }
+        if (m.t > 0.9) next('idle', 0.5);
+      } else if (m.t > 0.5) { done(); f.cd += 0.6; }
       break;
     case 'bottle':
       // Hard only: lobs a burning bottle at where you stand, and the street there burns for a few seconds
