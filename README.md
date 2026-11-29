@@ -81,6 +81,7 @@ That writes `Braxtonist.apk` in the project folder, leaving out the home-screen 
 - **Pause menu:** resume, restart stage, how to play, settings, quit to title.
 - **Settings:** music and sound-effect volume, screen shake, flashes, graphics (Low skips the glow, the character-shaped shadows and half the particles), touch button size, and touch buttons on the left for left-handed play. Reached from the pause menu and the stage screen. `OPTS` in `src/main.js`.
 - **Controller:** X hit, A jump, B special, Y super, Start pause, D-pad or left stick to move; in menus A confirms and B goes back.
+- **Game over:** the camera closes in on the fallen hero; the menu offers try again, try again one difficulty lower, or quit to title.
 - **Hit counter:** counts hits in a row and shows the best run on the clear screen. The stage screen shows the best score and time for each stage and difficulty, and has a Reset Progress button.
 
 ## Screens

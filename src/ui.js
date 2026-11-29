@@ -18,12 +18,14 @@ const GLYPHS = {
 const RAMP = ['#fffbe0', '#fff3a0', '#ffe14a', '#ffc21f', '#ff9a1a', '#f0641a', '#c8321a'];
 
 export function paintLogo(canvas, word = 'BRAXTONIST') {
-  const C = 7, GAP = 5, SH = 2, EX = 5, PAD = 6;
+  const C = 7, GAP = 6, SH = 2, EX = 6, PAD = 6, GW = 6;
   const cols = [];                                       // every filled cell as [x, y, row]
   word.split('').forEach((ch, i) => {
-    GLYPHS[ch].forEach((line, r) => { for (let c = 0; c < 5; c++) if (line[c] === '1') cols.push([PAD + i * (5 * C + GAP) + c * C + (6 - r) * SH, PAD + r * C, r]); });
+    // each letter is thickened one cell to the right, so every stroke is two cells wide
+    GLYPHS[ch].forEach((line, r) => { for (let c = 0; c < GW; c++) if (line[c] === '1' || line[c - 1] === '1') cols.push([PAD + i * (GW * C + GAP) + c * C + (6 - r) * SH, PAD + r * C, r]); });
   });
-  canvas.width = PAD * 2 + word.length * (5 * C + GAP) - GAP + 6 * SH + EX; canvas.height = PAD * 2 + 7 * C + EX + 8;
+  canvas.width = PAD * 2 + word.length * (GW * C + GAP) - GAP + 6 * SH + EX; canvas.height = PAD * 2 + 7 * C + EX + 8;
+  canvas.style.width = `calc(var(--px) * ${canvas.width})`;
   const g = canvas.getContext('2d');
   const all = (dx, dy, grow, color) => { g.fillStyle = color; for (const [x, y] of cols) g.fillRect(x + dx - grow, y + dy - grow, C + grow * 2, C + grow * 2); };
   const has = new Set(cols.map(([x, y]) => x + ',' + y));

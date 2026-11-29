@@ -102,6 +102,13 @@ function setMode(m) {
   if ((m === 'help' || m === 'settings') && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
   if (m !== 'play') document.body.dataset.power = '';
   if (m === 'pause') { G.pauseIdx = 0; showPause(); }
+  if (m === 'over') {
+    G.overIdx = 0; G.overT = 0.9; G.overZoom = 0;
+    $('ovstage').textContent = `${G.levelIdx + 1}: ${G.level.name}`; $('ovscore').textContent = String(G.score).padStart(6, '0');
+    const ks = Object.keys(DIFF), at = ks.indexOf(save.diff), easier = $('oveasier');
+    easier.classList.toggle('hide', at <= 0); if (at > 0) easier.textContent = `TRY AGAIN ON ${DIFF[ks[at - 1]].name}`;
+    showOver();
+  }
   // music follows the screen
   if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup') music('title');
   else if (m === 'clear') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
@@ -196,6 +203,16 @@ function beginGame() {
 function showHelp(next) { G.helpNext = next; helpPage(0); setMode('help'); }
 function helpPage(i) { G.helpPage = i; G.helpT = 0.6; $('help1').classList.toggle('hide', i !== 0); $('help2').classList.toggle('hide', i !== 1); }
 
+// ---- game over
+const overItems = () => [...document.querySelectorAll('[data-ov]')].filter((el) => !el.classList.contains('hide'));
+function showOver() { overItems().forEach((el, i) => el.classList.toggle('sel', i === G.overIdx)); }
+function overDo(k) {
+  sfx('ui');
+  if (k === 'quit') { buildTitle(); setMode('title'); return; }
+  if (k === 'easier') { const ks = Object.keys(DIFF); save.diff = ks[Math.max(0, ks.indexOf(save.diff) - 1)]; store(); }
+  G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx);
+}
+
 // ---- the pause menu
 const PM = [...document.querySelectorAll('[data-pm]')];
 function showPause() {
@@ -233,6 +250,7 @@ function wireMenus() {
     Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false }); store();
     G.stageIdx = 0; sfx('break'); showSetup();
   });
+  document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
   $('stback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
@@ -1997,11 +2015,23 @@ function updatePlayer(p, dt) {
 }
 
 // ---------------------------------------------------------------- AI
+// An angry Proberman's two extra probes take turns firing at the hero.
+function probeFire(f, dt) {
+  f.orbitT = (f.orbitT ?? 2.5) - dt;
+  const p = G.player;
+  if (f.orbitT > 0 || !isTarget(p) || f.hidden) return;
+  f.orbitT = 3.2;
+  const g = f.orbit[(f.orbitN = (f.orbitN || 0) + 1) % 2].position, dx = p.x - g.x, dy = p.y + 1 - g.y, dz = p.z - g.z, d = Math.hypot(dx, dy, dz) || 1;
+  shoot({ x: g.x, y: g.y, z: g.z, vx: (dx / d) * 7, vy: (dy / d) * 7, vz: (dz / d) * 7, team: 'enemy', dmg: f.def.dmg * 0.5, color: 0x35ff9a, size: [0.3], ball: true, trail: 0x35ff9a, life: 2.5 });
+  flash(g.x, g.y, g.z, 0x35ff9a, 1.2, { life: 0.12 }); sfx('laser');
+}
+
 // Self-destruct: one robot at a time, and only some robots are the type to do it.
 const willBlow = (f) => f.fuse === undefined && !f.boss && f.team === 'enemy' && hasExtra(f, 'boom') && (f.bomber ??= Math.random() < 0.65 || !!G.forceExtra) && !G.fighters.some((e) => e.fuse !== undefined);
 function lightFuse(f) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); hint('boom'); }
 
 function updateAI(f, dt) {
+  if (f.orbit && f.state !== 'dead') probeFire(f, dt);
   if (f.angry && Math.random() < 0.14) flash(f.x + rand(-0.4, 0.4) * f.scale, f.y + rand(1.2, 2.2) * f.scale, f.z + 0.2, 0xff2a2a, rand(0.4, 0.8), { tex: 'soft', life: 0.3, vy: 1.5 });
   if (f.fuse !== undefined) {
     f.fuse -= dt; f.beep -= dt;
@@ -2403,7 +2433,7 @@ function updateMove(f, dt) {
     }
     case 'chain': {
       // a biker's chain: whirled overhead, then swept low and wide. Jump it.
-      const reach = 2.7, link = (x, y, z) => fx(B(0.24, 0.13, 0.24, 0xc8ccd6, x, y, z), 0.07);
+      const reach = 2.7, link = (x, y, z, i = 0) => fx(B(i % 2 ? 0.2 : 0.3, 0.14, i % 2 ? 0.3 : 0.2, i % 2 ? 0xaab0bc : 0xdfe3ea, x, y, z), dt * 1.5);      // each link lasts exactly one drawn frame, so the chain is solid and leaves no trail
       if (m.ph === 0) {
         aim();
         const dx = t.x - f.x, dz = t.z - f.z;
@@ -2411,12 +2441,12 @@ function updateMove(f, dt) {
         else { const ex = t.x - f.face * reach * 0.6 - f.x, d = Math.hypot(ex, dz) || 1; f.vx = (ex / d) * D.speed * 1.3; f.vz = (dz / d) * D.speed * 1.3; f.pose = 'walk'; }
       } else if (m.ph === 1) {
         f.telegraph = true;
-        for (let i = 0; i < 8; i++) { const a = G.time * 22 - i * 0.42, u = 0.3 + i * 0.15; link(f.x + Math.cos(a) * u, f.y + 2.3 + i * 0.02, f.z + Math.sin(a) * u * 0.6); }
+        for (let i = 0; i < 11; i++) { const a = G.time * 22 - i * 0.2, u = 0.25 + i * 0.13; link(f.x + Math.cos(a) * u, f.y + 2.3 + i * 0.015, f.z + Math.sin(a) * u * 0.6, i); }
         if (Math.random() < 0.25) sfx('swing');
         if (m.t > 0.6) { next('chainswing', 0.45); sfx('swing'); }
       } else {
         const k = clamp(m.t / 0.24, 0, 1), a = 2.3 - k * 3.4;                   // round from the near side, across the front, to the far side
-        if (k < 1 || m.t < 0.3) for (let i = 1; i <= 9; i++) { const u = (i / 9) * reach; link(f.x + f.face * Math.cos(a) * u, f.y + 0.75 - (i / 9) * 0.25, f.z + Math.sin(a) * u); }
+        if (k < 1 || m.t < 0.3) for (let i = 1; i <= 13; i++) { const u = (i / 13) * reach; link(f.x + f.face * Math.cos(a) * u, f.y + 0.75 - (i / 13) * 0.25, f.z + Math.sin(a) * u, i); }
         if (!m.did && m.t > 0.12) {
           m.did = true;
           flash(f.x + f.face * reach * 0.6, f.y + 0.6, f.z + 0.1, 0xd8dce6, 3.4, { tex: 'arc', life: 0.16, grow: 0.25, rot: -0.2 * f.face, flip: f.face });
@@ -3655,7 +3685,12 @@ function frame(now) {
       }
       break;
     case 'over':
-      if (input.any()) { G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx); }
+      G.overT -= dt; G.overZoom = Math.min(1, G.overZoom + dt * 0.7);
+      if (G.overT <= 0) {
+        const items = overItems(), step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
+        if (step) { G.overIdx = (G.overIdx + step + items.length) % items.length; sfx('ui'); showOver(); }
+        if (input.any()) overDo(items[G.overIdx].dataset.ov);
+      }
       break;
   }
   input.endFrame();
@@ -3672,6 +3707,7 @@ function frame(now) {
     let zoom = 0, fx = G.camX, fy = 1.25;
     if (G.cine) { const c = G.cine; c.t += dt; zoom = Math.min(0.45, Math.sin(Math.min(1, c.t / c.dur) * Math.PI) * 0.9); fx = c.f.x; fy = 1.1 + 0.6 * c.f.scale + Math.min(3, c.f.y) * 0.6; if (c.t >= c.dur) G.cine = null; }
     if (G.zoomOn) { zoom = 1; fx = G.zoomOn.x; fy = 1.5; }      // close-up used when checking animations
+    if (G.mode === 'over') { const k = G.overZoom; zoom = 0.7 * k * k * (3 - 2 * k); fx = G.player.x; fy = 2.4; }             // closes in on the fallen hero
     if (G.mode === 'clear') { G.clearZoom = Math.min(1, G.clearZoom + dt * 1.2); zoom = 0.8 * G.clearZoom * G.clearZoom * (3 - 2 * G.clearZoom); fx = G.player.x; fy = 2.5; }   // framed low so the banner does not cover the hero
     const cx = G.camX + (fx - G.camX) * zoom * 0.85;
     camera.fov = 38 - 15 * zoom; camera.updateProjectionMatrix();
