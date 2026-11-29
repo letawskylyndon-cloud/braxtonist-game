@@ -73,6 +73,7 @@ That writes `Braxtonist.apk` in the project folder, leaving out the home-screen 
 
 ## Music, saving and difficulty
 
+- **Sound effects:** `src/sfx.js`. Each enemy weapon has its own sound, metal enemies ring when hit, and each hero has a sound for their special (`sp_` + hero id) and super (`su_` + hero id).
 - **Music:** `src/music.js` plays chiptune tracks made live in the browser, with no audio files: one per stage, plus title, cutscene and boss themes, and short jingles for a clear and for game over. Each track is written as data (chords, a bass pattern, drums and one-bar motifs for the tune). The boss theme speeds up when a boss gets angry.
 - **Saving:** which stages have been beaten, the best rank on each, the chosen difficulty, the sound setting and which tips have been shown are kept in the browser's local storage under `braxtonist-save-1`. Clearing that key resets everything. `?unlock` in the address opens every stage for one visit.
 - **Stage and difficulty:** after picking a hero you choose a stage (beaten stages and the next one are open) and Easy, Normal or Hard. The numbers behind each are in `DIFF` in `src/main.js`.

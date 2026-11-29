@@ -1489,7 +1489,12 @@ const POSE = {
     T.aL = T.aR = 0.95; T.eL = T.eR = 0.5; T.headZ = 0.75;
     return 34;
   },
-  'train:victory'(T, t) { T.aL = T.aR = 0.35; T.eL = T.eR = 1.55; T.abL = T.abR = 0.8; T.y = Math.sin(t * 2.2) * 0.015; T.lean = 0.1; T.twist = -0.65; T.headY = -0.45; T.lL = 0.18; T.lR = -0.16; T.kL = T.kR = -0.05; return 10; },
+  'train:victory'(T, t) {         // one fist on the hip, the other pulling an imaginary whistle cord: toot toot
+    const s = Math.max(0, Math.sin(t * 6));
+    T.aR = 2.75; T.eR = 0.3 + s * 1.1; T.abR = 0.75; T.aL = -0.15; T.eL = 2.0; T.abL = 1.0;
+    T.y = s * 0.05; T.lean = 0.08; T.twist = -0.35; T.headY = -0.45; T.headZ = 0.08 + s * 0.06; T.lL = 0.18; T.lR = -0.16; T.kL = T.kR = -0.05;
+    return 16;
+  },
 
   // ---- Gundarax: upright and floating on boot jets. Beam sword slashes, then a jet-boosted cross slash.
   'gundarax:idle'(T, t) {

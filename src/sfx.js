@@ -32,6 +32,8 @@ function hiss(dur, vol = 0.2, freq = 1200) {
   s.connect(f).connect(g).connect(fx); s.start(t); s.stop(t + dur);
 }
 
+const later = (ms, fn) => setTimeout(() => ctx && !muted && fn(), ms);
+
 const SOUNDS = {
   swing: () => hiss(0.08, 0.06, 3000),
   hit: () => { hiss(0.1, 0.25, 900); tone('square', 180, 60, 0.1, 0.1); },
@@ -52,6 +54,28 @@ const SOUNDS = {
   splash: () => hiss(0.5, 0.25, 2600),
   whistle: () => { tone('sine', 1700, 2700, 0.28, 0.1); setTimeout(() => ctx && tone('sine', 2700, 1900, 0.3, 0.1), 260); },
   beep: () => tone('square', 1250, 1250, 0.05, 0.05),
+  // enemy weapons each have their own voice
+  zap: () => { tone('square', 1500, 500, 0.1, 0.07); tone('sawtooth', 700, 250, 0.12, 0.04); },
+  gun: () => { hiss(0.09, 0.3, 2400); tone('square', 220, 70, 0.08, 0.1); },
+  bubble: () => { tone('sine', 300, 720, 0.14, 0.12); later(70, () => tone('sine', 520, 980, 0.08, 0.07)); },
+  thunk: () => { tone('square', 150, 50, 0.1, 0.14); hiss(0.07, 0.2, 800); },
+  coin: () => { tone('square', 1320, 1320, 0.05, 0.06); later(50, () => tone('square', 1760, 1760, 0.09, 0.06)); },
+  fwoosh: () => { hiss(0.35, 0.22, 900); tone('sawtooth', 160, 70, 0.3, 0.05); },
+  clang: () => { tone('square', 820, 760, 0.07, 0.07); tone('triangle', 1240, 1180, 0.12, 0.06); hiss(0.05, 0.18, 4000); },      // hitting metal
+  chain: () => { for (let i = 0; i < 4; i++) later(i * 28, () => tone('square', 1900 - i * 160, 1500 - i * 160, 0.03, 0.045)); hiss(0.14, 0.1, 5000); },
+  // each hero's special (sp_) and super (su_)
+  sp_fish: () => { hiss(0.3, 0.2, 1400); tone('sine', 520, 180, 0.28, 0.1); },
+  su_fish: () => { hiss(1.1, 0.3, 700); tone('sine', 70, 150, 1.0, 0.25); later(250, () => hiss(0.8, 0.2, 2200)); },
+  sp_necro: () => { tone('triangle', 620, 150, 0.4, 0.13); for (let i = 0; i < 4; i++) later(120 + i * 45, () => tone('square', 900 + i * 90, 700, 0.03, 0.04)); },
+  su_necro: () => { for (const f of [147, 175, 220]) tone('sawtooth', f, f * 0.97, 1.0, 0.06); for (let i = 0; i < 8; i++) later(i * 70, () => tone('square', 800 + (i % 3) * 200, 600, 0.03, 0.04)); },
+  sp_train: () => { tone('square', 130, 60, 0.12, 0.16); hiss(0.18, 0.25, 1000); },
+  su_train: () => { for (const f of [440, 554]) tone('square', f, f, 0.5, 0.07); later(560, () => { for (const f of [440, 554]) tone('square', f, f, 0.8, 0.07); }); for (let i = 0; i < 7; i++) later(i * 130, () => hiss(0.09, 0.14, 900)); },
+  sp_gundarax: () => { tone('sawtooth', 1600, 400, 0.12, 0.08); later(90, () => tone('sawtooth', 1800, 500, 0.12, 0.08)); },
+  su_gundarax: () => { tone('sawtooth', 200, 1400, 0.5, 0.1); for (let i = 0; i < 8; i++) later(450 + i * 70, () => tone('square', 1700, 600, 0.06, 0.06)); },
+  sp_motion: () => { [660, 880, 1100, 1320].forEach((f, i) => later(i * 35, () => tone('square', f, f, 0.05, 0.07))); },
+  su_motion: () => { tone('square', 300, 2400, 0.7, 0.09); later(650, () => { tone('sawtooth', 1800, 300, 0.5, 0.1); hiss(0.4, 0.18, 3500); }); },
+  sp_yann: () => { tone('sine', 220, 90, 0.2, 0.2); later(180, () => tone('sine', 90, 260, 0.25, 0.16)); },
+  su_yann: () => { tone('sine', 60, 110, 1.1, 0.28); for (const f of [660, 990, 1320]) later(300, () => tone('triangle', f, f * 1.02, 0.8, 0.04)); },
   ui: () => tone('square', 520, 780, 0.08, 0.07),
 };
 

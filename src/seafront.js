@@ -459,6 +459,9 @@ export function buildSeafront(scene, W) {
     W.dark = dark;
     tri(scene.background, k, ...K.bg); scene.fog.color.copy(scene.background);
     tri(amb.color, k, ...K.amb); amb.intensity = 1.7 - 0.3 * k;
+    const low = smooth(0, 0.62, k);                                                                 // how far the sun has dropped
+    W.sunOff = [-6 - 6 * low, 12 - 8.6 * low, 2.5]; W.sunMoves = true; W.shadowK = 1 - 0.6 * smooth(0.6, 1, k);
+    sunL.position.set(W.sunOff[0], W.sunOff[1], W.sunOff[2]);
     tri(sunL.color, k, ...K.sun); sunL.intensity = 2.1 - 0.9 * k; fillL.color.copy(sunL.color); fillL.intensity = sunL.intensity * 0.4;
     tri(tmp, k, ...K.face); for (const f of faces) f.color.copy(tmp);
     tri(seaM.color, k, ...K.sea); streaks.material.opacity = 0.3 - 0.18 * k; skT.offset.x = t * 0.006;

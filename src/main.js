@@ -793,7 +793,7 @@ function loadLevel(i) {
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
   G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry');
   G.world = buildWorld(scene, G.level);
-  setShadowDir(G.world.sunOff);
+  setShadowDir(G.world.sunOff); CAST.opacity = 0.42;
   G.world.fx = FXAPI;
   for (const b of G.world.breakables) { const sh = new THREE.Mesh(CIRCLE, SHADOW); sh.rotation.x = -Math.PI / 2; sh.position.set(b.x + 0.2, 0.03, b.z); sh.scale.set(b.r * 1.3, b.r * 0.7, 1); scene.add(sh); }
   // three movable lights follow the camera and take on the nearest street lamps and neon signs
@@ -1175,6 +1175,7 @@ function kill(t, dirx) {
   }
 }
 
+const METAL = ['robot', 'gorilla', 'croc', 'crocboss', 'shark', 'nick', 'prober'];        // these ring when hit
 function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
@@ -1186,7 +1187,7 @@ function damage(t, dmg, dirx, o = {}) {
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
   if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
-  if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx('hit');
+  if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx(METAL.includes(t.def.look.kind) ? 'clang' : 'hit');
   if (t.hp <= 0 && willBlow(t)) { t.hp = 1; lightFuse(t); return true; }       // the finishing blow sets it off instead
   if (t.hp <= 0) { kill(t, dirx); return true; }
   if (t.boss) {
@@ -1485,12 +1486,14 @@ function shoot(o) {
   return s;
 }
 
+const SHOT_SFX = { laser: 'laser', bolt: 'zap', bigbolt: 'zap', orb: 'zap', probe: 'zap', bullet: 'gun', pellet: 'gun', shell: 'gun', bubble: 'bubble', harpoon: 'thunk', fire: 'fwoosh', coin: 'coin' };
 function enemyShoot(f, kind, dmg, vz = 0) {
   const k = SHOTS[kind];
   const x = f.x + f.face * 0.9 * f.scale, y = f.y + 1.15 * f.scale;
-  return shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
+  const shot = shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
   flash(x, y, f.z, k.color, 0.9, { life: 0.1 });
-  sfx('shoot');
+  sfx(SHOT_SFX[kind] || 'shoot');
+  return shot;
 }
 
 function updateShots(dt) {
@@ -1928,9 +1931,9 @@ function updatePlayer(p, dt) {
     else if (input.pressed('attack')) { if (p.runT >= 0.45) heroMove(p, M.run); else startAttack(p, 0); }
     else if (input.pressed('special')) {
       const cost = c.id === 'motion' ? 20 : 25;
-      if (G.power >= cost) { G.power -= cost; SPECIAL[c.id](p); } else sfx('ui');
+      if (G.power >= cost) { G.power -= cost; SPECIAL[c.id](p); sfx('sp_' + c.id); } else sfx('ui');
     } else if (input.pressed('super')) {
-      if (G.power >= 100) { G.power = 0; sfx('super'); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); } else sfx('ui');
+      if (G.power >= 100) { G.power = 0; sfx('su_' + c.id); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); } else sfx('ui');
     }
   } else if (p.state === 'air') {
     if (c.fly) {
@@ -2443,7 +2446,7 @@ function updateMove(f, dt) {
         f.telegraph = true;
         for (let i = 0; i < 11; i++) { const a = G.time * 22 - i * 0.2, u = 0.25 + i * 0.13; link(f.x + Math.cos(a) * u, f.y + 2.3 + i * 0.015, f.z + Math.sin(a) * u * 0.6, i); }
         if (Math.random() < 0.25) sfx('swing');
-        if (m.t > 0.6) { next('chainswing', 0.45); sfx('swing'); }
+        if (m.t > 0.6) { next('chainswing', 0.45); sfx('chain'); }
       } else {
         const k = clamp(m.t / 0.24, 0, 1), a = 2.3 - k * 3.4;                   // round from the near side, across the front, to the far side
         if (k < 1 || m.t < 0.3) for (let i = 1; i <= 13; i++) { const u = (i / 13) * reach; link(f.x + f.face * Math.cos(a) * u, f.y + 0.75 - (i / 13) * 0.25, f.z + Math.sin(a) * u, i); }
@@ -3465,7 +3468,7 @@ function updateHazards(dt) {
     if (G.hzN % 2 === 0) { W.tideWant = 1; G.tsu = 1.9; banner('THE TIDE IS GOING OUT...', '', 1.5); sfx('warn'); G.hzT = 9; }
   } else if (kind === 'laser') {
     // a shark sniper leans out of an upstairs window, takes aim, and fires down at the street
-    const want = p.x + rand(-2, 2), sx = W.sniperAt ? W.sniperAt(want, 1.2) : want;
+    const want = p.x + rand(-2, 2), sx = W.sniperAt ? W.sniperAt(want, 1.2) : want; if (W.sniperAt) G.sniperT = 2.7;
     strike({ x: sx, hw: 0.5, z1: 4, delay: 1.2, dur: 0.25, dmg: 12, kind: 'laser' });
     G.hzT = rand(8, 12);   // window snipers are rare
   }
@@ -3578,6 +3581,7 @@ function updatePlay(dt) {
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
   W.camX = G.camX; W.heroX = G.player.x;
+  if (W.sunMoves) { setShadowDir(W.sunOff); CAST.opacity = 0.42 * W.shadowK; }      // late in the day the shadows stretch, then fade
   if (W.alarm) W.alarm.intensity = 0.9 + 0.6 * Math.sin(G.time * 7);          // the factory alarm, once Nick has hit it
   if (W.flyover) { W.flyover = false; sfx('flyover'); G.shake = Math.max(G.shake, 0.18); }
   if (W.burn !== undefined) {
@@ -3712,7 +3716,8 @@ function frame(now) {
     const cx = G.camX + (fx - G.camX) * zoom * 0.85;
     camera.fov = 38 - 15 * zoom; camera.updateProjectionMatrix();
     // in the finale it pulls back and tilts up to take in the robot
-    const F = G.finale, wantLift = F && F.ph !== 'done' && F.ph !== 'duel' && F.ph !== 'board' && !F.gone ? 1 : 0;
+    const F = G.finale, wantLift = F && F.ph !== 'done' && F.ph !== 'duel' && F.ph !== 'board' && !F.gone ? 1 : G.sniperT > 0 ? 0.4 : 0;
+    if (G.sniperT > 0) G.sniperT -= dt;
     G.camLift += (wantLift - G.camLift) * Math.min(1, dt * 1.6);
     const lift = G.camLift * (1 - zoom);
     camera.position.set(cx + sx, 5.3 - 2.0 * zoom + 0.3 * lift + sy, 10.4 - 1.2 * zoom + 2.6 * lift);
