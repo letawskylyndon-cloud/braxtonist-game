@@ -39,6 +39,10 @@ There is no iPhone app file: iPhones only install apps signed through Apple. Ins
 - `sw.js` keeps a copy of every file in the browser. It lists the files by name, so add any new file in `src/` to that list.
 - `icons/` holds the home-screen icons; `fonts/` holds the title font so nothing is fetched from elsewhere.
 
+## One file for computers
+
+Opening `index.html` straight from a folder does not work: browsers refuse to load the game's script files from disk. `tools/single-file.sh` packs everything into one `Braxtonist.html` that does open from disk with a double-click, with no web server and no connection. It needs esbuild (`npm install esbuild`). The file is not kept in git.
+
 ## Android app
 
 `android/` holds a small wrapper that shows the game full screen in landscape, with every file packed inside so it runs with no connection. Build it with a JDK and the Android SDK (build-tools and a platform):
