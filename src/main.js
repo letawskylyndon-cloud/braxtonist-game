@@ -81,7 +81,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a) };      // handles for the test scripts
+G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -338,7 +338,7 @@ function loadLevel(i) {
   G.menu = null;
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
-  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; $('boss').classList.remove('waves');
+  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry');
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff);
   G.world.fx = FXAPI;
@@ -370,7 +370,8 @@ function loadLevel(i) {
 
 const css = (c) => '#' + c.toString(16).padStart(6, '0');
 const HUD = { score: null, lives: null };
-function bossFace(url, name) { $('bface').style.backgroundImage = `url(${url})`; $('bossname').textContent = name; G.bossGhost = 1; }
+function bossFace(url, name) {
+  $('boss').classList.remove('angry'); $('bface').style.backgroundImage = `url(${url})`; $('bossname').textContent = name; G.bossGhost = 1; }
 
 // Each hero's basic attacks. Timing, damage and the extra effect that fires on the hit.
 const COMBOS = {
@@ -1548,6 +1549,7 @@ function updatePlayer(p, dt) {
 
 // ---------------------------------------------------------------- AI
 function updateAI(f, dt) {
+  if (f.angry && Math.random() < 0.14) flash(f.x + rand(-0.4, 0.4) * f.scale, f.y + rand(1.2, 2.2) * f.scale, f.z + 0.2, 0xff2a2a, rand(0.4, 0.8), { tex: 'soft', life: 0.3, vy: 1.5 });
   if (f.fuse !== undefined) {
     f.fuse -= dt; f.beep -= dt;
     // a red ring under it shows how far the blast will reach, filling as the fuse burns down
@@ -1697,6 +1699,7 @@ function think(f, dt) {
     setState(f, 'hurt', 0.6);
     return;
   }
+  if (f.boss && f.def.anger && !f.angry && f.hp < f.maxHp * 0.5 && f.y <= 0 && !G.anger) { startAnger(f); return; }
   if (f.boss) {
     if (f.def.taunt && !f.taunted) { f.taunted = true; startMove(f, 'taunt'); return; }      // shows off once before the fight
     if (f.cd <= 0) { startMove(f); return; }
@@ -1758,13 +1761,81 @@ function pickExtra(f, dx, dz) {
   return ok.length && (f.plan || G.forceExtra) ? pick(ok) : null;
 }
 
+// ---- boss anger: at half health the fight stops for a moment, the boss shows its temper, then comes back faster with a new move
+const ANGER = {
+  // beats its chest, eyes burn red, steam bursts from its back
+  gorilla(f, t) {
+    const S = f.scale, hx = f.x + f.face * 0.35 * S, hy = f.y + 2.05 * S;
+    if (t < 2.1 && Math.floor(t / 0.26) !== Math.floor((t - 0.017) / 0.26)) { sfx('hit'); G.shake = Math.max(G.shake, 0.12); flash(f.x + f.face * 0.5 * S, f.y + 1.45 * S, f.z + 0.3, 0xffffff, 1.3, { life: 0.1 }); }
+    flash(hx, hy, f.z + 0.3, 0xff2a2a, 0.5 + Math.min(1, t) * 0.5, { tex: 'soft', life: 0.06 });
+    if (t > 0.9 && Math.random() < 0.6) steam(f.x - f.face * 0.7 * S, f.y + rand(1.5, 2.2) * S, f.z, 2);
+  },
+  // snaps both shotguns shut, then the fuses on its back catch
+  tribomb(f, t) {
+    const S = f.scale;
+    for (const [at, side] of [[0.5, -1], [0.95, 1]]) if (t >= at && t - 0.017 < at) { sfx('ui'); sfx('hit'); spark(f.x + f.face * 0.9 * S, f.y + 1.4 * S, f.z + side * 0.35, false, 0xffe14a); }
+    if (t > 1.3) {
+      if (t - 0.017 <= 1.3) sfx('special');
+      for (let i = 0; i < 2; i++) part(f.x - f.face * 0.35 * S + rand(-0.3, 0.3), f.y + rand(1.5, 2.2) * S, f.z + rand(-0.4, 0.4), pick([0xffd23f, 0xff8a1a, 0xff5a1a]), rand(-0.6, 0.6), rand(1.5, 4), 0, rand(0.08, 0.16), 0.4, true, 0);
+    }
+  },
+};
+
+function startAnger(f) {
+  f.angry = true; f.move = null; setState(f, 'move'); f.pose = f.def.anger.pose || 'taunt'; f.dur = 3; f.st = 0; f.vx = f.vz = f.kx = 0;
+  f.face = Math.sign(G.player.x - f.x) || f.face;
+  G.anger = { f, t: 0, did: false };
+  G.cine = { t: 0, dur: 3.0, f };
+  $('banner').classList.add('hide'); G.bannerT = 0;
+  sfx('warn');
+  // whatever was in the air is wiped, so the fight restarts cleanly
+  for (const sh of G.shots) scene.remove(sh.mesh);
+  G.shots = [];
+  for (const st of G.strikes) { scene.remove(st.mark); if (st.prop) scene.remove(st.prop); }
+  G.strikes = [];
+}
+
+function updateAnger(dt) {
+  const A = G.anger, f = A.f, D = f.def;
+  A.t += dt; f.st += dt; f.anim += dt;
+  if (ANGER[D.anger.fx]) ANGER[D.anger.fx](f, A.t, dt);
+  if (!A.did && A.t > 2.2) {
+    A.did = true;
+    G.white = 0.85; G.shake = 0.7; sfx('roar');
+    banner(`${D.name} IS ANGRY!`, '', 1.8);
+    $('boss').classList.add('angry');
+    groundRing(f.x, f.z, 0xff2a2a, 9, 0.5); flash(f.x, f.y + 1.4 * f.scale, f.z, 0xff5a4a, 6, { tex: 'ring', life: 0.4, grow: 2 });
+    // regular enemies are thrown clear
+    for (const e of G.fighters) if (e.team === 'enemy' && !e.boss && isTarget(e)) { setState(e, 'down'); e.kx = (Math.sign(e.x - f.x) || 1) * 8; e.vy = 6; e.y = 0.01; }
+  }
+  if (A.t >= 3.0) {
+    G.anger = null;
+    D.cd *= 0.72; D.speed *= 1.18; D.moves = [...D.moves, D.anger.move, D.anger.move];      // faster, and the new move comes up often
+    G.player.invuln = Math.max(G.player.invuln, 0.8);
+    startMove(f, D.anger.move);
+  }
+}
+
+// a ridge of dust that runs along the ground the whole depth of the street: it has to be jumped
+function shockwave(x, dir, dmg, team) {
+  const z0 = G.world.zMin - 0.4, z1 = G.world.zMax + 0.5, hit = new Set();
+  let lx = x, gone = 0;
+  G.emitters.push({ life: 1.25, tick(dt) {
+    lx += dir * 9 * dt; gone += 9 * dt;
+    const h = 0.55 * Math.max(0.25, 1 - gone / 12);
+    fx(B(0.14, h, z1 - z0, 0xf2e6c8, lx, h / 2, (z0 + z1) / 2, true), 0.034);
+    for (let i = 0; i < 4; i++) part(lx, 0.1, rand(z0, z1), pick([0xc9b89a, 0xe8dcc0, 0x9a9388]), rand(-1, 1) - dir * 2, rand(2, 5), 0, rand(0.1, 0.22), 0.4);
+    for (const e of G.fighters) if (e.team !== team && isTarget(e) && !hit.has(e) && Math.abs(e.x - lx) < 0.45 && e.y < 0.45) { hit.add(e); damage(e, dmg, dir, { down: true, knock: 5 }); }
+  } });
+}
+
 function startMove(f, forced) {
   let m = forced || pick(f.def.moves);
   if (!forced && m === f.lastMove) m = pick(f.def.moves);
   if (m === 'summon' && G.fighters.filter((e) => e.team === 'enemy' && e.alive).length > 3) m = 'swing';
   if (!forced) f.lastMove = m;
   setState(f, 'move');
-  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' };
+  f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' || m === 'leapslam' };
   f.pose = 'walk';
 }
 
@@ -1861,6 +1932,38 @@ function updateMove(f, dt) {
       } else if (m.t > 0.4) done();
       break;
     }
+    case 'leapslam':
+      // angry Robot Gorilla: a leap right across the arena, and a shockwave each way from where it lands. Leave the ring, then jump.
+      if (m.ph === 0) {
+        aim(); f.pose = 'crouch'; f.telegraph = true;
+        if (!m.to && m.t > 0.35 && t) { m.to = [clamp(t.x, G.minX + 1, G.maxX - 1), clamp(t.z, G.world.zMin + 0.4, G.world.zMax - 0.4)]; strike({ x: m.to[0], z: m.to[1], r: 2.3, delay: 1.1, dmg: D.dmg * 1.3, hurts: 'player', kind: 'slam' }); }
+        if (m.t > 0.7 && m.to) { m.from = [f.x, f.z]; next('air', 0.75); sfx('jump'); dust(f.x, f.z, 8); }
+      } else if (m.ph === 1) {
+        const k = clamp(m.t / 0.75, 0, 1);
+        f.x = lerp(m.from[0], m.to[0], k); f.z = lerp(m.from[1], m.to[1], k); f.y = Math.sin(k * Math.PI) * 4.6 + 0.01; f.vy = 0;
+        if (k >= 1) {
+          f.y = 0; next('crouch', 0.7); G.shake = Math.max(G.shake, 0.7); dust(f.x, f.z, 14);
+          shockwave(f.x, 1, D.dmg, f.team); shockwave(f.x, -1, D.dmg, f.team);
+        }
+      } else if (m.t > 0.7) done();
+      break;
+    case 'carpet':
+      // angry Tri Bomb: both guns empty into the sky and a row of bombs comes down across the whole street, with gaps to stand in
+      if (m.ph === 0) { aim(); f.pose = 'aim'; f.telegraph = true; if (m.t > 0.6) {
+        next('super', 0.4); m.fired = 0; m.list = [];
+        const cx = G.arena ? G.arena.cx : f.x, dir = Math.random() < 0.5 ? 1 : -1;
+        for (let i = 0; i < 6; i++) for (const z of i % 2 ? [0.2] : [-2.2, 2.6]) m.list.push([cx + dir * (-5.25 + i * 2.1), z]);
+      } }
+      else if (m.ph === 1) {
+        if (m.fired < m.list.length && m.t >= m.fired * 0.13) {
+          const [x, z] = m.list[m.fired], side = m.fired++ % 2 ? -0.4 : 0.4, gx = f.x + f.face * 1.3 * S, gy = f.y + 2.4 * S;
+          f.st = 0; sfx('shoot'); G.shake = Math.max(G.shake, 0.1);
+          flash(gx, gy, f.z + side, 0xffaa22, 1.5, { life: 0.1 }); if (m.fired % 3 === 0) steam(gx, gy, f.z + side, 2);
+          strike({ x, z, r: 1.4, delay: 1.3, dmg: D.dmg, hurts: 'player', kind: 'bomb', from: [gx, gy, f.z + side] });
+        }
+        if (m.fired >= m.list.length && m.t > m.list.length * 0.13 + 0.9) done();
+      }
+      break;
     case 'tailsweep':
       // a croc bot's tail: a full spin that hits all the way round. Back off, or jump it.
       if (m.ph === 0) { aim(); f.pose = 'crouch'; f.telegraph = true; f.rollCd = G.time + 6; if (m.t > 0.5) { next('tailspin', 0.36); sfx('swing'); } }
@@ -2783,6 +2886,12 @@ function updatePlay(dt) {
   G.maxX = (G.arena ? G.arena.cx : next ? next.cx : W.length - 8) + VIEW;
 
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
+  if (G.anger) {
+    updateAnger(dt); updateParts(dt);
+    for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+    W.camX = G.camX; W.heroX = p.x; W.update(dt);
+    return;
+  }
 
   updatePlayer(p, dt);
   for (const f of [...G.fighters]) if (!f.isPlayer && f.alive) updateAI(f, dt);

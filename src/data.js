@@ -83,10 +83,11 @@ export const ENEMIES = {
 };
 
 // moves: swing, whip, charge, shoot, slam, bombs, summon
+// anger: at half health the boss gets angry (see ANGER in main.js for each one's moment) and unlocks `move`
 export const BOSSES = {
-  gorilla:   { name: 'ROBOT GORILLA', taunt: true, hp: 260, speed: 2.4, dmg: 12, range: 1.7, cd: 1.5, score: 2000, moves: ['swing', 'slam', 'charge', 'shoot'], shot: 'shell', shots: 1,
+  gorilla:   { name: 'ROBOT GORILLA', taunt: true, hp: 260, speed: 2.4, dmg: 12, range: 1.7, cd: 1.5, score: 2000, moves: ['swing', 'slam', 'charge', 'shoot'], shot: 'shell', shots: 1, anger: { fx: 'gorilla', move: 'leapslam' },
                look: { kind: 'gorilla', scale: 1.55, skin: 0x3a3438, shirt: 0x26221f, pants: 0x26221f, shoes: 0x1c1a1c, fore: 0x26221f, fistColor: 0x3a3438, wide: 1.5, armLen: 1.3, fist: 1.45, legLen: 0.8 } },
-  tribomb:   { name: 'TRI BOMB', dropIn: true, taunt: true, hp: 360, speed: 2.6, dmg: 13, range: 1.5, cd: 1.4, score: 4000, moves: ['bombs', 'bombs', 'shoot', 'swing', 'flyby'], shot: 'pellet', shots: 5, volleys: 2,
+  tribomb:   { name: 'TRI BOMB', dropIn: true, taunt: true, hp: 360, speed: 2.6, dmg: 13, range: 1.5, cd: 1.4, score: 4000, moves: ['bombs', 'bombs', 'shoot', 'swing', 'flyby'], shot: 'pellet', shots: 5, volleys: 2, anger: { fx: 'tribomb', move: 'carpet' },
                look: { kind: 'tribomb', scale: 1.45, skin: 0x363640, shirt: 0x363640, pants: 0x363640, shoes: 0x1e1e26, fore: 0x363640, fistColor: 0x1e1e26, wide: 1.15 } },
   prober:    { name: 'PROBERMAN', taunt: true, hp: 300, speed: 2.9, dmg: 13, range: 1.6, cd: 1.4, score: 2500, moves: ['shoot', 'probes', 'teleport', 'swing'], shot: 'orb', shots: 3,
                look: { kind: 'prober', scale: 1.5, skin: 0x1c1c20, shirt: 0xdc3a32, pants: 0xdc3a32, shoes: 0xa82420, fore: 0xdc3a32, fistColor: 0x1c1c20, wide: 1.1 } },

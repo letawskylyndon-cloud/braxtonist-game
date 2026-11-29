@@ -31,6 +31,10 @@ Testing shortcuts: `?level=3` starts on stage 3, `&char=0..5` picks the fighter,
 
 Every regular enemy has two extra attacks on top of its basic one (bikers swing a chain and shoulder-tackle, laser bikers fire a three-shot burst and roll away when crowded; robots fire a rocket fist and self-destruct at low health, blaster robots fire a three-way spread and a charged shot; pirates lunge and roll a lit bomb you can bat back, gunners fire a point-blank blunderbuss and lob powder kegs; crabs grab and hold the hero until a button is mashed, and burrow to pop up underneath, bubble crabs float the hero up in a big bubble that can be popped first, and fire a water jet along their lane; croc bots spin a tail sweep and leap to bite, shark bots throw a fin that comes back and drag a laser across the street). The extras are listed per enemy as `extra` in `src/data.js` with the arena where each first appears. At most two regular enemies attack at once (one during a boss fight). `G.forceExtra = 'chain'` in the browser console makes every enemy that has that attack use it, for testing.
 
+## Boss anger
+
+At half health a boss gets angry: the fight freezes for three seconds, the camera pushes in while the boss plays its own moment, the screen flashes, the boss bar turns purple, and the boss comes back faster with one new move. Done so far for stage 1: Robot Gorilla (leap slam with a shockwave each way that has to be jumped) and Tri Bomb (a carpet of bombs across the street with gaps). A boss opts in with an `anger` entry in `src/data.js`; its moment is in `ANGER` in `src/main.js`. `G.test.anger()` in the console drops the current boss to just under half health.
+
 ## iPhone and home-screen web app
 
 There is no iPhone app file: iPhones only install apps signed through Apple. Instead the web version installs to a phone's home screen. Put the project at a public web address (for example GitHub Pages serving this folder), open it in Safari, tap Share, then "Add to Home Screen". It gets the Braxtonist icon, opens full screen, and works offline after the first visit.

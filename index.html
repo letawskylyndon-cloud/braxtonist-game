@@ -58,6 +58,9 @@
   @keyframes lick { to { transform: scaleY(.7); } }
   @keyframes flick { 50% { filter: brightness(1.5); } }
   #boss .bar > i { background: linear-gradient(#ffc0a0, #ff5a3a 30%, #d01c1c 72%, #7a0c14); }
+  /* an angry boss: the bar turns purple */
+  #boss.angry .bar > i { background: linear-gradient(#f3c8ff, #c05af0 30%, #7a1cc0 72%, #3a0c6a); }
+  #boss.angry .name { color: #e08aff; }
   /* the robot's bar: five wave segments */
   #bosssegs { display: none; position: absolute; inset: 0; gap: var(--px); background: #07070d; }
   #boss.waves #bosssegs { display: flex; }
