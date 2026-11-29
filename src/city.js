@@ -390,7 +390,7 @@ export function buildCity(scene, W, level) {
       if (s.mode === 2) k *= Math.sin(t * 9 + s.seed) * Math.sin(t * 23 + s.seed * 2) > 0.25 ? 0.12 : 1;
       s.mat.opacity = k; s.spill.material.opacity = 0.5 * k; s.streak.material.opacity = 0.2 * k;
     }
-    const on = (t * 2.2) % 1 < 0.5;
+    const on = !W.alarmOff && (t * 2.2) % 1 < 0.5;            // the opening scene keeps it quiet until the window goes
     alarm.material.color.setHex(on ? 0xff2020 : 0x4a0a0a);
     if (alarmPool) alarmPool.material.opacity = on ? 0.55 : 0.05;
     alarmLight.power = on ? 1.6 : 0;

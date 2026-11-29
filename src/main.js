@@ -192,12 +192,60 @@ function showSelect() {
 // cast: [who, x offset, z, facing, pose, how far through the pose, { y, sink, v }]. 'hero' is the chosen fighter.
 const HERO_ROW = [[-1.6, -0.6], [0.2, 0.9], [2.1, -1.0], [3.6, 0.7], [-3.2, 1.2], [5.2, -0.4]];
 const CARDS = {
-  robbery: { level: 0, x: 31, cam: [-0.6, 2.7, 10.6], at: [0.4, 1.25, -1.2], fov: 40,
-    cast: [['hero', -3.3, 0.9, 1, 'idle'], ['bikerGun', -0.2, -0.2, -1, 'windup', 0.6, { v: 1 }], ['biker', 1.6, 1.0, -1, 'taunt', 0.5], ['biker', 3.3, -2.0, 1, 'walk', 0, { v: 2 }], ['bikerGun', 4.6, -0.4, -1, 'idle', 0, { v: 0 }]],
+  // An animated card has `shots` (camera set-ups, each ending at time `t`), `dur`, and `act` to move the cast. `cues` say when each caption line appears.
+  robbery: { level: 0, x: 0.7, dur: 10.6, cues: [0, 6.5],
+    shots: [
+      { t: 3.5, cam: [0.4, 2.6, 6.0], cam2: [0.4, 2.3, 4.6], at: [0.2, 1.6, -6.3], fov: 42, focus: 0 },           // the shop front
+      { t: 6.5, cam: [4.4, 1.0, 3.4], cam2: [3.8, 1.0, 2.8], at: [1.0, 2.0, -0.6], fov: 44, focus: 1 },            // low, by the bikers in the road
+      { t: 8.5, cam: [-3.6, 1.6, 6.4], cam2: [-4.0, 1.6, 6.0], at: [-7.0, 1.5, 0.6], fov: 38, focus: -6 },        // the hero arrives
+      { t: 99, cam: [-9.4, 2.5, 3.4], cam2: [-9.0, 2.3, 3.2], at: [0.8, 1.1, -0.4], fov: 40, focus: -3 },          // over the hero's shoulder
+    ],
+    cast: [['biker', -0.9, -6.7, 1, 'idle', 0, { v: 0 }], ['bikerGun', 0.5, -6.7, 1, 'idle', 0, { v: 1 }], ['biker', 1.9, -6.7, 1, 'idle', 0, { v: 2 }], ['hero', -10.5, 0.6, 1, 'walk']],
     setup(W, m) {
-      // loot spilling out of the shop
-      for (let i = 0; i < 7; i++) scene.add(B(0.26, 0.26, 0.08, 0xffd23f, m.def.x + 2.2 + rand(-1.6, 1.6), 0.06, -2.4 + rand(-0.6, 1.4), true).rotateX(Math.PI / 2));
-      scene.add(Ball(0.34, 0x8a6a3a, m.def.x + 3.0, 0.3, -1.2), B(0.2, 0.16, 0.2, 0x6a4a22, m.def.x + 3.0, 0.62, -1.2));
+      const x = m.def.x;
+      // the window, whole for one more second
+      const glassT = mkTex('cut-glass', 64, 32, (g) => { const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, '#fff2c8'); gr.addColorStop(0.5, '#35e0ff'); gr.addColorStop(1, '#2a2038'); g.fillStyle = gr; g.fillRect(0, 0, 64, 32); g.fillStyle = 'rgba(10,8,20,.75)'; for (let i = 0; i < 6; i++) g.fillRect(3 + i * 10, 16 + (i * 5) % 7, 7, 16); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 0, 64, 1); g.fillRect(6, 3, 2, 26); g.fillRect(40, 3, 1, 26); });
+      m.glass = new THREE.Mesh(new THREE.PlaneGeometry(5.55, 1.95), new THREE.MeshBasicMaterial({ map: glassT })); m.glass.position.set(0.66, 1.5, -6.28); scene.add(m.glass);
+      // what they are carrying off
+      m.loot = [0, 2].map((i) => { const g = new THREE.Group(); g.add(B(0.6, 0.34, 0.4, 0x4a3a2a), B(0.5, 0.07, 0.1, 0xff3df2, 0, 0.21, 0.08, true), B(0.4, 0.07, 0.1, 0x35e0ff, 0.04, 0.21, -0.1, true)); scene.add(g); return { g, f: m.cast[i] }; });
+      for (const f of m.cast.slice(0, 3)) f.hidden = true;
+      W.alarmOff = true;
+      m.spots = [[-1.0, -0.9], [0.9, 0.3], [2.6, -1.3]];
+    },
+    act(m, t, dt) {
+      const x = m.def.x, [a, g, c, hero] = m.cast, once = (key, at) => (t >= at && !m[key] ? (m[key] = true) : false);
+      if (once('smash', 1.1)) {
+        scene.remove(m.glass); sfx('break'); sfx('boom'); G.white = 0.35; G.world.alarmOff = false;
+        flash(0.66, 1.5, -6.0, 0xffffff, 4, { life: 0.14 });
+        for (let i = 0; i < 38; i++) part(0.66 + rand(-2.6, 2.6), rand(0.5, 2.5), -6.2, pick([0xbfe6ff, 0xdff4ff, 0x9fd8ff]), rand(-2, 2), rand(0, 5), rand(3, 8), rand(0.06, 0.18), rand(0.7, 1.2), true);
+      }
+      if (t > 1.1 && Math.floor(t / 0.5) !== Math.floor((t - dt) / 0.5) && t < 6.5) sfx('beep');           // the alarm
+      // out through the window one after another, then into the road
+      [a, g, c].forEach((f, i) => {
+        const t0 = 1.35 + i * 0.42, wx = f.x0 ?? (f.x0 = f.x), [sx, sz] = m.spots[i];
+        if (t < t0) return;
+        f.hidden = false;
+        if (t < t0 + 0.45) { const k = (t - t0) / 0.45; f.pose = 'air'; f.st = 0.5; f.x = wx + k * 0.3; f.z = lerp(-6.7, -4.6, k); f.y = 0.9 * (1 - k) + Math.sin(k * Math.PI) * 0.8; f.face = 1; if (once('land' + i, t0 + 0.42)) { dust(f.x, -4.6, 3); sfx('hit'); } }
+        else if (t < t0 + 1.5) { const k = (t - t0 - 0.45) / 1.05; f.y = 0; f.pose = 'walk'; f.x = lerp(wx + 0.3, x + sx - 0.7, k); f.z = lerp(-4.6, sz, k); f.anim += dt * 0.8; f.face = 1; }
+        else if (t < 8.7) { f.x = x + sx - 0.7; f.z = sz; f.y = 0; f.face = 1; f.pose = i === 1 ? (t > 3.9 && t < 5.6 ? 'fireup' : 'idle') : t > 3.7 && t < 6.2 ? 'taunt' : 'idle'; f.st = 0.5; }
+        else { f.face = -1; f.pose = 'windup'; f.st = 0.5; }                                              // they have seen the hero
+      });
+      // three shots into the air
+      for (const [k, at] of [['s1', 4.1], ['s2', 4.55], ['s3', 5.0]]) if (once(k, at)) {
+        const mx = g.x + 0.25, my = 2.5;
+        sfx('laser'); flash(mx, my, g.z, 0xff3355, 1.5, { life: 0.1 });
+        part(mx, my, g.z, 0xff3355, rand(-0.6, 0.6), 22, 0, 0.14, 0.5, true, 0); part(mx, my - 0.3, g.z, 0xffb0c0, 0, 22, 0, 0.09, 0.5, true, 0);
+      }
+      for (const L of m.loot) {
+        const f = L.f, up = f.pose === 'taunt';
+        L.g.visible = !f.hidden; L.g.position.set(f.x + f.face * (up ? 0.1 : 0.5), f.y + (up ? 2.25 + Math.sin(t * 9) * 0.06 : 1.15), f.z + 0.15);
+        if (t > 8.7) L.g.position.set(f.x + 0.6, 0.2, f.z + 0.5);                                         // dropped, to free their hands
+      }
+      if (once('turn', 8.7)) sfx('warn');
+      // the hero walks in under the street lamp and squares up
+      if (t < 6.3) { hero.x = x - 10.5; hero.pose = 'walk'; }
+      else if (t < 8.3) { const k = (t - 6.3) / 2.0; hero.x = lerp(x - 10.5, x - 6.6, k); hero.pose = 'walk'; hero.anim += dt * 0.4; }
+      else { hero.x = x - 6.6; hero.pose = 'idle'; }
     } },
   usb: { level: 0, x: 130, cam: [-0.8, 2.3, 8.8], at: [0.3, 0.95, 0], fov: 38,
     cast: [['hero', -2.4, 0.2, 1, 'idle'], ['tribomb', 2.7, -0.7, -1, 'down', 1]],
@@ -268,6 +316,7 @@ function openCard() {
   $('scount').textContent = S.cards.length > 1 ? `${S.i + 1} / ${S.cards.length}` : '';
   $('slines').innerHTML = c.lines.map((l) => `<p${c.big ? ' class="big"' : ''}>${l}</p>`).join('');
   G.storyT = 0.7;                                   // brief lock so button-mashing does not skip the card
+  $('snext').innerHTML = 'NEXT &#9654;';
   stageSet(def.level);
   const W = G.world;
   for (const b of W.breakables) if (Math.abs(b.x - def.x) < 10) b.mesh.visible = false;
@@ -315,13 +364,30 @@ function updateMenu(dt) {
     });
     camera.fov = 38; camera.position.set(2.75, 2.5, 14.0); camera.lookAt(2.75, 1.2, 0.4);
   } else {
-    const d = m.def, k = Math.min(1, m.t / 10), e = k * (2 - k) * 0.08;      // a slow push-in keeps the still alive
-    W.heroX = d.x; G.camX = d.x;
-    if (d.tick) d.tick(m, dt);
-    camera.fov = d.fov || 34;
+    const d = m.def;
     camera.setViewOffset(RW, RH, 0, Math.round(RH * 0.065), RW, RH);          // centre the picture between the two strips
-    camera.position.set(d.x + d.cam[0] + (d.at[0] - d.cam[0]) * e, d.cam[1] + (d.at[1] - d.cam[1]) * e, d.cam[2] + (d.at[2] - d.cam[2]) * e);
-    camera.lookAt(d.x + d.at[0], d.at[1], d.at[2]);
+    if (d.shots) {
+      // an animated card: the cast is moved by its script and the camera cuts from shot to shot
+      const t = Math.min(m.t, d.dur);
+      d.act(m, t, m.t <= d.dur ? dt : 0);
+      let t0 = 0, sh = d.shots[0];
+      for (const q of d.shots) { sh = q; if (t < q.t) break; t0 = q.t; }
+      const k = clamp((t - t0) / (Math.min(sh.t, d.dur) - t0), 0, 1), e = k * (2 - k), c2 = sh.cam2 || sh.cam, a2 = sh.at2 || sh.at;
+      W.heroX = d.x; G.camX = d.x + (sh.focus || 0);
+      camera.fov = sh.fov || 38;
+      camera.position.set(d.x + lerp(sh.cam[0], c2[0], e), lerp(sh.cam[1], c2[1], e), lerp(sh.cam[2], c2[2], e));
+      camera.lookAt(d.x + lerp(sh.at[0], a2[0], e), lerp(sh.at[1], a2[1], e), lerp(sh.at[2], a2[2], e));
+      const playing = m.t < d.dur;
+      if (m.playing !== playing) { m.playing = playing; $('snext').innerHTML = playing ? 'SKIP &#9654;' : 'NEXT &#9654;'; }
+      if (d.cues) d.cues.forEach((at, i) => { const el = $('slines').children[i]; if (el) el.style.visibility = t >= at ? 'visible' : 'hidden'; });
+    } else {
+      const k = Math.min(1, m.t / 10), e = k * (2 - k) * 0.08;                 // a still: a slow push-in keeps it alive
+      W.heroX = d.x; G.camX = d.x;
+      if (d.tick) d.tick(m, dt);
+      camera.fov = d.fov || 34;
+      camera.position.set(d.x + d.cam[0] + (d.at[0] - d.cam[0]) * e, d.cam[1] + (d.at[1] - d.cam[1]) * e, d.cam[2] + (d.at[2] - d.cam[2]) * e);
+      camera.lookAt(d.x + d.at[0], d.at[1], d.at[2]);
+    }
     if (W.roll) camera.rotateZ(W.roll);
   }
   camera.updateProjectionMatrix();

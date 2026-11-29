@@ -1616,6 +1616,7 @@ const POSE = {
   'biker:chainwind'(T, t) { T.aR = 3.0 + Math.sin(t * 22) * 0.25; T.eR = 0.35; T.abR = 0.3 * Math.cos(t * 22); T.twist = 0.35; T.lean = 0.12; T.aL = 0.7; T.eL = 1.4; T.lL = 0.35; T.kL = -0.5; T.lR = -0.3; T.kR = -0.3; return 30; },
   'biker:chainswing'(T, t, p, sw) { T.aR = 2.6 - p * 2.2; T.eR = 0.2; T.abR = 1.0 - p * 1.8; T.twist = 0.8 - p * 1.6; T.lean = -0.3 * sw - 0.1; T.aL = 0.4; T.eL = 1.6; T.lL = 0.6; T.kL = -0.8; T.lR = -0.5; T.kR = -0.2; T.y = -0.14; return 30; },
   'biker:charge'(T, t) { POSE['biker:walk'](T, t * 2); T.lean = -0.62; T.headZ = 0.4; T.aR = 0.2; T.eR = 2.1; T.abR = -0.3; T.aL = -0.5; T.eL = 0.6; T.y = -0.16; return 24; },
+  'bikergun:fireup'(T, t) { T.aR = 3.0 + Math.sin(t * 30) * 0.05; T.eR = 0.08; T.abR = 0.1; T.aL = 0.6; T.eL = 1.4; T.lean = 0.14; T.headZ = 0.35; T.twist = -0.2; T.lL = 0.35; T.kL = -0.3; T.lR = -0.3; T.kR = -0.2; T.y = -0.05; return 30; },
   'bikergun:tuck'(T) { T.y = -0.42; T.lean = -1.0; T.headZ = -0.5; T.lL = 1.7; T.kL = -2.3; T.lR = 1.7; T.kR = -2.3; T.aL = 1.2; T.eL = 2.0; T.aR = 1.2; T.eR = 2.0; return 30; },
   'bikergun:idle'(T, t) { const b = Math.sin(t * 3); T.y = -0.07 + b * 0.015; T.lean = -0.05; T.aR = 0.35; T.eR = 0.5; T.aL = 0.5; T.eL = 1.2; T.lL = 0.35; T.kL = -0.45; T.lR = -0.3; T.kR = -0.25; T.twist = -0.25; },
   'bikergun:walk'(T, t) { POSE['biker:walk'](T, t); T.aR = 0.5; T.eR = 0.6; T.abR = 0.15; return 26; },

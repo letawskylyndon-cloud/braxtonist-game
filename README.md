@@ -76,6 +76,7 @@ That writes `Braxtonist.apk` in the project folder, leaving out the home-screen 
 - **Title:** the logo over a slow flight down Neon Retro City.
 - **Character select:** the six heroes on lit pedestals. The chosen one steps down and runs through their moves; a side panel shows stats and move names.
 - **Story cards:** each story beat is a posed scene set in the stage it belongs to, with the words on a strip underneath.
+- **Cutscenes:** a story card can instead be a short animated scene with several camera shots (`shots`, `dur` and `act` on its entry in `CARDS`). The opening robbery is the first: the Electro Mart window smashes, bikers jump out with their loot and fire into the air, and the hero walks up. Any button skips it; captions appear in time with the action.
 - **HUD:** metal-framed bars with the hero's portrait, flames on the power bar at POWER MAX, a boss bar with the boss's portrait, a small bar over a regular enemy when it is hit, the stage name sliding in, and a clear screen with score, time, hits taken and a rank.
 - **Touch:** round buttons with icons for hit, jump, special and super.
 
