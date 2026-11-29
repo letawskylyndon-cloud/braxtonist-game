@@ -38,6 +38,16 @@
   .plate { position: absolute; top: 3%; width: 39%; display: flex; gap: calc(var(--px) * 3); align-items: flex-start; }
   .plate .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
   #me { right: 2%; text-align: right; }
+  /* player 2: a smaller plate in the bottom right corner */
+  #p2 { right: 2%; top: auto; bottom: 3%; width: 30%; text-align: right; }
+  #p2 .bar > i, #p2 .bar > u { inset: 0 0 0 auto; }
+  #p2 .face > .pic { box-shadow: inset 0 0 0 var(--px) var(--hero2, #fff); width: calc(var(--px) * 28); height: calc(var(--px) * 28); }
+  #p2 .tagline .small { white-space: nowrap; }
+  #p2name { color: var(--hero2, #fff); text-shadow: .12em .12em 0 #000, -.08em -.08em 0 #000, .08em -.08em 0 #000, -.08em .08em 0 #000; }
+  .plate.down { filter: grayscale(1) brightness(.6); }
+  #coopbtn { position: absolute; left: 3%; top: 12%; font-size: .8em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #coopbtn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
+  #coopkeys { position: absolute; left: 3%; top: 19%; line-height: 1.8; }
   #boss { left: 2%; }
   #me .bar > i, #me .bar > u { inset: 0 0 0 auto; }
   .face { flex: none; }
@@ -257,6 +267,13 @@
         <div class="name" id="bossname"></div>
       </div>
     </div>
+    <div id="p2" class="plate hide">
+      <div class="col">
+        <div class="metal"><div class="bar"><u id="hp2ghost"></u><i id="hp2fill"></i><s></s></div></div>
+        <div class="tagline"><span class="small">PLAYER 2</span><span class="name" id="p2name"></span></div>
+      </div>
+      <div class="face metal"><div id="p2face" class="pic"></div></div>
+    </div>
     <div id="me" class="plate">
       <div class="col">
         <div class="metal"><div class="bar"><u id="hpghost"></u><i id="hpfill"></i><s></s></div></div>
@@ -288,7 +305,9 @@
   </div>
 
   <div id="select" class="layer hide">
-    <div class="heading ink">CHOOSE YOUR HERO</div>
+    <div class="heading ink" id="selhead">CHOOSE YOUR HERO</div>
+    <button class="btn keysonly" id="coopbtn">1 PLAYER</button>
+    <div class="small ink hide" id="coopkeys">P1: WASD MOVE, F HIT, G JUMP, R SPECIAL, T SUPER<br>P2: ARROWS MOVE, K HIT, L JUMP, I SPECIAL, O SUPER<br>OR A CONTROLLER EACH</div>
     <div id="spanel" class="metal"><div class="panel">
       <div class="head"><div class="face metal"><div id="cface" class="pic"></div></div><div><div id="cname"></div><div class="small" id="creal"></div></div></div>
       <p id="cdesc"></p>
@@ -346,6 +365,7 @@
       <kbd>K</kbd><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
       <kbd>L</kbd><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
       <kbd>P</kbd><span>PAUSE</span>
+      <kbd>2 PLAYERS</kbd><span>P1: WASD, F HIT, G JUMP, R SPECIAL, T SUPER. P2: ARROWS, K HIT, L JUMP, I SPECIAL, O SUPER</span>
       <kbd>CONTROLLER</kbd><span>X HIT, A JUMP, B SPECIAL, Y SUPER, START PAUSE</span>
     </div>
     <ul>

@@ -119,7 +119,7 @@ function setMode(m) {
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives' };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
@@ -184,6 +184,8 @@ function hint(key) {
   $('hint').textContent = HINTS[key]; $('hint').classList.remove('hide'); G.hintT = 4.5;
   sfx('ui');
 }
+
+function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 
 // ---- choosing a pet's buff
 function showPet() {
@@ -270,7 +272,8 @@ function wireMenus() {
     el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') { save.buff = B.id; store(); sfx('ui'); showPet(); } });
     $('blist').append(el);
   });
-  $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
+  $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); });
+  $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
 
@@ -288,7 +291,7 @@ function emptyStage() {
   clearScene();
   if (camera.view) camera.clearViewOffset();
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
-  G.player = null; G.finale = null; G.arena = null; G.boss = null; G.cine = null; G.world = null; G.lamps = []; G.shake = 0;
+  G.player = null; G.players = []; G.finale = null; G.arena = null; G.boss = null; G.cine = null; G.world = null; G.lamps = []; G.shake = 0;
 }
 // a stage's scenery with nobody in it
 function stageSet(i) {
@@ -345,11 +348,17 @@ function buildSelect() {
   beam.renderOrder = 5; scene.add(beam);
   const halo = pool(scene, 0, 2.2, -5.1, 4.2, 3.4, 0xffffff, 0.4, true);
   G.menu = { kind: 'select', t: 0, selT: 0, peds, beam, halo };
+  G.pickP = 0;
   showSelect();
 }
 
+// who is choosing a hero right now: player 1, or in a two-player game player 2 after them
+const picking = () => (G.pickP ? G.charIdx2 : G.charIdx);
 function showSelect() {
-  const c = CHARACTERS[G.charIdx], col = RING[c.id];
+  const c = CHARACTERS[picking()], col = RING[c.id];
+  $('selhead').textContent = save.coop ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
+  $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
+  $('coopkeys').classList.toggle('hide', !save.coop);
   $('stage').style.setProperty('--hero', css(col));
   $('cname').textContent = c.name;
   $('creal').textContent = c.real;
@@ -759,8 +768,8 @@ function updateMenu(dt) {
     let t = m.selT % SHOW_T, pose = 'idle', p = 0;
     for (const [n, d] of SHOW) { if (t < d) { pose = n; p = t / d; break; } t -= d; }
     m.peds.forEach((q, i) => {
-      const f = q.f, sel = i === G.charIdx;
-      f.fwd += ((sel ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
+      const f = q.f, sel = i === picking(), taken = save.coop && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
+      f.fwd += ((sel || taken ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
       f.z = f.fwd * 1.5; f.y = 0.3 * (1 - f.fwd) + Math.sin(f.fwd * Math.PI) * 0.3;
       f.pose = sel && f.fwd > 0.9 ? pose : 'idle'; f.st = sel ? p : 0; f.bladeOn = sel && pose !== 'idle';
       const k = sel ? 1 : 0.3;
@@ -819,15 +828,26 @@ function loadLevel(i) {
   G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
   G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.tsu = 0; G.tsuBack = 0;
   G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score;
-  const c = CHARACTERS[G.charIdx];
-  const p = spawnFighter({ ...c }, 'player', 3, 0.5);
-  p.isPlayer = true;
-  if (buff('speed')) p.def.speed *= 1.12;
-  if (buff('claws')) p.def.power *= 1.12;
-  p.combo = COMBOS[c.id] || COMBOS.base;
-  p.ring = flatMesh(TEX.rune, RING[c.id] || 0xffffff, 2.2);
-  scene.add(p.ring);
-  G.player = p;
+  // one hero, or two side by side
+  const picks = save.coop ? [G.charIdx, G.charIdx2 ?? (G.charIdx + 1) % CHARACTERS.length] : [G.charIdx];
+  input.coop = picks.length > 1;
+  G.players = picks.map((ci, i) => {
+    const q = spawnFighter({ ...CHARACTERS[ci] }, 'player', 3 - i * 1.3, 0.5 + i * 1.4);
+    q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input;
+    if (buff('speed')) q.def.speed *= 1.12;
+    if (buff('claws')) q.def.power *= 1.12;
+    q.combo = COMBOS[q.def.id] || COMBOS.base;
+    q.ring = flatMesh(TEX.rune, RING[q.def.id] || 0xffffff, 2.2);
+    scene.add(q.ring);
+    return q;
+  });
+  const p = G.player = G.players[0], c = p.def, p2 = G.players[1];
+  $('p2').classList.toggle('hide', !p2);
+  if (p2) {
+    $('p2name').textContent = p2.def.name; $('stage').style.setProperty('--hero2', css(RING[p2.def.id]));
+    $('p2face').style.backgroundImage = `url(${portrait(renderer, p2.def.look, RING[p2.def.id])})`;
+    G.hp2Ghost = 1;
+  }
   G.camX = 8;
   $('pname').textContent = c.name;
   $('stage').style.setProperty('--hero', css(RING[c.id]));
@@ -1060,7 +1080,7 @@ function levelComplete() {
   setMode('clear');
   G.clearT = 0;
   const p = G.player;
-  if (isTarget(p) && p.y <= 0) { setState(p, 'victory'); p.vx = p.vz = 0; p.face = 1; }
+  for (const q of G.players) if (isTarget(q) && q.y <= 0) { setState(q, 'victory'); q.vx = q.vz = 0; q.face = 1; }
   const secs = Math.round(G.levelT), h = G.hits;
   $('clscore').textContent = String(G.score).padStart(6, '0');
   $('cltime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
@@ -1736,6 +1756,7 @@ function updatePickups(dt) {
   const p = G.player;
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const k = G.pickups[i];
+    const p = G.players.filter(isTarget).sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))[0] || G.player;      // whoever is nearest picks it up
     k.t += dt;
     k.mesh.position.set(k.x, 0.55 + Math.sin(k.t * 4) * 0.12, k.z);
     k.mesh.rotation.y += dt * 3;
@@ -1926,7 +1947,8 @@ const SUPER = {
 };
 
 function updatePlayer(p, dt) {
-  const c = p.def;
+  const c = p.def, input = p.ctl;         // this player's own controls
+  if (p.out) return;
   if (p.shieldT > 0) {
     p.shieldT -= dt;
     p.shield.rotation.y += dt * 2; p.shield.rotation.x = Math.sin(G.time * 1.7) * 0.15;
@@ -2035,7 +2057,11 @@ function updatePlayer(p, dt) {
     p.vx = p.vz = 0;
     if (p.groundT > 1.3) {
       if (G.lives > 0) { G.lives--; p.hp = p.maxHp; p.invuln = 2.5; setState(p, 'getup', 0.3); banner('GET UP!', '', 1); }
-      else if (G.mode === 'play') setMode('over');
+      else if (G.players.some((q) => q !== p && !q.out && q.state !== 'dead')) {
+        // out of lives, but a partner is still standing: sit this arena out
+        p.out = true; p.hidden = true; banner(`${p.def.name} IS DOWN`, 'clear the arena to bring them back', 2.4);
+      }
+      else if (G.mode === 'play' && G.players.every((q) => q.out || (q.state === 'dead' && q.groundT > 1.3))) setMode('over');
     }
   }
 }
@@ -2742,7 +2768,7 @@ function updateMove(f, dt) {
     }
     case 'grab': {
       // a crab's grab: claws wide, then a snap that holds the hero until they mash free
-      const p = G.player;
+      const p = t && t.isPlayer ? t : G.player;
       if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) {
         next('atk1', 0.3); sfx('swing');
         const ex = (p.x - f.x) * f.face;
@@ -3170,7 +3196,7 @@ function updateArenas(dt) {
   const A = G.world.arenas, a = G.arena;
   if (!a) {
     const next = A[G.arenaIdx];
-    if (next && G.player.x >= next.cx - 2) startArena(next);
+    if (next && G.players.some((q) => !q.out && q.x >= next.cx - 2)) startArena(next);
     return;
   }
   a.qT += dt;
@@ -3185,11 +3211,17 @@ function updateArenas(dt) {
   if (a.wave < a.waves.length - 1) { a.wave++; queueWave(a, a.waves[a.wave]); return; }
   // arena cleared
   G.arena = null; G.arenaIdx++;
+  for (const q of G.players) if (q.out) {
+    // a partner who ran out of lives rejoins once the arena is clear
+    const m8 = G.players.find(isTarget) || q;
+    q.out = false; q.hidden = false; q.hp = q.maxHp * 0.5; q.invuln = 2.5; q.x = m8.x - 1; q.z = m8.z; q.y = 0; setState(q, 'getup', 0.3);
+    banner(`${q.def.name} IS BACK!`, '', 1.6);
+  }
   if (a.type !== 'mook') { G.boss = null; $('boss').classList.add('hide'); G.track = G.level.theme; music(G.track); }
   if (a.type === 'boss') {
     if (G.level.usb) { dropPickup('usb', a.cx, 0.5); banner('GRAB THE USB!', '', 2.5); }
     else levelComplete();
-  } else { $('go').classList.remove('hide'); G.player.hp = Math.min(G.player.maxHp, G.player.hp + 10); sfx('pick'); }
+  } else { $('go').classList.remove('hide'); for (const q of G.players) if (isTarget(q)) q.hp = Math.min(q.maxHp, q.hp + 10); sfx('pick'); }
 }
 
 // ---------------------------------------------------------------- level 5 finale: Flying Evil Shark Robot
@@ -3579,13 +3611,16 @@ function updateLamps() {
 function updatePlay(dt) {
   G.time += dt;
   if (G.mode === 'play') G.levelT += dt;
-  const p = G.player, W = G.world, A = W.arenas;
-  // camera + walkable range
+  const W = G.world, A = W.arenas, P = G.players, up = P.filter((q) => !q.out);
+  const p = G.player = P.find(isTarget) || G.player;         // "the player" for anything that needs one target: whoever is still standing
+  // camera + walkable range: it follows the middle of the group
   const next = A[G.arenaIdx];
-  const target = G.arena ? G.arena.cx : clamp(p.x, 8, next ? next.cx : W.length - 8);
+  const mid = up.reduce((a, q) => a + q.x, 0) / (up.length || 1);
+  const target = G.arena ? G.arena.cx : clamp(mid, 8, next ? next.cx : W.length - 8);
   G.camX += (target - G.camX) * Math.min(1, dt * 5);
   G.minX = G.camX - VIEW;
   G.maxX = (G.arena ? G.arena.cx : next ? next.cx : W.length - 8) + VIEW;
+  if (P.length > 1) G.maxX = Math.min(G.maxX, G.camX + VIEW);             // two players cannot leave each other off the screen
 
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
   if (G.anger) {
@@ -3595,7 +3630,7 @@ function updatePlay(dt) {
     return;
   }
 
-  updatePlayer(p, dt);
+  for (const q of P) updatePlayer(q, dt);
   for (const f of [...G.fighters]) if (!f.isPlayer && f.alive) updateAI(f, dt);
   for (const f of G.fighters) if (f.alive) physics(f, dt);
   G.fighters = G.fighters.filter((f) => f.alive);
@@ -3620,7 +3655,13 @@ function updatePlay(dt) {
 
 const SEGS = [...document.querySelectorAll('#bosssegs i')];
 function updateHud() {
-  const p = G.player, hp = clamp(p.hp / p.maxHp, 0, 1), max = G.power >= 100;
+  const p = G.players[0], hp = clamp(p.hp / p.maxHp, 0, 1), max = G.power >= 100, p2 = G.players[1];
+  if (p2) {
+    const h2 = p2.out ? 0 : clamp(p2.hp / p2.maxHp, 0, 1);
+    G.hp2Ghost = h2 >= G.hp2Ghost ? h2 : Math.max(h2, G.hp2Ghost - 0.006);
+    $('hp2fill').style.width = h2 * 100 + '%'; $('hp2ghost').style.width = G.hp2Ghost * 100 + '%';
+    $('p2').classList.toggle('down', !!p2.out); $('me').classList.toggle('down', !!p.out);
+  }
   // the white part of a bar is the health just lost; it drains away a moment after the hit
   G.hpGhost = hp >= G.hpGhost ? hp : Math.max(hp, G.hpGhost - 0.006);
   $('hpfill').style.width = hp * 100 + '%'; $('hpghost').style.width = G.hpGhost * 100 + '%';
@@ -3667,14 +3708,22 @@ function frame(now) {
       if (input.any()) { sfx('ui'); buildSelect(); setMode('select'); }
       break;
     case 'select':
-      if (input.pressed('left')) { G.charIdx = (G.charIdx + CHARACTERS.length - 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
-      if (input.pressed('right')) { G.charIdx = (G.charIdx + 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
-      if (input.any()) { sfx('pick'); openPet(); }
+    {
+      const side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), n = CHARACTERS.length;
+      if (side) { if (G.pickP) G.charIdx2 = (G.charIdx2 + side + n) % n; else G.charIdx = (G.charIdx + side + n) % n; sfx('ui'); showSelect(); }
+      if (input.pressed('special')) toggleCoop();
+      if (input.pressed('pause') && G.pickP) { G.pickP = 0; sfx('ui'); showSelect(); }
+      else if (input.any()) {
+        sfx('pick');
+        if (save.coop && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
+        else openPet();
+      }
       break;
+    }
     case 'pet': {
       const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
       if (step) stepBuff(step);
-      if (input.pressed('pause')) { sfx('ui'); setMode('select'); }
+      if (input.pressed('pause')) { sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); }
       else if (input.any()) { sfx('pick'); openSetup(); }
       break;
     }
