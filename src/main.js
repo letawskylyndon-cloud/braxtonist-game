@@ -1744,6 +1744,10 @@ function pickExtra(f, dx, dz) {
     if (type === 'fist' && ax > 2.2 && ax < 5.6 && az < 0.6) ok.push(type);
     if (type === 'lunge' && ax > 1.6 && ax < 4.2 && az < 0.6) ok.push(type);
     if (type === 'burrow' && ax > 2.8 && ax < 9) ok.push(type);
+    if (type === 'tailsweep' && ax < 2.3 && az < 1.1 && (f.rollCd || 0) < G.time) ok.push(type);
+    if (type === 'leap' && ax > 2.0 && ax < 7.5 && az < 1.6) ok.push(type);
+    if (type === 'finrang' && ax > 2.5 && ax < 7.5 && az < 0.6) ok.push(type);
+    if (type === 'lasersweep' && ax > 2.2 && ax < 8 && az < 3 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'bigbubble' && ax > 2.5 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
     if (type === 'jet' && ax > 1.5 && ax < 8.5 && az < 0.45) ok.push(type);
     if (type === 'rollbomb' && ax > 1.3 && ax < 7.5 && az < 1.4) ok.push(type);
@@ -1855,6 +1859,87 @@ function updateMove(f, dt) {
         for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - x) < 0.6 + e.radius && Math.abs(e.z - f.z) < 0.7 && Math.abs(e.y + 1.1 - y) < 1.3) { m.hit.add(e); damage(e, D.dmg, f.face, { knock: 5 }); }
         if (m.t > fly) { scene.remove(f.prop); f.prop = null; f.rig.foreR.visible = true; sfx('hit'); next('idle', 0.4); }
       } else if (m.t > 0.4) done();
+      break;
+    }
+    case 'tailsweep':
+      // a croc bot's tail: a full spin that hits all the way round. Back off, or jump it.
+      if (m.ph === 0) { aim(); f.pose = 'crouch'; f.telegraph = true; f.rollCd = G.time + 6; if (m.t > 0.5) { next('tailspin', 0.36); sfx('swing'); } }
+      else if (m.ph === 1) {
+        if (!m.did && m.t > 0.12) {
+          m.did = true;
+          groundRing(f.x, f.z, 0x7dff6b, 4.6, 0.3); flash(f.x, f.y + 0.6, f.z, 0xd8ffe0, 4.4, { tex: 'ring', life: 0.2, grow: 0.3 });
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 2.1 * S + e.radius && e.y < 0.7) damage(e, D.dmg, Math.sign(e.x - f.x) || 1, { down: true, knock: 6 });
+        }
+        if (m.t > 0.36) next('crouch', 0.5);
+      } else if (m.t > 0.5) done();
+      break;
+    case 'leap':
+      // a croc bot's leaping bite: it crouches, a ring marks where it will land, then it pounces. Move when it crouches.
+      if (m.ph === 0) {
+        aim(); f.pose = 'crouch'; f.telegraph = true;
+        if (!m.to && m.t > 0.25 && t) m.to = [clamp(t.x, G.minX + 0.5, G.maxX - 0.5), t.z];        // where the target was a moment into the crouch
+        if (m.to) {
+          if (!f.mark) { f.mark = new THREE.Mesh(PLANE, warnMat(0xff2a2a, false)); f.mark.rotation.x = -Math.PI / 2; f.mark.scale.setScalar(2.7); scene.add(f.mark); }
+          f.mark.position.set(m.to[0], 0.05, m.to[1]); f.mark.material.uniforms.p.value = clamp((m.t - 0.25) / 0.95, 0, 1); f.mark.material.uniforms.t.value = G.time;
+        }
+        if (m.t > 0.7 && m.to) { m.from = [f.x, f.z]; next('pounce', 0.5); sfx('jump'); }
+      } else if (m.ph === 1) {
+        const k = clamp(m.t / 0.5, 0, 1);
+        f.x = lerp(m.from[0], m.to[0], k); f.z = lerp(m.from[1], m.to[1], k); f.y = Math.sin(k * Math.PI) * 2.3 + 0.01; f.vy = 0;
+        f.face = m.to[0] >= m.from[0] ? 1 : -1;
+        if (f.mark) { f.mark.material.uniforms.p.value = clamp((0.45 + m.t) / 0.95, 0, 1); f.mark.material.uniforms.t.value = G.time; }
+        if (k >= 1) {
+          f.y = 0; if (f.mark) { scene.remove(f.mark); f.mark = null; }
+          next('crouch', 0.6); sfx('boom'); G.shake = Math.max(G.shake, 0.2); dust(f.x, f.z, 8); groundRing(f.x, f.z, 0xffffff, 3.2, 0.3);
+          flash(f.x + f.face * 0.6, 1.0, f.z, 0xffffff, 1.8, { life: 0.14 });
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && Math.hypot(e.x - f.x, e.z - f.z) < 1.35 + e.radius && e.y < 1.2) damage(e, D.dmg * 1.3, Math.sign(e.x - f.x) || f.face, { down: true, knock: 6 });
+        }
+      } else if (m.t > 0.6) done();
+      break;
+    case 'finrang': {
+      // a shark bot's fin, thrown like a boomerang: it hits on the way out and again on the way back
+      const reach = 6.5, fly = 1.35;
+      if (m.ph === 0) { aim(); f.pose = 'windup'; f.telegraph = true; if (m.t > 0.5) { next('atk1', 3); sfx('swing'); } }
+      else if (m.ph === 1) {
+        if (!f.prop) {
+          f.prop = new THREE.Group();
+          for (const a of [0, 2.2]) { const fin = P(0.01, 0.26, 0.85, 0xe0a81c, 0, 0, 0, 4); fin.scale.z = 0.22; fin.rotation.x = Math.PI / 2; const arm = new THREE.Group(); arm.add(fin); fin.position.z = 0.38; arm.rotation.y = a; f.prop.add(arm); }
+          f.prop.add(Ball(0.12, 0xf2f2f2));
+          scene.add(f.prop);
+        }
+        const k = clamp(m.t / fly, 0, 1), u = Math.sin(k * Math.PI) * reach, x = f.x + f.face * (0.8 + u), y = f.y + 1.05 * S, z = f.z + Math.sin(k * Math.PI * 2) * 0.5;
+        f.prop.position.set(x, y, z); f.prop.rotation.y = G.time * 26;
+        if (Math.random() < 0.5) flash(x, y, z, 0xffe9a0, 0.6, { tex: 'arc', life: 0.1 });
+        if (k > 0.5 && !m.back) { m.back = true; m.hit.clear(); }                                 // turning for home: it can hit the same hero again
+        for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - x) < 0.55 + e.radius && Math.abs(e.z - z) < 0.75 && Math.abs(e.y + 1.0 - y) < 1.2) { m.hit.add(e); damage(e, D.dmg * 0.9, k < 0.5 ? f.face : -f.face, { knock: 3 }); }
+        if (k >= 1) { scene.remove(f.prop); f.prop = null; sfx('pick'); next('idle', 0.4); }
+      } else if (m.t > 0.4) done();
+      break;
+    }
+    case 'lasersweep': {
+      // a shark bot drags its laser along the ground, right across the street. It cannot be sidestepped: jump it.
+      const far = 8.5, speed = 7.5, z0 = G.world.zMin - 0.4, z1 = G.world.zMax + 0.5;
+      if (m.ph === 0) { if (!m.aimed) { m.aimed = true; aim(); m.dir = f.face; f.kegCd = G.time + 7; } }
+      f.pose = 'windup';
+      if (m.ph < 2) {
+        const tt = m.ph === 0 ? 0 : m.t, lx = f.x + m.dir * (1.2 + tt * speed);
+        if (!f.prop) {
+          f.prop = new THREE.Group();
+          f.prop.add(B(0.14, 0.08, z1 - z0, 0xff2a2a, 0, 0.1, (z0 + z1) / 2, true), B(0.4, 0.03, z1 - z0, 0xff8a6a, 0, 0.05, (z0 + z1) / 2, true), B(0.05, 0.05, 1, 0xff2a2a, 0, 0, 0, true));
+          scene.add(f.prop);
+        }
+        f.prop.position.set(lx, 0, 0);
+        // the beam from its wrist down to the line
+        const beam = f.prop.children[2], wx = f.x + m.dir * 0.8 * S - lx, wy = f.y + 1.2 * S, len = Math.hypot(wx, wy);
+        beam.position.set(wx / 2, wy / 2, f.z); beam.scale.set(len, 0.07, 0.07); beam.rotation.z = Math.atan2(wy, wx);
+        const live = m.ph === 1;
+        f.prop.children[0].visible = live || Math.floor(G.time * 12) % 2 === 0; f.prop.children[1].visible = live;       // blinks as a warning, then burns
+        if (live) {
+          if (Math.random() < 0.7) part(lx, 0.1, rand(z0, z1), Math.random() < 0.5 ? 0xff8a1a : 0xffe14a, rand(-1, 1), rand(1, 4), rand(-1, 1), 0.06, 0.3, true);
+          for (const e of G.fighters) if (e.team !== f.team && isTarget(e) && !m.hit.has(e) && Math.abs(e.x - lx) < 0.4 && e.y < 0.5) { m.hit.add(e); damage(e, D.dmg * 1.1, m.dir, { knock: 3, stun: 0.4 }); }
+          if (m.t * speed > far) { scene.remove(f.prop); f.prop = null; next('idle', 0.5); }
+        } else { f.telegraph = true; if (m.t > 0.75) { next('windup', 2); sfx('laser'); } }
+      } else if (m.t > 0.5) done();
       break;
     }
     case 'grab': {

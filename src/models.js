@@ -1778,6 +1778,8 @@ const POSE = {
   'evilshark:taunt'(T, t) { const s = Math.sin(t * 14); T.aR = 3.05; T.eR = 0.05; T.aL = 0.9; T.eL = 1.9; T.abL = 0.6; T.lean = 0.2; T.headZ = -0.3 + s * 0.08; T.y = Math.abs(s) * 0.03; T.lL = 0.3; T.lR = -0.3; T.kL = T.kR = -0.3; return 30; },
 
   // ---- Croc Bots: hunched and prowling, head thrust forward. The attack is both claws snapping shut like jaws.
+  'croc:tailspin'(T, t, p) { T.spin = p * Math.PI * 2; T.y = -0.3; T.lean = -0.35; T.aL = T.aR = 0.9; T.eL = T.eR = 1.2; T.abL = T.abR = 0.9; T.lL = 0.6; T.kL = -1.0; T.lR = -0.3; T.kR = -0.7; return 40; },
+  'croc:pounce'(T) { T.lean = -0.75; T.headZ = 0.5; T.aL = T.aR = 1.9; T.eL = T.eR = 0.2; T.abL = T.abR = -0.3; T.lL = -0.5; T.kL = -0.9; T.lR = -0.8; T.kR = -0.5; T.y = 0; return 30; },
   'croc:idle'(T, t) { const b = Math.sin(t * 3.2); T.y = -0.14 + b * 0.02; T.lean = -0.28; T.headZ = 0.22 + b * 0.05; T.aL = T.aR = 0.5; T.eL = 0.9 + b * 0.1; T.eR = 0.9 - b * 0.1; T.abL = T.abR = 0.45; T.lL = 0.55; T.kL = -0.8; T.lR = -0.3; T.kR = -0.6; },
   'croc:walk'(T, t) { const s = Math.sin(t * 10); T.lL = s * 0.6; T.lR = -s * 0.6; T.kL = -(0.4 + 0.5 * Math.max(0, -s)); T.kR = -(0.4 + 0.5 * Math.max(0, s)); T.aL = 0.5 - s * 0.4; T.aR = 0.5 + s * 0.4; T.eL = T.eR = 0.9; T.abL = T.abR = 0.4; T.lean = -0.32; T.headZ = 0.25; T.y = -0.12 + Math.abs(s) * 0.04; T.twist = s * 0.12; return 26; },
   'croc:windup'(T, t) { T.lean = 0.15; T.headZ = 0.3; T.aL = T.aR = 2.3; T.eL = T.eR = 1.2; T.abL = T.abR = 0.7; T.y = -0.06 + Math.sin(t * 30) * 0.01; T.lL = 0.3; T.kL = -0.5; T.lR = -0.4; T.kR = -0.5; return 26; },
