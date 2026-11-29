@@ -1603,6 +1603,7 @@ const POSE = {
   },
 
   // ---- Bikers: street brawlers with a big wound-up haymaker
+  point(T) { T.y = -0.3; T.lL = 0.9; T.kL = -1.6; T.lR = -0.25; T.kR = -1.25; T.lean = -0.08; T.aR = 1.75; T.eR = 0.02; T.aL = 0.3; T.eL = 1.0; T.headZ = 0.2; return 20; },       // on one knee, arm out
   'biker:idle'(T, t) { const b = Math.sin(t * 3.2); T.y = -0.1 + b * 0.015; T.lean = -0.08; T.aL = 0.75; T.eL = 1.45; T.aR = 0.5; T.eR = 1.6 + b * 0.06; T.abL = T.abR = 0.25; T.lL = 0.45; T.kL = -0.6; T.lR = -0.4; T.kR = -0.3; T.twist = -0.2; },
   'biker:walk'(T, t) {
     const s = Math.sin(t * 9.5);
@@ -1747,6 +1748,7 @@ const POSE = {
   'crab:atk1'(T, t, p) { const d = Math.min(1, p * 2.6); T.aR = 3.0 - 2.1 * d; T.eR = 0.5 - 0.4 * d; T.twist = 0.5 - 1.1 * d; T.lean = 0.2 - 0.6 * d; T.y = -0.12 - 0.14 * d; T.aL = -0.4; T.eL = 0.9; T.abL = 0.5; T.lL = 0.8; T.kL = -1.0; T.lR = -0.6; T.kR = -0.4; return 55; },
   // ---- Bubble crabs: claws up by the mouth; they rear back, puff up, then pitch forward to spit
   'crab:hold'(T, t) { const q = Math.sin(t * 24) * 0.06; T.aR = 1.45 + q; T.eR = 0.5; T.aL = 1.45 - q; T.eL = 0.5; T.abL = T.abR = -0.25; T.lean = -0.18; T.y = -0.14; T.roll = q * 0.5; return 30; },
+  'crab:peek'(T, t) { T.y = -0.2; T.aL = T.aR = 0.1; T.eL = T.eR = 0.3; T.abL = T.abR = 0; T.roll = Math.sin(t * 3) * 0.05; return 20; },      // claws tucked: only the eyes show above the sand
   'crabgun:idle'(T, t) { const b = Math.sin(t * 4); T.y = -0.18 + b * 0.02; T.lean = 0.04 + b * 0.03; T.aL = T.aR = 0.5; T.eL = 1.3 + b * 0.25; T.eR = 1.3 - b * 0.25; T.abL = T.abR = 0.3; T.lL = 0.45; T.kL = -0.9; T.lR = -0.4; T.kR = -0.75; T.roll = Math.sin(t * 2) * 0.04; },
   'crabgun:walk'(T, t) { POSE['crab:walk'](T, t); T.aL = T.aR = 0.5; T.eL = T.eR = 1.3; T.abL = T.abR = 0.3; return 30; },
   'crabgun:windup'(T, t) { T.lean = 0.35; T.y = -0.1 + Math.sin(t * 28) * 0.012; T.aL = T.aR = 0.9; T.abL = T.abR = 1.2; T.eL = T.eR = 1.0; T.lL = 0.4; T.kL = -0.7; T.lR = -0.5; T.kR = -0.7; return 24; },

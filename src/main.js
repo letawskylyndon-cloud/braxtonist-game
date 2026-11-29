@@ -81,7 +81,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -188,6 +188,29 @@ function showSelect() {
   if (G.menu && G.menu.kind === 'select') G.menu.selT = 0;
 }
 
+// small helpers for scripting the animated cards
+const kk = (t, a, b) => clamp((t - a) / (b - a), 0, 1);                       // how far through the stretch from a to b
+const pose = (f, name, st = 0) => { f.pose = name; f.st = st; };
+const run = (f, x0, z0, x1, z1, k, dt, rate = 0.5) => { f.x = lerp(x0, x1, k); f.z = lerp(z0, z1, k); f.y = 0; f.pose = 'walk'; f.anim += dt * rate; f.face = x1 >= x0 ? 1 : -1; };
+const cue = (m, t, key, at) => (t >= at && !m['_' + key] ? (m['_' + key] = true) : false);       // true once, when the scene reaches `at`
+
+// the sewer under the plaza: a brick tunnel with a channel of glowing slime, built below ground for the ending
+function sewerTunnel(x) {
+  const brick = mkTex('cut-brick', 64, 64, (g) => {
+    g.fillStyle = '#141a18'; g.fillRect(0, 0, 64, 64);
+    for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) { g.fillStyle = ['#1f2a26', '#24302b', '#1a2420'][(i + j * 2 + 9) % 3]; g.fillRect(i * 16 + (j % 2) * 8 + 1, j * 8 + 1, 14, 6); }
+    g.fillStyle = 'rgba(125,255,107,.10)'; for (let i = 0; i < 6; i++) g.fillRect((i * 23) % 64, 40 + (i * 7) % 20, 2, 12);
+  });
+  brick.repeat.set(7, 2);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(14, 3.3, 3.6), new THREE.MeshBasicMaterial({ map: brick, side: THREE.BackSide, fog: false })); box.position.set(x - 1.5, -4.15, -5.2); scene.add(box);
+  scene.add(B(14, 0.05, 1.0, 0x7dff6b, x - 1.5, -5.77, -5.2, true), B(14, 0.06, 1.3, 0x2a5a2a, x - 1.5, -5.78, -5.2));
+  for (const dx of [-6, -2.5, 1, 4]) { const p1 = pool(scene, x + dx, -5.2, -6.96, 1.6, 1.2, 0x7dff6b, 0.22, true); p1.material.fog = false; }
+  scene.add(P(0.16, 0.16, 14, 0x0e1412, x - 1.5, -2.9, -6.6, 8).rotateZ(Math.PI / 2), P(0.1, 0.1, 14, 0x0e1412, x - 1.5, -3.3, -6.7, 8).rotateZ(Math.PI / 2));
+  const l = new THREE.PointLight(0x7dff6b, 5, 9, 1.4); l.position.set(x - 1.5, -4.6, -4.6); scene.add(l);
+  // a shaft of light down from the open drain
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 3.3, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); shaft.position.set(x, -4.15, -5.2); scene.add(shaft);
+}
+
 // ---- story cards: each one is a posed scene set in the stage it belongs to
 // cast: [who, x offset, z, facing, pose, how far through the pose, { y, sink, v }]. 'hero' is the chosen fighter.
 const HERO_ROW = [[-1.6, -0.6], [0.2, 0.9], [2.1, -1.0], [3.6, 0.7], [-3.2, 1.2], [5.2, -0.4]];
@@ -247,61 +270,262 @@ const CARDS = {
       else if (t < 8.3) { const k = (t - 6.3) / 2.0; hero.x = lerp(x - 10.5, x - 6.6, k); hero.pose = 'walk'; hero.anim += dt * 0.4; }
       else { hero.x = x - 6.6; hero.pose = 'idle'; }
     } },
-  usb: { level: 0, x: 130, cam: [-0.8, 2.3, 8.8], at: [0.3, 0.95, 0], fov: 38,
-    cast: [['hero', -2.4, 0.2, 1, 'idle'], ['tribomb', 2.7, -0.7, -1, 'down', 1]],
+  usb: { level: 0, x: 130, dur: 7.6, cues: [0, 4.8],
+    shots: [
+      { t: 2.6, cam: [-0.6, 2.4, 9.4], cam2: [-0.2, 2.2, 8.6], at: [0.6, 1.0, 0], fov: 38 },                 // Tri Bomb goes down
+      { t: 4.8, cam: [1.0, 1.2, 4.8], cam2: [0.6, 1.5, 4.4], at: [-1.4, 1.5, 0.7], fov: 42 },                // the hero picks it up
+      { t: 99, cam: [-1.2, 1.2, 8.0], cam2: [-1.2, 1.5, 7.4], at: [-1.1, 2.6, 0.6], fov: 46 },               // the map opens
+    ],
+    cast: [['hero', -3.4, 0.7, 1, 'idle'], ['tribomb', 2.7, -0.4, -1, 'hurt', 0]],
     setup(W, m) {
-      const u = new THREE.Group(); u.add(B(0.3, 0.6, 0.12, 0xffffff, 0, 0, 0, true), B(0.2, 0.2, 0.1, 0x9aa0a8, 0, 0.4, 0)); u.scale.setScalar(1.3); u.position.set(m.def.x - 0.4, 0.9, 0.9); scene.add(u);
-      const ring = flatMesh(TEX.ring, 0xffffff, 1.6); ring.position.set(m.def.x - 0.4, 0.05, 0.9); scene.add(ring);
-      m.usb = u;
+      m.usb = new THREE.Group(); m.usb.add(B(0.3, 0.6, 0.12, 0xffffff, 0, 0, 0, true), B(0.2, 0.2, 0.1, 0x9aa0a8, 0, 0.4, 0)); m.usb.scale.setScalar(0.9); m.usb.visible = false; scene.add(m.usb);
+      // the map of light: streets, blocks, and the factory marked
+      const tex = mkTex('cut-map', 128, 80, (g) => {
+        g.fillStyle = 'rgba(6,30,44,.72)'; g.fillRect(0, 0, 128, 80);
+        g.strokeStyle = 'rgba(53,224,255,.35)'; g.lineWidth = 1; for (let i = 0; i <= 128; i += 8) { g.beginPath(); g.moveTo(i + 0.5, 0); g.lineTo(i + 0.5, 80); g.stroke(); } for (let j = 0; j <= 80; j += 8) { g.beginPath(); g.moveTo(0, j + 0.5); g.lineTo(128, j + 0.5); g.stroke(); }
+        g.fillStyle = 'rgba(53,224,255,.55)'; for (const [x, y, w, h] of [[6, 10, 14, 10], [26, 8, 10, 16], [8, 30, 18, 8], [34, 34, 12, 12], [10, 52, 12, 14], [30, 56, 16, 10], [56, 12, 10, 10], [58, 48, 12, 18]]) g.fillRect(x, y, w, h);
+        g.strokeStyle = '#ffe14a'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(18, 70); g.lineTo(18, 46); g.lineTo(50, 46); g.lineTo(50, 28); g.lineTo(88, 28); g.stroke(); g.setLineDash([]);
+        g.fillStyle = '#ffffff'; g.fillRect(15, 67, 6, 6);
+        g.fillStyle = '#ff5a4a'; g.fillRect(84, 22, 30, 18); g.fillRect(88, 10, 5, 12); g.fillRect(97, 6, 5, 16); g.fillRect(106, 12, 5, 10); g.fillStyle = '#ffd23f'; for (let i = 0; i < 4; i++) g.fillRect(88 + i * 7, 28, 4, 5);
+        g.fillStyle = '#ffffff'; g.font = 'bold 11px monospace'; g.textAlign = 'center'; g.fillText('FACTORY', 98, 54);
+        g.fillStyle = 'rgba(255,255,255,.07)'; for (let j = 0; j < 80; j += 2) g.fillRect(0, j, 128, 1);
+        g.strokeStyle = '#35e0ff'; g.lineWidth = 2; g.strokeRect(1, 1, 126, 78);
+      });
+      m.map = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.map.visible = false; m.map.renderOrder = 6; scene.add(m.map);
+      m.pin = flatMesh(TEX.ring, 0xff5a4a, 1); m.pin.rotation.x = 0; m.pin.visible = false; m.pin.renderOrder = 7; scene.add(m.pin);
+      m.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.05, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x35e0ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.beam.visible = false; scene.add(m.beam);
     },
-    tick(m) { m.usb.rotation.y = m.t * 2; m.usb.position.y = 0.9 + Math.sin(m.t * 3) * 0.1; if (Math.random() < 0.2) part(m.usb.position.x + rand(-0.3, 0.3), m.usb.position.y, m.usb.position.z, 0xffffff, 0, rand(0.5, 1.5), 0, 0.05, 0.5, true, 0); } },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, tb] = m.cast, u = m.usb;
+      if (t < 0.6) { pose(tb, 'hurt'); tb.anim += dt * 2; } else { pose(tb, 'down', kk(t, 0.6, 0.95)); if (cue(m, t, 'fall', 0.9)) { dust(tb.x, tb.z, 10); sfx('boom'); } }
+      // the stick pops out of him and skids up the road
+      if (t >= 0.75 && t < 2.3) {
+        const k = kk(t, 0.75, 2.3), e = 1 - (1 - k) * (1 - k);
+        u.visible = true; u.position.set(lerp(tb.x - 0.7, x - 1.3, e), 0.16 + Math.abs(Math.sin(k * 10)) * 0.3 * (1 - k), 0.8); u.rotation.set(Math.PI / 2, 0, t * 16 * (1 - k));
+        if (cue(m, t, 'pop', 0.75)) sfx('pick');
+        if (Math.random() < 0.5 * (1 - k)) spark(u.position.x, 0.15, 0.8, false, 0xffe14a);
+      } else if (t >= 2.3 && t < 3.7) { u.position.set(x - 1.3, 0.16, 0.8); u.rotation.set(Math.PI / 2, 0, 0.4); if (Math.random() < 0.2) part(x - 1.3 + rand(-0.3, 0.3), 0.2, 0.8, 0xffffff, 0, rand(0.5, 1.5), 0, 0.05, 0.5, true, 0); }
+      // the hero walks over, picks it up and holds it high
+      if (t < 2.6) pose(hero, 'idle');
+      else if (t < 3.4) run(hero, x - 3.4, 0.7, x - 1.9, 0.75, kk(t, 2.6, 3.4), dt);
+      else if (t < 3.9) pose(hero, 'crouch', 0.5);
+      else { pose(hero, 'victory', 0.5); if (cue(m, t, 'got', 3.9)) { sfx('pick'); flash(hero.x + 0.2, 2.5, 0.9, 0xffffff, 1.6, { life: 0.2 }); } }
+      if (t >= 3.7) { const k = kk(t, 3.7, 4.1); u.position.set(lerp(x - 1.3, hero.x + 0.3, k), lerp(0.16, 2.5, k), lerp(0.8, hero.z + 0.15, k)); u.rotation.set(0, t * 2, 0); }
+      if (t >= 4.8) {
+        const k = kk(t, 4.8, 5.5), s = k * (2 - k);
+        if (cue(m, t, 'map', 4.8)) sfx('special');
+        m.map.visible = m.beam.visible = m.pin.visible = true;
+        m.map.position.set(u.position.x, 2.75 + 1.25 * s, u.position.z); m.map.scale.set(Math.max(0.02, s), Math.max(0.02, s) * (0.96 + Math.sin(t * 30) * 0.02), 1);
+        m.beam.position.set(u.position.x, 2.6 + 0.55 * s, u.position.z); m.beam.scale.set(s, 0.05 + 1.1 * s, s);
+        m.pin.position.set(m.map.position.x + 0.9 * s, m.map.position.y + 0.26 * s, m.map.position.z + 0.02); m.pin.scale.setScalar((0.5 + ((t * 1.6) % 1) * 0.9) * s); m.pin.material.opacity = 1 - ((t * 1.6) % 1) * 0.8;
+        if (Math.floor(t * 1.6) !== Math.floor((t - dt) * 1.6) && k >= 1) sfx('beep');
+      }
+    } },
   factory: { level: 1, x: 40, cam: [-1.0, 2.5, 10.6], at: [0.8, 1.3, -1.0], fov: 40,
     cast: [['hero', -3.2, 0.6, 1, 'idle'], ['robot', 0.6, -0.8, -1, 'walk', 0], ['robotGun', 2.2, 1.0, -1, 'windup', 0.5, { v: 1 }], ['robot', 3.8, -1.6, -1, 'walk', 0, { v: 2 }], ['robot', 5.4, 0.3, -1, 'walk', 0, { v: 1 }]] },
-  nick: { level: 1, x: 130, cam: [-0.4, 2.4, 10.8], at: [0.2, 1.5, -0.6], fov: 40,
-    cast: [['hero', -2.6, 0.4, 1, 'idle'], ['nick', 1.8, -0.2, -1, 'crouch', 0.5]] },
-  boarding: { level: 2, x: 20, cam: [-0.8, 2.5, 10.8], at: [0.8, 1.5, -1.0], fov: 40,
-    cast: [['hero', -3.0, 0.4, 1, 'air', 0.6, { y: 0.9 }], ['pirate', 0.8, -0.4, -1, 'windup', 0.5], ['pirateGun', 2.6, 1.0, -1, 'windup', 0.6, { v: 1 }], ['pirate', 4.2, -1.6, -1, 'taunt', 0.4, { v: 2 }]] },
-  explode: { level: 2, x: 126, cam: [0, 3.0, 13.5], at: [0, 2.0, -2], fov: 42,
-    cast: [['hero', -3.4, 1.6, -1, 'air', 0.3, { y: 1.5 }], [1, -0.6, 2.4, -1, 'air', 0.5, { y: 0.8 }], [2, 2.2, 1.8, -1, 'air', 0.4, { y: 1.9 }]],
-    setup(W) { W.burn = 1; },
-    tick(m, dt) {
-      m.next = (m.next || 0) - dt;
-      if (m.next > 0) return;
-      m.next = rand(0.12, 0.3);
-      const x = m.def.x + rand(-9, 9), y = rand(1, 6), z = rand(-5, -1);
-      flash(x, y, z, pick([0xffaa22, 0xff7a1a, 0xffe14a]), rand(3, 6), { tex: 'soft', life: 0.35 }); flash(x, y, z, 0xffffff, rand(1.5, 3), { life: 0.2 });
-      for (let i = 0; i < 4; i++) part(x, y, z, pick([0x8a5a2e, 0x3a2414, 0xffd23f]), rand(-6, 6), rand(2, 9), rand(0, 5), rand(0.15, 0.35), 1.2);
+  nick: { level: 1, x: 130, dur: 7.6, cues: [0, 3.4],
+    shots: [
+      { t: 2.8, cam: [-0.4, 2.4, 10.4], cam2: [0, 2.2, 9.4], at: [0.8, 1.4, -0.6], fov: 40 },                // he drops to one knee
+      { t: 5.2, cam: [-3.0, 1.5, 5.6], cam2: [-2.6, 1.6, 5.0], at: [2.2, 2.6, -4.4], fov: 46 },              // he points at the screen
+      { t: 99, cam: [-2.5, 1.7, 8.6], cam2: [-3.4, 1.7, 8.2], at: [-3.4, 1.3, 0.3], fov: 40 },               // the hero runs for the door
+    ],
+    cast: [['hero', -2.6, 0.4, 1, 'idle'], ['nick', 1.8, -0.6, -1, 'hurt', 0]],
+    setup(W, m) {
+      const x = m.def.x, nick = m.cast[1];
+      for (const q of nick.rig.tags.helmet || []) q.visible = false;
+      for (const q of nick.rig.tags.hair || []) q.visible = true;
+      m.gun = new THREE.Group(); m.gun.add(B(1.1, 0.12, 0.12, 0x23292a), B(0.3, 0.3, 0.1, 0x3a4644, -0.3, -0.12, 0), B(0.2, 0.06, 0.14, 0x35e0ff, 0.4, 0, 0, true)); scene.add(m.gun);
+      // what comes up on the big screen: a pirate ship at sunset
+      const ship = mkTex('cut-ship', 128, 72, (g) => {
+        const sky = g.createLinearGradient(0, 0, 0, 50); sky.addColorStop(0, '#3a1f5a'); sky.addColorStop(0.6, '#e8703a'); sky.addColorStop(1, '#ffd27a'); g.fillStyle = sky; g.fillRect(0, 0, 128, 50);
+        g.fillStyle = '#ffe9a0'; g.beginPath(); g.arc(96, 46, 12, 0, 7); g.fill();
+        g.fillStyle = '#1c2a5a'; g.fillRect(0, 50, 128, 22); g.fillStyle = 'rgba(255,200,140,.4)'; for (let i = 0; i < 9; i++) g.fillRect(8 + i * 14, 54 + (i % 3) * 5, 8, 1);
+        g.fillStyle = '#3a2414'; g.beginPath(); g.moveTo(26, 44); g.lineTo(96, 44); g.lineTo(88, 58); g.lineTo(36, 58); g.closePath(); g.fill(); g.fillStyle = '#6b4a2a'; g.fillRect(30, 46, 62, 2);
+        g.fillStyle = '#2a1a0e'; g.fillRect(48, 10, 2, 34); g.fillRect(70, 14, 2, 30);
+        g.fillStyle = '#ece6d6'; g.fillRect(38, 14, 22, 12); g.fillRect(40, 28, 18, 12); g.fillRect(62, 18, 18, 10); g.fillRect(63, 30, 16, 10);
+        g.fillStyle = '#15151a'; g.fillRect(50, 4, 14, 8); g.fillStyle = '#ffffff'; g.fillRect(54, 6, 5, 3); g.fillRect(53, 9, 7, 1);
+        g.fillStyle = 'rgba(255,255,255,.06)'; for (let j = 0; j < 72; j += 2) g.fillRect(0, j, 128, 1);
+        g.strokeStyle = '#ff5a4a'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 125, 69);
+      });
+      m.screen = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.5), new THREE.MeshBasicMaterial({ map: ship, fog: false })); m.screen.position.set(x + 1.8, 3.1, -4.35); m.screen.visible = false; scene.add(m.screen);
+      m.noise = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.5), new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false })); m.noise.position.set(x + 1.8, 3.1, -4.33); m.noise.visible = false; scene.add(m.noise);
+    },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, nick] = m.cast;
+      // beaten: staggers, drops to a knee, and the rifle goes spinning across the floor
+      if (t < 0.8) { pose(nick, 'hurt'); nick.anim += dt * 2; }
+      else if (t < 2.9) pose(nick, 'crouch', 0.5);
+      else { nick.yaw = Math.PI / 2 + 0.25; pose(nick, 'point', 0.5); }                                // turned to the wall of screens, arm out
+      if (cue(m, t, 'knee', 0.8)) { dust(nick.x, nick.z, 6); sfx('hit'); }
+      const k = kk(t, 0.8, 2.0), e = 1 - (1 - k) * (1 - k);
+      m.gun.position.set(lerp(nick.x - 0.4, x + 4.9, e), t < 0.8 ? 1.2 : 0.1 + Math.abs(Math.sin(k * 7)) * 0.35 * (1 - k), lerp(nick.z + 0.3, 1.6, e)); m.gun.rotation.y = e * 9; m.gun.rotation.z = t < 0.8 ? 0.3 : 0;
+      if (k > 0 && k < 1 && Math.random() < 0.4) spark(m.gun.position.x, 0.12, m.gun.position.z, false, 0xffe14a);
+      if (cue(m, t, 'clat1', 1.2) || cue(m, t, 'clat2', 1.7)) sfx('hit');
+      // the screen cuts to static, then to the ship
+      if (t >= 3.4) { m.screen.visible = true; m.noise.visible = t < 3.75 && Math.floor(t * 30) % 2 === 0; if (cue(m, t, 'scr', 3.4)) { sfx('laser'); sfx('beep'); } }
+      // the hero has seen enough
+      if (t < 5.2) { pose(hero, 'idle'); hero.face = 1; }
+      else if (t < 5.5) { pose(hero, 'idle'); hero.face = -1; }
+      else run(hero, x - 2.6, 0.4, x - 11, 0.4, kk(t, 5.5, 7.6), dt, 0.9);
     } },
-  washup: { level: 3, x: 52, cam: [0.4, 2.7, 10.4], at: [0.8, 0.6, -0.6], fov: 38,
-    cast: [['hero', -2.2, -0.4, 1, 'down', 1], [1, 0.8, 1.0, -1, 'down', 1], [2, 2.6, -1.3, 1, 'down', 1], ['crab', 5.4, 0.4, -1, 'walk', 0], ['crabSpit', 6.4, -1.9, -1, 'idle', 0, { v: 1 }]] },
+  boarding: { level: 2, x: 20, dur: 7.8, cues: [0, 5.2],
+    shots: [
+      { t: 2.5, cam: [-5, 5.2, 18], cam2: [-2, 4.6, 16], at: [3, 3.0, -6], fov: 44 },                        // the ship, the kraken round it
+      { t: 5.2, cam: [-1.0, 2.6, 11.6], cam2: [-0.6, 2.3, 10.8], at: [-1.2, 2.4, -0.4], fov: 44 },           // the hero swings in
+      { t: 99, cam: [0.2, 1.4, 6.0], cam2: [0.6, 1.5, 5.4], at: [3.2, 1.5, -0.6], fov: 44 },                 // cutlasses out
+    ],
+    cast: [['hero', -12, 0.4, 1, 'air', 0.5, { y: 6 }], ['pirate', 1.6, -0.4, -1, 'idle', 0], ['pirateGun', 3.2, 0.9, -1, 'idle', 0, { v: 1 }], ['pirate', 4.6, -1.5, -1, 'idle', 0, { v: 2 }]],
+    setup(W, m) { m.rope = B(1, 0.07, 0.07, 0xc9a45c); scene.add(m.rope); m.rope.visible = false; },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, a, g, c] = m.cast, px = x - 5.4, py = 12.5, L = 9.6;
+      if (t < 2.5) { hero.hidden = true; }
+      else if (t < 4.25) {
+        // a pendulum swing in from off the left of the frame
+        const k = kk(t, 2.5, 4.25), ang = lerp(-1.05, 0.36, k * k * (3 - 2 * k));
+        hero.hidden = false; pose(hero, 'air', 0.5); hero.face = 1;
+        hero.x = px + Math.sin(ang) * L; hero.y = py - Math.cos(ang) * L - 2.0; hero.z = 0.4;
+        const hx = hero.x + 0.15, hy = hero.y + 2.05, dx = px - hx, dy = py - hy, d = Math.hypot(dx, dy);
+        m.rope.visible = true; m.rope.position.set((px + hx) / 2, (py + hy) / 2, 0.4); m.rope.scale.x = d; m.rope.rotation.z = Math.atan2(dy, dx);
+        if (cue(m, t, 'whoosh', 2.6)) sfx('swing');
+      } else if (t < 4.6) {
+        const k = kk(t, 4.25, 4.6), x0 = px + Math.sin(0.36) * L, y0 = py - Math.cos(0.36) * L - 2.0;
+        pose(hero, 'air', 0.3); hero.x = lerp(x0, x - 1.4, k); hero.y = Math.max(0, y0 * (1 - k * k) + Math.sin(k * Math.PI) * 0.5);
+        m.rope.rotation.z += dt * 1.2; m.rope.position.x -= dt * 2.5; m.rope.position.y += dt * 1.5;             // the rope swings away
+      } else {
+        m.rope.visible = false; hero.y = 0; hero.x = x - 1.4;
+        if (cue(m, t, 'land', 4.6)) { dust(hero.x, hero.z, 8); sfx('boom'); }
+        pose(hero, t < 5.0 ? 'crouch' : 'idle', 0.5);
+      }
+      // the crew turn, and the cutlasses come up
+      [a, g, c].forEach((f, i) => { if (t > 5.45 + i * 0.3) { pose(f, 'windup', 0.5); if (cue(m, t, 'draw' + i, 5.45 + i * 0.3)) { sfx('swing'); flash(f.x - 0.5, 1.9, f.z + 0.2, 0xffffff, 1.6, { tex: 'arc', life: 0.14, rot: 0.8, flip: -1 }); } } else pose(f, 'idle'); });
+    } },
+  explode: { level: 2, x: 126, dur: 6.2, auto: true, cues: [0],
+    shots: [
+      { t: 2.4, cam: [-1.5, 2.6, 10.6], cam2: [-1.0, 2.4, 9.8], at: [0.6, 1.4, -1.2], fov: 42 },              // the fuse, and the run for the rail
+      { t: 99, cam: [-2, 4.2, 19], cam2: [-2, 5.4, 25], at: [0, 3.0, -3], fov: 44 },                         // the whole ship goes up
+    ],
+    cast: [['hero', -0.4, 0.2, 1, 'idle']],
+    setup(W, m) {
+      const x = m.def.x;
+      W.burn = 1;
+      for (const [dx, dz, up] of [[3.4, -2.5, 0], [4.2, -2.4, 0], [3.8, -2.0, 0], [3.8, -2.4, 0.62]]) scene.add(P(0.3, 0.3, 0.62, 0x8a5a2e, x + dx, 0.31 + up, dz, 8), P(0.32, 0.32, 0.07, 0x2a2a30, x + dx, 0.5 + up, dz, 8), P(0.32, 0.32, 0.07, 0x2a2a30, x + dx, 0.12 + up, dz, 8));
+      m.fuse = Ball(0.12, 0xffe14a, 0, 0, 0, true); scene.add(m.fuse);
+    },
+    act(m, t, dt) {
+      const x = m.def.x, hero = m.cast[0];
+      // a spark runs along the deck to the powder
+      if (t < 2.3) { const k = kk(t, 0, 2.3); m.fuse.position.set(lerp(x - 2.6, x + 3.4, k), 0.12, lerp(-0.6, -2.3, k)); part(m.fuse.position.x, 0.15, m.fuse.position.z, Math.random() < 0.5 ? 0xffe14a : 0xff8a1a, rand(-1.5, 1.5), rand(1, 3.5), rand(-1, 1), 0.06, 0.3, true); if (Math.floor(t * 9) !== Math.floor((t - dt) * 9)) sfx('swing'); }
+      else m.fuse.visible = false;
+      // the hero sees it, turns and jumps the rail
+      if (t < 0.7) { pose(hero, 'idle'); hero.face = 1; }
+      else if (t < 1.9) run(hero, x - 0.4, 0.2, x - 4.6, 3.3, kk(t, 0.7, 1.9), dt, 1.0);
+      else { const k = kk(t, 1.9, 3.5); pose(hero, 'air', 0.5); hero.face = -1; hero.x = lerp(x - 4.6, x - 8, k); hero.z = lerp(3.3, 9, k); hero.y = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 2.4 - Math.max(0, k - 0.6) * 12; if (cue(m, t, 'spl', 3.3)) sfx('splash'); }
+      // then everything goes at once, and keeps going
+      if (cue(m, t, 'boom', 2.3)) { G.white = 0.9; sfx('crash'); sfx('boom'); for (let i = 0; i < 30; i++) part(x + 3.8 + rand(-1, 1), 0.6, -2.3, pick([0x8a5a2e, 0x3a2414, 0xffd23f, 0xff8a1a]), rand(-9, 9), rand(4, 14), rand(-2, 8), rand(0.15, 0.4), 1.6, i % 3 === 0); }
+      if (t > 2.3) {
+        m.next = (m.next || 0) - dt;
+        if (m.next <= 0) {
+          m.next = rand(0.08, 0.22);
+          const ex = x + rand(-10, 10), ey = rand(1, 7), ez = rand(-5, -1);
+          flash(ex, ey, ez, pick([0xffaa22, 0xff7a1a, 0xffe14a]), rand(4, 8), { tex: 'soft', life: 0.4 }); flash(ex, ey, ez, 0xffffff, rand(2, 4), { life: 0.2 });
+          for (let i = 0; i < 4; i++) part(ex, ey, ez, pick([0x8a5a2e, 0x3a2414, 0xffd23f]), rand(-7, 7), rand(2, 10), rand(0, 6), rand(0.2, 0.45), 1.3);
+          sfx('boom');
+        }
+      }
+      if (cue(m, t, 'white', 5.7)) G.white = 1.6;
+    } },
+  washup: { level: 3, x: 52, dur: 7.2, cues: [0],
+    shots: [
+      { t: 3.8, cam: [-3.6, 0.9, 4.8], cam2: [-3.2, 1.3, 4.4], at: [-1.6, 0.7, -1.0], fov: 42 },               // on the sand, getting up
+      { t: 99, cam: [0.4, 0.7, 5.2], cam2: [0.8, 0.8, 4.6], at: [4.0, 0.35, 0.0], fov: 40 },                // eyes in the sand
+    ],
+    cast: [['hero', -2.0, -1.0, 1, 'down', 1], ['crab', 3.7, 0.4, -1, 'idle', 0], ['crabSpit', 5.3, -1.1, -1, 'idle', 0, { v: 1 }]],
+    setup(W, m) { for (const f of m.cast.slice(1)) { f.hidden = true; f.sink = 3; } },
+    act(m, t, dt) {
+      const [hero, c1, c2] = m.cast;
+      if (t < 1.6) { pose(hero, 'down', 1); if (Math.floor(t / 0.7) !== Math.floor((t - dt) / 0.7)) { splash(hero.x - 0.6, 0.1, hero.z - 0.4, 4); sfx('splash'); } }
+      else if (t < 3.3) pose(hero, 'getup', kk(t, 1.6, 3.3));
+      else { pose(hero, 'idle'); hero.face = t > 5.2 ? 1 : -1; }
+      // first one pair of eyes, then another
+      [[c1, 4.2], [c2, 5.7]].forEach(([f, at], i) => {
+        if (t < at) return;
+        if (cue(m, t, 'pop' + i, at)) { dust(f.x, f.z, 6); sfx('pick'); for (let q = 0; q < 6; q++) part(f.x + rand(-0.4, 0.4), 0.1, f.z + rand(-0.3, 0.3), 0xe3c88a, rand(-2, 2), rand(2, 4), rand(-1, 1), 0.1, 0.5); }
+        f.hidden = false; f.sink = lerp(2.4, 1.72, kk(t, at, at + 0.25)) * f.scale; pose(f, 'peek'); f.anim += dt;
+        f.face = Math.floor((t - at) / 0.55) % 2 ? 1 : -1;
+      });
+    } },
   crabs: { level: 3, x: 20, cam: [-0.4, 2.4, 10.6], at: [1.0, 1.25, -0.8], fov: 40,
     cast: [['hero', -2.6, 0.5, 1, 'idle'], ['crab', 0.8, -0.6, -1, 'windup', 0.5], ['crab', 2.6, 1.2, -1, 'walk', 0, { v: 2 }], ['crabSpit', 4.0, -1.8, -1, 'windup', 0.6, { v: 1 }], ['crab', 5.4, 0.2, -1, 'idle', 0, { v: 1 }]] },
-  flyoff: { level: 3, x: 130, cam: [-1.6, 1.5, 11.5], at: [0.6, 2.5, -2], fov: 44,
-    cast: [['hero', -2.8, 0.6, 1, 'idle'], ['evilshark', 2.6, -2.4, 1, 'air', 0.5, { y: 3.0 }]],
-    tick(m) { const f = m.cast[1]; f.y = 3.0 + Math.sin(m.t * 2) * 0.15; part(f.x - 0.4, f.y + 1.6, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-5, -2), rand(-0.5, 0.5), 0.18, 0.45, true, 0); } },
+  flyoff: { level: 3, x: 130, dur: 8.8, cues: [0, 4.4],
+    shots: [
+      { t: 2.9, cam: [-1.6, 1.8, 10.6], cam2: [-1.2, 1.7, 9.8], at: [0.4, 1.9, -1], fov: 42 },                // beaten, then up on the jets
+      { t: 5.0, cam: [1.2, 1.0, 4.6], cam2: [1.5, 1.1, 4.2], at: [2.3, 3.2, -1.3], fov: 50 },                  // the glaive, pointed
+      { t: 99, cam: [-2, 2.0, 8], cam2: [0, 2.4, 6], at: [9, 4.4, -44], fov: 30 },                            // out to the city on the horizon
+    ],
+    cast: [['hero', -2.8, 0.6, 1, 'idle'], ['evilshark', 2.4, -1.2, -1, 'crouch', 0.5]],
+    setup(W, m) {
+      const x = m.def.x;
+      // the beachside city, far along the coast
+      const sky = new THREE.Group();
+      for (let i = 0; i < 16; i++) { const w = rand(1.2, 2.4), h = rand(1.4, 5.2), bx = i * 1.9 + rand(-0.3, 0.3); sky.add(B(w, h, 1, i % 3 ? 0x6d83ad : 0x5c7099, bx, h / 2, 0)); for (let j = 0; j < 3; j++) sky.add(B(0.16, 0.16, 0.1, 0xfff2c8, bx + rand(-0.4, 0.4) * w, rand(0.3, 0.9) * h, 0.55, true)); }
+      sky.position.set(x - 4, 0.6, -45.5); scene.add(sky);
+      m.R = makeSharkRobot(); m.R.root.visible = false; m.R.thrust = 1; scene.add(m.R.root);
+    },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, es] = m.cast, R = m.R;
+      pose(hero, 'idle'); hero.face = 1;
+      if (t < 1.2) { pose(es, 'crouch', 0.5); es.anim += dt; es.y = 0; }
+      else if (t < 2.9) { const k = kk(t, 1.2, 2.9); pose(es, 'air', 0.5); es.y = 2.5 * k * k * (3 - 2 * k) + 0.06; if (cue(m, t, 'jets', 1.2)) { dust(es.x, es.z, 10); groundRing(es.x, es.z, 0xffd23f, 5, 0.5); sfx('launch'); } }
+      else if (t < 4.4) { es.y = 2.56 + Math.sin(t * 3) * 0.12; es.face = -1; pose(es, 'aim', 0.5); if (cue(m, t, 'point', 2.9)) { sfx('swing'); flash(es.x - 1.4, es.y + 1.9, es.z, 0xffd23f, 1.6, { life: 0.15 }); } }
+      else if (t < 5.7) {
+        // gone, out across the water
+        const k = kk(t, 4.4, 5.7), q = k * k;
+        if (cue(m, t, 'go', 4.4)) { sfx('roar'); sfx('launch'); flash(es.x, es.y + 1, es.z, 0xffd23f, 4, { tex: 'ring', life: 0.3, grow: 2 }); }
+        pose(es, 'air', 0.5); es.face = 1; es.x = x + 2.4 + q * 9; es.y = 2.56 + q * 4; es.z = -1.2 - q * 40;
+        for (let i = 0; i < 2; i++) flash(es.x, es.y + 1, es.z, i ? 0xffd23f : 0xfff2a0, 0.8 + q * 2, { tex: 'soft', life: 0.5 });
+      } else es.hidden = true;
+      if (t >= 1.2 && t < 5.7 && !es.hidden) part(es.x - es.face * 0.3, es.y + 1.2, es.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-4, -1), rand(-0.5, 0.5), 0.16, 0.4, true, 0);
+      // and over the city, something very large is already in the air
+      if (t >= 5.6) {
+        const k = kk(t, 5.6, 8.8);
+        R.root.visible = true; R.root.position.set(lerp(x + 30, x + 9, k), 6.6 + Math.sin(t * 1.3) * 0.2, -43.5); R.root.rotation.set(0, Math.PI, 0.04); R.heat = 1; R.update(t, dt);
+        R.shadow.visible = false;
+        if (cue(m, t, 'robot', 6.2)) sfx('flyover');
+      }
+    } },
   crocs: { level: 4, x: 30, cam: [-1.0, 2.5, 10.6], at: [0.8, 1.4, -1.0], fov: 40,
     cast: [['hero', -3.2, 0.6, 1, 'idle'], ['crocbot', 0.4, -0.8, -1, 'walk', 0], ['sharkbot', 2.0, 1.1, -1, 'windup', 0.6], ['crocbot', 3.6, -1.8, -1, 'windup', 0.5, { v: 1 }], ['crocbot', 5.0, 0.4, -1, 'walk', 0, { v: 2 }]] },
-  wreck: { level: 4, x: 130, cam: [-3.6, 1.5, 9.6], at: [1.0, 3.6, -6], fov: 40,
-    cast: [['hero', -3.2, 0.8, 1, 'idle']],
-    setup(W, m) {
-      if (W.smashFountain) W.smashFountain();
-      const R = makeSharkRobot(); R.burn(); R.root.position.set(m.def.x + 3, 6.2, -19); R.root.rotation.set(0.25, -Math.PI * 1.42, 0.12); R.thrust = 0.6; R.jaw = 0.3;
-      scene.add(R.root, R.shadow); m.R = R;
-    },
-    tick(m, dt) {
-      const R = m.R, p = R.root.position;
-      R.thrust = 0.3 + Math.random() * 0.7; p.y = 6.2 + Math.sin(m.t * 1.3) * 0.25; R.root.rotation.x = 0.25 + Math.sin(m.t * 5) * 0.06;
-      R.update(m.t, dt);
-      if (Math.random() < 0.6) smoke(p.x + rand(-2, 2), p.y + 1.5, p.z, rand(1.6, 2.6));
-      if (Math.random() < 0.06) flash(p.x + rand(-3, 3), p.y + rand(-1, 1), p.z + 1, 0xffaa22, rand(2, 4), { tex: 'soft', life: 0.25 });
+  sewer: { level: 4, x: 124.4, dur: 8.4, cues: [0, 3.2],
+    shots: [
+      { t: 2.3, cam: [5.0, 2.0, 2.4], cam2: [4.4, 1.9, 1.6], at: [0.8, 1.2, -4.8], fov: 42, focus: 3 },        // the hero reaches the drain
+      { t: 3.2, cam: [2.8, 2.1, -2.2], cam2: [1.3, 0.95, -3.9], at: [0, 0.0, -5.25], fov: 40, focus: 3 },   // in towards the dark (from the side: sewer gas rises straight up)
+      { t: 99, cam: [4.6, -4.2, -4.5], cam2: [3.6, -4.3, -4.8], at: [-2.6, -4.0, -5.2], fov: 48, focus: 3 },  // the tunnel below
+    ],
+    cast: [['hero', 7, -3.0, -1, 'walk'], ['sharkpilot', -2.8, -5.2, 1, 'idle', 0, { y: -5.8 }]],
+    setup(W, m) { if (W.smashFountain) W.smashFountain(); sewerTunnel(m.def.x); },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, es] = m.cast;
+      if (t < 1.7) run(hero, x + 7, -3.0, x + 1.9, -4.5, kk(t, 0, 1.7), dt, 0.9);
+      else { pose(hero, 'crouch', 0.5); hero.face = -1; }
+      if (cue(m, t, 'splash', 2.0)) { sfx('splash'); burst(x, 0.3, -5.2, 0x7dff6b, 10, 4, 0.12, true); }
+      if (cue(m, t, 'echo', 2.5)) sfx('splash');
+      if (t >= 2.3 && G.world.sewer) G.world.sewer.glow.visible = false;                              // looking straight down it now: black
+      if (Math.random() < 0.3) part(x + rand(-0.9, 0.9), 0.3, -5.2 + rand(-0.5, 0.5), 0x7dff6b, 0, rand(1, 2.5), 0, 0.07, 0.6, true, 0);
+      // below: a red visor in the dark, which turns away
+      es.y = -5.8;
+      const glow = kk(t, 3.6, 4.6) * (1 - kk(t, 7.2, 8.2));
+      if (t < 5.8) { pose(es, 'idle'); es.face = 1; es.anim += dt * 0.3; }
+      else if (t < 6.3) { pose(es, 'idle'); es.face = -1; }
+      else { es.face = -1; pose(es, 'walk'); es.anim += dt * 0.3; es.x -= dt * 1.5; }
+      if (glow > 0 && es.face > 0) flash(es.x + 0.45, es.y + 2.62, es.z + 0.1, 0xff2a2a, 0.5 + glow * 0.9, { tex: 'soft', life: 0.06 });
+      if (cue(m, t, 'visor', 4.4)) sfx('laser');
+      if (Math.random() < 0.25) part(x + rand(-6, 4), -2.7, -5.2 + rand(-1.2, 1.2), 0x7dff6b, 0, -3, 0, 0.05, 0.9, true, 0.2);       // drips
     } },
-  sewer: { level: 4, x: 124.4, cam: [3.6, 2.2, 4.8], at: [0.2, 1.9, -5.0], fov: 42,
-    cast: [['sharkpilot', 0, -5.0, 1, 'air', 0.5, { y: 0.7, yaw: -Math.PI / 2 - 0.3 }], ['hero', 4.8, -2.4, -1, 'walk', 0]],
-    setup(W) { if (W.smashFountain) W.smashFountain(); },
-    tick(m) { if (Math.random() < 0.3) part(m.def.x + rand(-0.9, 0.9), 0.3, -5.2 + rand(-0.5, 0.5), 0x7dff6b, 0, rand(1, 2.5), 0, 0.07, 0.6, true, 0); } },
-  end: { level: 4, x: 124.4, cam: [1.2, 1.2, 0.6], at: [0, 0.3, -5.0], fov: 34, cast: [],
-    setup(W) { if (W.smashFountain) W.smashFountain(); },
-    tick(m) { if (Math.random() < 0.4) part(m.def.x + rand(-0.9, 0.9), 0.3, -5.2 + rand(-0.5, 0.5), 0x7dff6b, 0, rand(1, 2.5), 0, 0.07, 0.7, true, 0); } },
+  end: { level: 4, x: 124.4, dur: 17, credits: true, cues: [0],
+    shots: [{ t: 99, cam: [3.6, -4.5, -4.6], cam2: [-0.6, -4.6, -4.8], at: [-6, -4.7, -5.2], fov: 48, focus: 3 }],
+    cast: [],
+    setup(W, m) { sewerTunnel(m.def.x); },
+    act(m, t) { if (Math.random() < 0.3) part(m.def.x + rand(-6, 4), -2.7, -5.2 + rand(-1.2, 1.2), 0x7dff6b, 0, -3, 0, 0.05, 0.9, true, 0.2); } },
 };
 
 function showCards(title, cards, next) {
@@ -317,6 +541,11 @@ function openCard() {
   $('slines').innerHTML = c.lines.map((l) => `<p${c.big ? ' class="big"' : ''}>${l}</p>`).join('');
   G.storyT = 0.7;                                   // brief lock so button-mashing does not skip the card
   $('snext').innerHTML = 'NEXT &#9654;';
+  $('scredits').classList.toggle('hide', !def.credits);
+  if (def.credits) {
+    // the cast list rolls up over the picture
+    $('scredits').innerHTML = `<div class="roll"><h3>BRAXTONIST</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
+  }
   stageSet(def.level);
   const W = G.world;
   for (const b of W.breakables) if (Math.abs(b.x - def.x) < 10) b.mesh.visible = false;
@@ -377,6 +606,7 @@ function updateMenu(dt) {
       camera.fov = sh.fov || 38;
       camera.position.set(d.x + lerp(sh.cam[0], c2[0], e), lerp(sh.cam[1], c2[1], e), lerp(sh.cam[2], c2[2], e));
       camera.lookAt(d.x + lerp(sh.at[0], a2[0], e), lerp(sh.at[1], a2[1], e), lerp(sh.at[2], a2[2], e));
+      if (d.auto && m.t > d.dur + 0.2) { nextCard(); return; }                 // runs straight on into the next card
       const playing = m.t < d.dur;
       if (m.playing !== playing) { m.playing = playing; $('snext').innerHTML = playing ? 'SKIP &#9654;' : 'NEXT &#9654;'; }
       if (d.cues) d.cues.forEach((at, i) => { const el = $('slines').children[i]; if (el) el.style.visibility = t >= at ? 'visible' : 'hidden'; });

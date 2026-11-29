@@ -146,6 +146,14 @@
   #slines { flex: 1; font-size: 1.2em; line-height: 1.8; min-height: 3.6em; }
   #slines p { margin: 0; }
   #slines .big { font-size: 1.8em; color: #ffe14a; text-align: center; }
+  #scredits { position: absolute; inset: 9% 0 22% 0; overflow: hidden; text-align: center; }
+  #scredits .roll { position: absolute; left: 0; right: 0; top: 100%; animation: roll 15s linear forwards; }
+  #scredits h3 { margin: 0 0 1.2em; font-size: 2.4em; color: #ffe14a; letter-spacing: .1em; }
+  #scredits p { margin: 1.6em 0 1.2em; color: #35e0ff; letter-spacing: .3em; }
+  #scredits .roll > div { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4em; margin: .7em 0; font-size: 1.25em; }
+  #scredits .roll > div b { text-align: right; font-weight: 700; }
+  #scredits .roll > div span { text-align: left; color: #fff; }
+  @keyframes roll { to { transform: translateY(calc(-100% - 46cqw)); } }
   #story .frame { position: absolute; inset: 9% 0 22% 0; box-shadow: inset 0 0 0 var(--px) #07070d, inset 0 0 6cqw rgba(5, 4, 15, .7); }
 
   /* touch controls */
@@ -218,6 +226,7 @@
 
   <div id="story" class="layer hide" data-act="start">
     <div class="frame"></div>
+    <div id="scredits" class="hide ink"></div>
     <div class="strip top"><span id="stitle"></span><span id="scount"></span></div>
     <div class="strip bot"><div id="slines"></div><div class="btn pulse" id="snext">NEXT &#9654;</div></div>
   </div>

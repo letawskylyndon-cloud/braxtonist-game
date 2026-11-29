@@ -147,6 +147,6 @@ export const LEVELS = [
     breakables: ['bike', 'car', 'phonebooth', 'busstop', 'hydrant', 'trashcan'],
     hazards: ['laser'],
     intro: [{ card: 'crocs', lines: ['Evil Shark\'s Croc Bots have taken over the city.', 'Sharks are shooting lasers out of the windows. End this!'] }],
-    outro: [{ card: 'wreck', lines: ['Evil Shark climbs back into his robot and flies off...', '...but the robot is finished.'] }, { card: 'sewer', lines: ['He bails out, escaping into the sewers.'] }, { card: 'end', big: true, lines: ['TO BE CONTINUED'] }],
+    outro: [{ card: 'sewer', lines: ['Evil Shark climbed back into his robot, but the robot was finished.', 'He bailed out, escaping into the sewers...'] }, { card: 'end', big: true, lines: ['TO BE CONTINUED'] }],
   },
 ];
