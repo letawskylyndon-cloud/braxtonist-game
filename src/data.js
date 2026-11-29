@@ -66,10 +66,10 @@ export const BUFFS = [
 ];
 
 export const ENEMIES = {
-  // extra: more attacks, each with the arena (counting from 0) where it first appears
-  biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100, extra: [['chain', 1], ['charge', 3]],
+  // extra: more attacks, each with the arena (counting from 0) where it first appears. Ones marked 'hard' are only used on Hard.
+  biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100, extra: [['chain', 1], ['charge', 3], ['bottle', 0, 'hard']],
                look: { kind: 'biker', fore: 0x1c1c22, skin: 0xd9a066, shirt: 0x1c1c22, pants: 0x2c3e66, shoes: 0x111111 } },
-  bikerGun:  { name: 'Laser Biker', variants: 3, hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5, extra: [['burst', 1], ['rollback', 3]],
+  bikerGun:  { name: 'Laser Biker', variants: 3, hp: 24, speed: 2.4, dmg: 6, range: 1.2, cd: 2.4, score: 150, ranged: 'laser', keep: 5.5, extra: [['burst', 1], ['rollback', 3], ['ricochet', 0, 'hard']],
                look: { kind: 'biker', fore: 0x3a1c4a, gun: 0xff3df2, skin: 0xc68642, shirt: 0x3a1c4a, pants: 0x1f1f2a, shoes: 0x111111 } },
   robot:     { name: 'Robot', variants: 3, looks: [{}, { skin: 0x8a6a4a, shirt: 0x8a6a4a, fore: 0x8a6a4a, pants: 0x63492f, sleeve: 0x63492f }, { skin: 0x5a7a8a, shirt: 0x5a7a8a, fore: 0x5a7a8a, pants: 0x3f5866, sleeve: 0x3f5866 }], hp: 36, speed: 2.4, dmg: 8, range: 1.2, cd: 1.5, score: 120, extra: [['fist', 1], ['boom', 3]],
                look: { kind: 'robot', skin: 0x6f7f78, shirt: 0x6f7f78, pants: 0x4f5c57, shoes: 0x1c1e20, fore: 0x6f7f78, fistColor: 0x1c1e20, sleeve: 0x4f5c57 } },

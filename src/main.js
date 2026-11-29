@@ -126,7 +126,7 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 const DIFF = {
   easy: { name: 'EASY', hurt: 0.6, hp: 0.85, lives: 3, turns: 1, note: 'ENEMIES HIT SOFTER AND ATTACK ONE AT A TIME. 3 SPARE LIVES.' },
   normal: { name: 'NORMAL', hurt: 1, hp: 1, lives: 2, turns: 2, note: 'THE GAME AS IT WAS MADE. 2 SPARE LIVES.' },
-  hard: { name: 'HARD', hurt: 1.35, hp: 1.2, lives: 2, turns: 3, note: 'ENEMIES HIT HARDER, LAST LONGER, AND THREE ATTACK AT ONCE.' },
+  hard: { name: 'HARD', hurt: 1.2, hp: 1.1, lives: 2, turns: 3, note: 'ENEMIES KNOW EXTRA ATTACKS AND USE THEM ALL FROM THE START. THREE ATTACK AT ONCE.' },
 };
 const rules = () => DIFF[save.diff] || DIFF.normal;
 // the pet's buff: `buff('speed')` is true when that is the one chosen
@@ -177,11 +177,17 @@ const HINTS = {
   grab: 'GRAB: MASH A BUTTON TO BREAK FREE', burrow: 'BURROW: KEEP MOVING', bigbubble: 'BIG BUBBLE: POP IT WITH A HIT', jet: 'WATER JET: STEP OFF THE RED STRIP',
   tailsweep: 'TAIL SWEEP: BACK OFF OR JUMP', leap: 'LEAPING BITE: LEAVE THE RED RING', finrang: 'FIN BOOMERANG: IT COMES BACK', lasersweep: 'LASER SWEEP: JUMP OVER THE LINE',
 };
+// attacks enemies only use on Hard, two per stage in the same order
+const HARD_HINTS = {
+  bottle: 'FIRE BOTTLE: KEEP OFF THE BURNING PATCH', ricochet: 'RICOCHET: IT BOUNCES OFF THE KERB, SO MOVE',
+};
+const onHard = () => save.diff === 'hard';
 function hint(key) {
-  if (!HINTS[key] || G.mode !== 'play' || G.hintKey === key && G.hintT > 0 || save.hints.filter((k) => k === key).length >= 2) return;
+  const text = HINTS[key] || HARD_HINTS[key];
+  if (!text || G.mode !== 'play' || G.hintKey === key && G.hintT > 0 || save.hints.filter((k) => k === key).length >= 2) return;
   G.hintKey = key;
   save.hints.push(key); store();
-  $('hint').textContent = HINTS[key]; $('hint').classList.remove('hide'); G.hintT = 4.5;
+  $('hint').textContent = text; $('hint').classList.remove('hide'); G.hintT = 4.5;
   sfx('ui');
 }
 
@@ -249,8 +255,9 @@ function wireMenus() {
   });
   document.querySelectorAll('[data-diff]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); save.diff = el.dataset.diff; store(); sfx('ui'); showSetup(); }));
   // the list of enemy attacks, four to a stage, in the order the tips are written
-  const keys = Object.keys(HINTS);
-  $('tiplist').innerHTML = LEVELS.map((L, i) => `<div><h4>STAGE ${i + 1}: ${L.name}</h4>${keys.slice(i * 4, i * 4 + 4).map((k) => `<p>${HINTS[k].replace(':', ':</b>').replace(/^/, '<b>')}</p>`).join('')}</div>`).join('');
+  const keys = Object.keys(HINTS), hkeys = Object.keys(HARD_HINTS);
+  const tip = (text, cls = '') => `<p${cls}>${text.replace(':', ':</b>').replace(/^/, '<b>')}</p>`;
+  $('tiplist').innerHTML = LEVELS.map((L, i) => `<div><h4>STAGE ${i + 1}: ${L.name}</h4>${keys.slice(i * 4, i * 4 + 4).map((k) => tip(HINTS[k])).join('')}${hkeys.slice(i * 2, i * 2 + 2).map((k) => tip('HARD - ' + HARD_HINTS[k], ' class="hard"')).join('')}</div>`).join('');
   OPTS.forEach((O, i) => {
     const el = document.createElement('button'); el.className = 'orow'; el.innerHTML = `<span>${O.name}</span><b></b>`;
     el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode !== 'settings') return; G.optIdx = i; const half = el.getBoundingClientRect(); stepOpt(i, O.bar && e.clientX < half.left + half.width * 0.6 ? -1 : 1); });
@@ -1545,6 +1552,10 @@ function updateShots(dt) {
     s.life -= dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     if (s.grav) s.vy -= GRAV * s.grav * dt;
+    if (s.bounce && (s.z < G.world.zMin + 0.15 && s.vz < 0 || s.z > G.world.zMax - 0.15 && s.vz > 0)) {
+      s.bounce--; s.vz = -s.vz; s.hit.clear();
+      flash(s.x, s.y, s.z, 0xffffff, 1.1, { life: 0.12 }); burst(s.x, s.y, s.z, s.color, 5, 4, 0.1, true); sfx('zap');
+    }
     let dead = s.life <= 0 || Math.abs(s.x - G.camX) > 15;
     const who = s.hurtsAll ? 'all' : s.team === 'player' ? 'enemy' : 'player';
     if (s.y <= 0.1 && s.grav) { dead = true; if (s.explode) explosion(s.x, s.z, s.explode, s.dmg, who); }
@@ -1608,6 +1619,7 @@ function strike(o) {
   switch (s.kind) {
     case 'fire': s.prop = Ball(0.45, 0xff8822, 0, 0, 0, true); break;
     case 'bomb': s.prop = Ball(0.4, 0x151515); break;
+    case 'bottle': s.prop = new THREE.Group(); s.prop.add(P(0.13, 0.13, 0.4, 0x3f8a4a, 0, 0, 0, 6), P(0.05, 0.09, 0.2, 0x3f8a4a, 0, 0.3, 0, 6), Ball(0.13, 0xffb02a, 0, 0.48, 0, true)); break;
     case 'keg': s.prop = new THREE.Group(); s.prop.add(P(0.3, 0.3, 0.62, 0x8a5a2e, 0, 0, 0, 8), P(0.32, 0.32, 0.07, 0x2a2a30, 0, 0.2, 0, 8), P(0.32, 0.32, 0.07, 0x2a2a30, 0, -0.2, 0, 8), Ball(0.08, 0xffc84a, 0, 0.36, 0, true)); break;
     case 'missile': {
       s.prop = new THREE.Group();
@@ -1661,6 +1673,7 @@ function updateStrikes(dt) {
       } else if (s.kind === 'beam') {
         s.prop.visible = s.done; s.prop.position.set(s.x, 15, s.z);
       } else if (s.from) {
+        if (s.kind === 'bottle') { s.prop.rotation.z += dt * 13; if (Math.random() < 0.6) part(s.prop.position.x, s.prop.position.y, s.prop.position.z, 0xff9a2a, 0, rand(0, 1), 0, 0.08, 0.25, true, 0); }
         s.prop.position.set(s.from[0] + (s.x - s.from[0]) * p, s.from[1] * (1 - p * p) + Math.sin(p * Math.PI) * (s.arc ?? 4), s.from[2] + (s.z - s.from[2]) * p);
       } else s.prop.position.set(s.x, 15 * (1 - p * p), s.z);
       if (s.kind === 'missile' && !s.done) {
@@ -1675,19 +1688,21 @@ function updateStrikes(dt) {
     if (!s.done && s.kind === 'geyser' && Math.random() < 0.5) part(s.x + rand(-0.8, 0.8), 0.05, s.z + rand(-0.5, 0.5), 0xbfe9ff, 0, rand(0.5, 1.5), 0, 0.07, 0.35, true, 0);   // bubbling up before it blows
     if (!s.done && s.t >= s.delay) {
       s.done = true;
-      const col = { fire: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, keg: 0xffaa22, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
+      const col = { fire: 0xff8822, bottle: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, keg: 0xffaa22, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
       if (s.kind === 'geyser') geyser(s.x, s.z);
+      if (s.kind === 'bottle') { for (let k = 0; k < 7; k++) part(s.x, 0.3, s.z, 0x6fd07a, rand(-5, 5), rand(2, 6), rand(-3, 3), 0.07, 0.6, false); flash(s.x, 0.7, s.z, 0xff8822, s.r * 1.5, { tex: 'soft', life: 0.22, grow: 0.8 }); decal(s.x, s.z, s.r * 1.5, 5); sfx('break'); }
       if (s.kind === 'keg') { flash(s.x, 0.9, s.z, 0xff8822, s.r * 1.6, { tex: 'soft', life: 0.26, grow: 0.9 }); flash(s.x, 0.9, s.z, 0xffffff, s.r * 1.1, { life: 0.16 }); decal(s.x, s.z, s.r * 1.6, 5); for (let k = 0; k < 6; k++) part(s.x, 0.4, s.z, 0x8a5a2e, rand(-5, 5), rand(3, 8), rand(-3, 3), rand(0.12, 0.22), 0.8); }
       if (s.hw) { for (let z = s.z0; z < s.z1; z += 1) burst(s.x, 0.4, z, col, 2, 3, 0.2, s.kind === 'laser'); sfx(s.kind === 'laser' ? 'laser' : 'boom'); }
       else { burst(s.x, 0.4, s.z, col, 14, 7, 0.28, s.kind !== 'slam'); sfx('boom'); }
       G.shake = Math.max(G.shake, s.kind === 'slam' ? 0.4 : 0.15);
       hurtArea(s);
+      if (s.burn) { s.dmg = s.burn; s.down = false; }                   // after it lands, the fire it leaves only singes
       if (s.prop && !['tentacle', 'laser', 'beam'].includes(s.kind)) { scene.remove(s.prop); s.prop = null; }
     }
     if (s.done && s.t < s.delay + s.dur) {
       hurtArea(s);
       if (s.kind === 'steam' && Math.random() < 0.9) steam(s.x + rand(-0.4, 0.4), 0.9, rand(s.z0, s.z1), 1);
-      if (s.kind === 'fire') { part(s.x + rand(-1, 1) * s.r * 0.7, 0.1, s.z + rand(-0.6, 0.6) * s.r, Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, rand(-0.5, 0.5), rand(2, 5), 0, rand(0.1, 0.2), 0.4, true, 0); s.mark.material.uniforms.p.value = 1; }
+      if (s.kind === 'fire' || s.kind === 'bottle') { part(s.x + rand(-1, 1) * s.r * 0.7, 0.1, s.z + rand(-0.6, 0.6) * s.r, Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, rand(-0.5, 0.5), rand(2, 5), 0, rand(0.1, 0.2), 0.4, true, 0); s.mark.material.uniforms.p.value = 1; }
     }
     if (s.t >= s.delay + Math.max(s.dur, s.linger || 0, s.kind === 'beam' ? 0.12 : 0)) {
       scene.remove(s.mark); if (s.prop) scene.remove(s.prop);
@@ -2251,16 +2266,19 @@ function mayAttack(f) {
   return n < (G.boss && G.boss.alive ? Math.max(1, turns - 1) : turns);
 }
 
-const arenaNow = () => (G.forceExtra || (G.arena && G.arena.type === 'boss') ? 9 : G.arenaIdx);
-const hasExtra = (f, type) => !!f.def.extra && f.def.extra.some(([t, from]) => t === type && arenaNow() >= from && (!G.forceExtra || G.forceExtra === type));
+// On Hard every extra attack is in use from the first fight, and the ones marked 'hard' join them.
+const arenaNow = () => (G.forceExtra || onHard() || (G.arena && G.arena.type === 'boss') ? 9 : G.arenaIdx);
+const extraOpen = ([type, from, only]) => (!only || onHard() || G.forceExtra === type) && arenaNow() >= from && (!G.forceExtra || G.forceExtra === type);
+const hasExtra = (f, type) => !!f.def.extra && f.def.extra.some((e) => e[0] === type && extraOpen(e));
 
 // A regular enemy's extra attacks unlock as the stage goes on; this picks one that suits where the target is standing.
 function pickExtra(f, dx, dz) {
   const ex = f.def.extra;
   if (!ex) return null;
-  const at = arenaNow(), ax = Math.abs(dx), az = Math.abs(dz), ok = [];
-  for (const [type, from] of ex) {
-    if (at < from || (G.forceExtra && G.forceExtra !== type)) continue;
+  const ax = Math.abs(dx), az = Math.abs(dz), ok = [];
+  for (const e of ex) {
+    const type = e[0];
+    if (!extraOpen(e)) continue;
     if (type === 'rollback') { if (ax < 2.0 && az < 1.0 && (f.rollCd || 0) < G.time) return type; continue; }      // always backs off when crowded
     if (type === 'grab') { if (ax < 1.9 * f.scale && az < 0.7 && (G.player.grabCd || 0) < G.time && (f.plan || G.forceExtra)) return type; continue; }
     if (type === 'blunder') { if (ax < 2.6 && az < 0.9 && (f.rollCd || 0) < G.time) return type; continue; }       // point blank is what it is for
@@ -2277,6 +2295,8 @@ function pickExtra(f, dx, dz) {
     if (type === 'bigbubble' && ax > 2.5 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
     if (type === 'jet' && ax > 1.5 && ax < 8.5 && az < 0.45) ok.push(type);
     if (type === 'rollbomb' && ax > 1.3 && ax < 7.5 && az < 1.4) ok.push(type);
+    if (type === 'bottle' && ax > 2.6 && ax < 8.5 && az < 2.8 && (f.kegCd || 0) < G.time && (G.fireCd || 0) < G.time) ok.push(type);
+    if (type === 'ricochet' && ax > 2.4 && ax < f.def.keep + 4 && az > 0.7 && (f.kegCd || 0) < G.time) { if (f.plan || G.forceExtra) return type; continue; }      // for when you have stepped out of its lane
     if (type === 'keg' && ax > 3 && ax < 9 && az < 2.6 && (f.kegCd || 0) < G.time) ok.push(type);
     if (type === 'spread' && ax > 2.0 && ax < f.def.keep + 3 && az < 1.5) ok.push(type);
     if (type === 'charged' && ax > 2.6 && ax < f.def.keep + 3 && az < 0.5) ok.push(type);
@@ -2901,6 +2921,47 @@ function updateMove(f, dt) {
         if (m.t > 0.7) next('idle', 0.4);
       } else if (m.t > 0.4) { done(); f.cd += 0.8; }                    // a longer breather after a burst
       break;
+    case 'bottle':
+      // Hard only: lobs a burning bottle at where you stand, and the street there burns for a few seconds
+      if (m.ph === 0) {
+        aim(); f.pose = 'toss'; f.telegraph = true; f.kegCd = G.time + 9; G.fireCd = G.time + 3.5;
+        flash(f.x - f.face * 0.3 * S, f.y + 2.3 * S, f.z, 0xffb02a, 0.45 + Math.sin(m.t * 40) * 0.1, { tex: 'soft', life: 0.07 });
+        if (m.t > 0.6 && t) {
+          next('atk1', 0.4); sfx('swing');
+          strike({ x: clamp(t.x, G.minX + 1, G.maxX - 1), z: t.z, r: 1.45, delay: 0.95, dur: 3.2, dmg: 8, burn: 3, hurts: 'player', kind: 'bottle', color: 0xff7a1a, from: [f.x, f.y + 2.2 * S, f.z], arc: 3 });
+        }
+      } else if (m.t > 0.6) { done(); f.cd += 0.5; }
+      break;
+    case 'ricochet': {
+      // Hard only: when you are out of its lane it banks a shot off the kerb. The dotted line shows the way it will go.
+      if (m.ph === 0) {
+        aim(); f.pose = 'windup'; f.telegraph = true; f.kegCd = G.time + 5;
+        const x0 = f.x + f.face * 0.9 * S, y0 = f.y + 1.15 * S;
+        if (m.wall === undefined && t) {
+          // bank it off the far kerb from where the target stands, so that it comes back through them
+          m.wall = t.z >= f.z ? G.world.zMax - 0.15 : G.world.zMin + 0.15;
+          const ddx = t.x - x0, ddz = 2 * m.wall - t.z - f.z, d = Math.hypot(ddx, ddz) || 1;
+          m.vx = (ddx / d) * 10.5; m.vz = (ddz / d) * 10.5;
+          if (Math.abs(m.vx) < 5) { m.vx = f.face * 5; }
+        }
+        if (m.wall !== undefined) {
+          // marching dots along the path: out to the kerb and back
+          let x = x0, z = f.z, vz = m.vz; const step = 0.55, k = step / Math.hypot(m.vx, m.vz), off = (m.t * 3) % 1;
+          x += m.vx * k * off; z += vz * k * off;
+          for (let i = 0; i < 16; i++) {
+            if (z > G.world.zMax - 0.15 && vz > 0 || z < G.world.zMin + 0.15 && vz < 0) vz = -vz;
+            flash(x, 0.12, z, 0xff5a5a, 0.22, { tex: 'soft', life: dt * 1.5 });
+            x += m.vx * k; z += vz * k;
+          }
+          if (m.t > 0.7) {
+            next('atk1', 0.3);
+            const sh = enemyShoot(f, D.ranged, D.dmg * 1.1, m.vz);
+            sh.vx = m.vx; sh.bounce = 2; sh.life = 2.6; sh.trail = 0xff9adf;
+          }
+        } else if (m.t > 0.7) done();
+      } else if (m.t > 0.6) { done(); f.cd += 0.4; }
+      break;
+    }
     case 'rollback':
       // tumbles away when crowded, comes up shooting; open to a hit as it stands
       if (m.ph === 0) { aim(); m.dir = -f.face; f.rollCd = G.time + 5; next('tuck', 0.42); sfx('jump'); }
