@@ -37,6 +37,7 @@ class Pages extends WebViewClient {
     if (p.endsWith(".json")) return "application/json";
     if (p.endsWith(".woff2")) return "font/woff2";
     if (p.endsWith(".png")) return "image/png";
+    if (p.endsWith(".jpg")) return "image/jpeg";
     return "application/octet-stream";
   }
 }

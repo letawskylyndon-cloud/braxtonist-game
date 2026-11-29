@@ -139,6 +139,22 @@
   /* tips, stage and difficulty choice, how to play, pause menu */
   #hint { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); padding: .6em 1.2em; background: rgba(7, 7, 13, .88); border: var(--px) solid #ffe14a; white-space: nowrap; font-size: .95em; }
   #hint::before { content: "TIP  "; color: #ffe14a; }
+  /* the pet screen */
+  #pet .heading { position: absolute; left: 3%; top: 5%; font-size: 1.7em; color: #ffe14a; }
+  #ppanel { position: absolute; right: 2%; top: 5%; width: 42%; bottom: 17%; display: flex; }
+  #ppanel .panel { flex: 1; display: flex; flex-direction: column; gap: .8em; text-align: left; padding: 1.1cqw 1.3cqw; min-height: 0; }
+  #ppanel .head { display: flex; gap: 1.1em; align-items: center; }
+  #ppic { width: calc(var(--px) * 64); height: calc(var(--px) * 64); background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; }
+  #petname { font-size: 1.3em; color: #ffe14a; text-shadow: .12em .12em 0 #000; }
+  #pnote { line-height: 1.7; margin-top: .4em; }
+  #blist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
+  #blist .row { pointer-events: auto; font: inherit; font-size: .78em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 11.5em 1fr; gap: .8em; align-items: center; padding: .65em .7em; white-space: nowrap; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  #blist .row b { color: #9fe0ff; font-weight: 700; font-size: .85em; }
+  #blist .row.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  #blist .row.sel span { color: #ffe14a; }
+  #pet .pick { position: absolute; right: 2%; width: 42%; bottom: 4.5%; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
+  #info { display: flex; gap: .7em; align-items: center; }
+  #petpic { width: calc(var(--px) * 16); height: calc(var(--px) * 16); background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; box-shadow: 0 0 0 var(--px) #ffe14a; }
   #setup .heading { position: absolute; left: 3%; top: 5%; font-size: 1.7em; color: #ffe14a; }
   #stpanel { position: absolute; right: 2%; top: 5%; width: 38%; bottom: 17%; display: flex; }
   #stpanel .panel { flex: 1; display: flex; flex-direction: column; gap: .7em; text-align: left; padding: 1.1cqw 1.3cqw; min-height: 0; }
@@ -250,7 +266,7 @@
       <div class="face metal"><div id="pface" class="pic"></div><div id="lives" class="ink"></div></div>
     </div>
     <div id="score" class="ink"></div>
-    <div id="info" class="ink"><span id="stage-name"></span></div>
+    <div id="info" class="ink"><span id="petpic"></span><span><span id="stage-name"></span><br><span class="small">PET: <span id="petbuff"></span></span></span></div>
     <div id="go" class="ink hide">GO &#9654;</div>
     <div id="intro" class="ink"><small id="intro-n"></small><b id="intro-name"></b></div>
     <div id="banner" class="ink hide"></div>
@@ -288,6 +304,15 @@
     <div id="scredits" class="hide ink"></div>
     <div class="strip top"><span id="stitle"></span><span id="scount"></span></div>
     <div class="strip bot"><div id="slines"></div><div class="btn pulse" id="snext">NEXT &#9654;</div></div>
+  </div>
+
+  <div id="pet" class="layer hide">
+    <div class="heading ink">CHOOSE YOUR PET'S BUFF</div>
+    <div id="ppanel" class="metal"><div class="panel">
+      <div class="head"><div class="metal"><div id="ppic"></div></div><div><div id="petname"></div><div class="small" id="pnote"></div></div></div>
+      <div id="blist"></div>
+    </div></div>
+    <div class="pick"><button class="btn" id="petback">&#9664; BACK</button><button class="btn pulse" data-act="start">NEXT &#9654;</button></div>
   </div>
 
   <div id="setup" class="layer hide">

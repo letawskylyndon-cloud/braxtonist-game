@@ -17,6 +17,9 @@ assert old in s
 s = s.replace(old, 'url("data:font/woff2;base64,' + font + '")')
 # the home-screen install tags and the separate script files are not needed in a single file
 s = '\n'.join(l for l in s.split('\n') if not any(k in l for k in ('rel="manifest"', 'apple-touch-icon', 'rel="icon"', 'type="importmap"', 'src="./src/main.js"')))
+import glob, re
+for f in glob.glob('pets/*.jpg'):                    # pet pictures are written into the script as well
+    js = js.replace(f, 'data:image/jpeg;base64,' + base64.b64encode(open(f, 'rb').read()).decode())
 assert '</body>' in s
 s = s.replace('</body>', '<script type="module">\n' + js + '\n</script>\n</body>')
 open('Braxtonist.html', 'w').write(s)

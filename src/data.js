@@ -52,6 +52,19 @@ export const CHARACTERS = [
   },
 ];
 
+// Pets tag along and lend the hero a buff. For now there is one pet and the player picks its buff.
+export const PETS = [
+  { id: 'cat', name: 'THE CAT', img: 'pets/cat.jpg', note: 'A TORTOISESHELL WHO FEARS NOTHING AND NAPS ANYWHERE.' },
+];
+export const BUFFS = [
+  { id: 'lives', name: 'NINE LIVES', note: 'ONE EXTRA SPARE LIFE' },
+  { id: 'speed', name: 'QUICK PAWS', note: 'MOVE 12% FASTER' },
+  { id: 'claws', name: 'SHARP CLAWS', note: 'DEAL 12% MORE DAMAGE' },
+  { id: 'fur', name: 'THICK FUR', note: 'TAKE 12% LESS DAMAGE' },
+  { id: 'lucky', name: 'LUCKY CAT', note: 'POWER BAR FILLS 25% FASTER' },
+  { id: 'nap', name: 'CAT NAP', note: 'SLOWLY HEAL OVER TIME' },
+];
+
 export const ENEMIES = {
   // extra: more attacks, each with the arena (counting from 0) where it first appears
   biker:     { name: 'Biker', variants: 3, hp: 30, speed: 2.7, dmg: 7, range: 1.2, cd: 1.5, score: 100, extra: [['chain', 1], ['charge', 3]],

@@ -1,6 +1,6 @@
 // BRAXTONIST - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -97,6 +97,7 @@ function setMode(m) {
   $('hud').classList.toggle('hide', !['play', 'clear', 'pause', 'over'].includes(m));
   $('clear').classList.toggle('hide', m !== 'clear');
   $('setup').classList.toggle('hide', m !== 'setup');
+  $('pet').classList.toggle('hide', m !== 'pet');
   $('help').classList.toggle('hide', m !== 'help');
   $('settings').classList.toggle('hide', m !== 'settings');
   if ((m === 'help' || m === 'settings') && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
@@ -110,7 +111,7 @@ function setMode(m) {
     showOver();
   }
   // music follows the screen
-  if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup') music('title');
+  if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup' || m === 'pet') music('title');
   else if (m === 'clear') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
   duck(m === 'pause' || ((m === 'help' || m === 'settings') && !G.menu));
 }
@@ -118,7 +119,7 @@ function setMode(m) {
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {} };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
@@ -128,6 +129,9 @@ const DIFF = {
   hard: { name: 'HARD', hurt: 1.35, hp: 1.2, lives: 2, turns: 3, note: 'ENEMIES HIT HARDER, LAST LONGER, AND THREE ATTACK AT ONCE.' },
 };
 const rules = () => DIFF[save.diff] || DIFF.normal;
+// the pet's buff: `buff('speed')` is true when that is the one chosen
+const buff = (id) => save.buff === id;
+const startLives = () => rules().lives + (buff('lives') ? 1 : 0);
 
 // ---- settings: each has a list of values it steps through
 const OPTS = [
@@ -181,6 +185,15 @@ function hint(key) {
   sfx('ui');
 }
 
+// ---- choosing a pet's buff
+function showPet() {
+  const pet = PETS.find((q) => q.id === save.pet) || PETS[0];
+  $('ppic').style.backgroundImage = `url(${pet.img})`; $('petname').textContent = pet.name; $('pnote').textContent = pet.note;
+  [...$('blist').children].forEach((el, i) => el.classList.toggle('sel', BUFFS[i].id === save.buff));
+}
+function openPet() { showPet(); setMode('pet'); }
+function stepBuff(dir) { const at = BUFFS.findIndex((q) => q.id === save.buff); save.buff = BUFFS[(at + dir + BUFFS.length) % BUFFS.length].id; store(); sfx('ui'); showPet(); }
+
 // ---- choosing a stage and a difficulty
 function showSetup() {
   G.resetArmed = false; $('streset').textContent = 'RESET PROGRESS';
@@ -210,7 +223,7 @@ function overDo(k) {
   sfx('ui');
   if (k === 'quit') { buildTitle(); setMode('title'); return; }
   if (k === 'easier') { const ks = Object.keys(DIFF); save.diff = ks[Math.max(0, ks.indexOf(save.diff) - 1)]; store(); }
-  G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx);
+  G.score = G.levelStartScore; G.lives = startLives(); G.power = 0; loadLevel(G.levelIdx);
 }
 
 // ---- the pause menu
@@ -221,7 +234,7 @@ function showPause() {
 function pauseDo(k) {
   sfx('ui');
   if (k === 'resume') setMode('play');
-  else if (k === 'restart') { G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx); }
+  else if (k === 'restart') { G.score = G.levelStartScore; G.lives = startLives(); G.power = 0; loadLevel(G.levelIdx); }
   else if (k === 'help') showHelp(() => setMode('pause'));
   else if (k === 'settings') openOpts(() => setMode('pause'));
   else if (k === 'quit') { buildTitle(); setMode('title'); }
@@ -251,7 +264,13 @@ function wireMenus() {
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
-  $('stback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
+  $('stback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); openPet(); });
+  BUFFS.forEach((B, i) => {
+    const el = document.createElement('button'); el.className = 'row'; el.innerHTML = `<span>${B.name}</span><b>${B.note}</b>`;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') { save.buff = B.id; store(); sfx('ui'); showPet(); } });
+    $('blist').append(el);
+  });
+  $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
 
@@ -803,6 +822,8 @@ function loadLevel(i) {
   const c = CHARACTERS[G.charIdx];
   const p = spawnFighter({ ...c }, 'player', 3, 0.5);
   p.isPlayer = true;
+  if (buff('speed')) p.def.speed *= 1.12;
+  if (buff('claws')) p.def.power *= 1.12;
   p.combo = COMBOS[c.id] || COMBOS.base;
   p.ring = flatMesh(TEX.rune, RING[c.id] || 0xffffff, 2.2);
   scene.add(p.ring);
@@ -813,6 +834,8 @@ function loadLevel(i) {
   $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
   $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}`;
   $('hint').classList.add('hide'); G.hintT = 0;
+  const pet = PETS.find((q) => q.id === save.pet) || PETS[0], bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
+  $('petpic').style.backgroundImage = `url(${pet.img})`; $('petbuff').textContent = bf.name;
   G.track = G.level.theme;
   $('boss').classList.add('hide');
   G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
@@ -1027,7 +1050,7 @@ const MOVES = {
 };
 
 function startGame(levelIdx = 0) {
-  G.score = 0; G.lives = rules().lives; G.power = 0;
+  G.score = 0; G.lives = startLives(); G.power = 0;
   const L = LEVELS[levelIdx];
   showCards(`STAGE ${levelIdx + 1}: ${L.name}`, L.intro, () => loadLevel(levelIdx));
 }
@@ -1137,7 +1160,7 @@ function setState(f, s, dur = 0) {
 
 const isTarget = (f) => f.alive && f.state !== 'dead' && f.state !== 'flyoff' && f.state !== 'reboard' && f.state !== 'rise';
 const foesAlive = () => G.fighters.some((f) => f.team === 'enemy' && f.alive);
-const addPower = (v) => { G.power = clamp(G.power + v, 0, 100); };
+const addPower = (v) => { G.power = clamp(G.power + v * (v > 0 && buff('lucky') ? 1.25 : 1), 0, 100); };
 
 function nearestFoe(f) {
   let best = null, bd = 1e9;
@@ -1180,7 +1203,7 @@ function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
   if (t.state === 'held') return false;                 // being held is the attack: nobody else gets a free hit
-  if (t.isPlayer) dmg *= rules().hurt;
+  if (t.isPlayer) dmg *= rules().hurt * (buff('fur') ? 0.88 : 1);
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
   if (t.isPlayer) { G.hits++; G.comboT = 0; } else if (t.team === 'enemy') { G.combo = (G.comboT > 0 ? G.combo : 0) + 1; G.comboT = 2.2; G.comboMax = Math.max(G.comboMax, G.combo); if (!t.boss) showFoeBar(t); }
@@ -3581,6 +3604,7 @@ function updatePlay(dt) {
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
   W.camX = G.camX; W.heroX = G.player.x;
+  if (buff('nap') && isTarget(p) && G.mode === 'play') p.hp = Math.min(p.maxHp, p.hp + dt * 0.7);           // the cat's nap rubs off
   if (W.sunMoves) { setShadowDir(W.sunOff); CAST.opacity = 0.42 * W.shadowK; }      // late in the day the shadows stretch, then fade
   if (W.alarm) W.alarm.intensity = 0.9 + 0.6 * Math.sin(G.time * 7);          // the factory alarm, once Nick has hit it
   if (W.flyover) { W.flyover = false; sfx('flyover'); G.shake = Math.max(G.shake, 0.18); }
@@ -3645,13 +3669,20 @@ function frame(now) {
     case 'select':
       if (input.pressed('left')) { G.charIdx = (G.charIdx + CHARACTERS.length - 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
       if (input.pressed('right')) { G.charIdx = (G.charIdx + 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
-      if (input.any()) { sfx('pick'); openSetup(); }
+      if (input.any()) { sfx('pick'); openPet(); }
       break;
+    case 'pet': {
+      const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
+      if (step) stepBuff(step);
+      if (input.pressed('pause')) { sfx('ui'); setMode('select'); }
+      else if (input.any()) { sfx('pick'); openSetup(); }
+      break;
+    }
     case 'setup': {
       const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0), side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0);
       if (step) { G.stageIdx = clamp(G.stageIdx + step, 0, Math.min(save.cleared, LEVELS.length - 1)); sfx('ui'); showSetup(); }
       if (side) { const ks = Object.keys(DIFF); save.diff = ks[clamp(ks.indexOf(save.diff) + side, 0, ks.length - 1)]; store(); sfx('ui'); showSetup(); }
-      if (input.pressed('pause')) { sfx('ui'); setMode('select'); }
+      if (input.pressed('pause')) { sfx('ui'); openPet(); }
       else if (input.any()) { sfx('pick'); beginGame(); }
       break;
     }

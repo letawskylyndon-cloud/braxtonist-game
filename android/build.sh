@@ -11,7 +11,7 @@ OUT=android/build
 rm -rf "$OUT" && mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex"
 
 # the game itself; the home-screen install bits of the web page are left out
-cp -r src vendor fonts "$OUT/assets/www/"
+cp -r src vendor fonts pets "$OUT/assets/www/"
 grep -v -e 'rel="manifest"' -e 'apple-touch-icon' -e 'rel="icon"' index.html > "$OUT/assets/www/index.html"
 
 "$BT/aapt2" compile --dir android/res -o "$OUT/res.zip"
