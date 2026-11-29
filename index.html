@@ -136,6 +136,37 @@
   #cdots i { width: calc(var(--px) * 6); height: calc(var(--px) * 6); background: #2a2d44; border: var(--px) solid #07070d; }
   #cdots i.on { background: var(--hero); }
 
+  /* tips, stage and difficulty choice, how to play, pause menu */
+  #hint { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); padding: .6em 1.2em; background: rgba(7, 7, 13, .88); border: var(--px) solid #ffe14a; white-space: nowrap; font-size: .95em; }
+  #hint::before { content: "TIP  "; color: #ffe14a; }
+  #setup .heading { position: absolute; left: 3%; top: 5%; font-size: 1.7em; color: #ffe14a; }
+  #stpanel { position: absolute; right: 2%; top: 5%; width: 38%; bottom: 17%; display: flex; }
+  #stpanel .panel { flex: 1; display: flex; flex-direction: column; gap: .7em; text-align: left; padding: 1.1cqw 1.3cqw; min-height: 0; }
+  #stlist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
+  #stlist .row { pointer-events: auto; font: inherit; font-size: .82em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 1.4em 1fr auto; gap: .8em; align-items: center; padding: .6em .7em; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  #stlist .row i { font-style: normal; color: #ffe14a; }
+  #stlist .row b { color: var(--hero); font-size: 1.3em; line-height: 1; }
+  #stlist .row.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  #stlist .row.locked, #stlist .row.locked i { color: #666c84; cursor: default; }
+  #stlist .row.locked b { font-size: .8em; color: #666c84; }
+  .dlabel { margin-top: auto; color: #ffb347; font-size: .85em; }
+  #dlist { display: flex; gap: calc(var(--px) * 4); padding: 0 var(--px); }
+  #dlist .btn { flex: 1; padding: .55em 0; font-size: .8em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #dlist .btn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
+  #ddesc { min-height: 3.4em; line-height: 1.7; }
+  #setup .pick { position: absolute; right: 2%; width: 38%; bottom: 4.5%; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
+  #help .panel { text-align: left; max-width: 64cqw; }
+  #help .hgrid { display: grid; grid-template-columns: auto 1fr; gap: .7em 1.2em; align-items: center; font-size: .8em; line-height: 1.6; margin-bottom: 1em; }
+  #help .ic { width: 2.6em; height: 2.6em; border-radius: 50%; box-sizing: border-box; border: calc(var(--px) * 2) solid var(--c); color: var(--c); display: flex; align-items: center; justify-content: center; }
+  #help .ic svg { width: 60%; height: 60%; fill: currentColor; }
+  #help kbd { font: inherit; color: #ffe14a; }
+  #help ul { margin: 0 0 1em; padding-left: 1.4em; font-size: .75em; line-height: 1.9; color: #e6e9f2; }
+  #help .btn { display: inline-block; }
+  .touchonly { display: none !important; }
+  @media (pointer: coarse) { .touchonly { display: grid !important; } .keysonly { display: none !important; } #title .keys { visibility: hidden; } }
+  #pmenu { display: flex; flex-direction: column; gap: .8em; }
+  #pmenu .btn.sel { filter: brightness(1.35); box-shadow: inset var(--px) var(--px) 0 rgba(255, 255, 255, .5), 0 0 0 calc(var(--px) * 2) #fff, 0 0 0 calc(var(--px) * 3) #07070d; }
+
   /* story cards: a posed scene with the words on a strip underneath */
   #story { pointer-events: auto; }
   #story .strip { position: absolute; left: 0; right: 0; background: #07070d; }
@@ -197,6 +228,7 @@
     <div id="go" class="ink hide">GO &#9654;</div>
     <div id="intro" class="ink"><small id="intro-n"></small><b id="intro-name"></b></div>
     <div id="banner" class="ink hide"></div>
+    <div id="hint" class="ink hide"></div>
     <div id="clear" class="metal hide" data-act="start"><div class="panel">
       <h2>STAGE CLEAR!</h2>
       <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b></div>
@@ -231,7 +263,46 @@
     <div class="strip bot"><div id="slines"></div><div class="btn pulse" id="snext">NEXT &#9654;</div></div>
   </div>
 
-  <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2><button class="btn" data-act="pause">RESUME</button></div></div></div>
+  <div id="setup" class="layer hide">
+    <div class="heading ink">CHOOSE YOUR STAGE</div>
+    <div id="stpanel" class="metal"><div class="panel">
+      <div id="stlist"></div>
+      <div class="dlabel">DIFFICULTY</div>
+      <div id="dlist"><button class="btn" data-diff="easy">EASY</button><button class="btn" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
+      <div class="small" id="ddesc"></div>
+    </div></div>
+    <div class="pick"><button class="btn" id="stback">&#9664; BACK</button><button class="btn pulse" data-act="start">START</button></div>
+  </div>
+
+  <div id="help" class="layer screen hide" data-act="start"><div class="metal"><div class="panel">
+    <h2>HOW TO PLAY</h2>
+    <div class="hgrid touchonly">
+      <span class="ic" style="--c:#d8dce6"><svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z"/></svg></span><span>DRAG ANYWHERE ON THE LEFT SIDE TO MOVE</span>
+      <span class="ic" style="--c:#ff4a3a"><svg viewBox="0 0 24 24"><path d="M5 9h3V7h3v2h1V6h3v3h1V8h3v8l-3 4H8l-3-4z"/></svg></span><span>HIT. KEEP TAPPING FOR A COMBO. HOLD IT ON THE LAST HIT FOR A HEAVY ATTACK</span>
+      <span class="ic" style="--c:#35a8ff"><svg viewBox="0 0 24 24"><path d="M12 3l8 8h-5v5H9v-5H4zM6 18h12v3H6z"/></svg></span><span>JUMP. HIT IN THE AIR TO DIVE</span>
+      <span class="ic" style="--c:#35e09a"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 6l-2.4 6.4L22 15l-6.6.6L14 22l-2-5.4L10 22l-1.4-6.4L2 15l3.4-2.6L3 6l6.4 2.4z"/></svg></span><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
+      <span class="ic" style="--c:#ffd23f"><svg viewBox="0 0 24 24"><path d="M14 2L5 13h5l-2 9 10-12h-5z"/></svg></span><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
+    </div>
+    <div class="hgrid keysonly">
+      <kbd>WASD / ARROWS</kbd><span>MOVE</span>
+      <kbd>J</kbd><span>HIT. KEEP PRESSING FOR A COMBO. HOLD IT ON THE LAST HIT FOR A HEAVY ATTACK</span>
+      <kbd>SPACE</kbd><span>JUMP. HIT IN THE AIR TO DIVE</span>
+      <kbd>K</kbd><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
+      <kbd>L</kbd><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
+      <kbd>P</kbd><span>PAUSE</span>
+    </div>
+    <ul>
+      <li>ENEMIES FLASH WHITE BEFORE A BIG ATTACK.</li>
+      <li>RED RINGS AND STRIPS SHOW WHERE AN ATTACK WILL LAND.</li>
+      <li>HIT WHILE RUNNING FOR A DASH ATTACK.</li>
+      <li>HITTING ENEMIES AND GETTING HIT BOTH FILL THE POWER BAR.</li>
+    </ul>
+    <div class="btn pulse">GOT IT &#9654;</div>
+  </div></div></div>
+
+  <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2>
+    <div id="pmenu"><button class="btn" data-pm="resume">RESUME</button><button class="btn" data-pm="restart">RESTART STAGE</button><button class="btn" data-pm="help">HOW TO PLAY</button><button class="btn" data-pm="sound">SOUND: ON</button><button class="btn" data-pm="quit">QUIT TO TITLE</button></div>
+  </div></div></div>
 
   <div id="over" class="layer screen hide"><div class="metal"><div class="panel">
     <h2 style="color:#ff5a4a">GAME OVER</h2>

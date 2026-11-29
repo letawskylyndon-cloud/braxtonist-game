@@ -8,7 +8,8 @@ import { buildWorld } from './world.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
-import { sfx, initAudio, toggleMute } from './sfx.js';
+import { sfx, initAudio, setMuted, isMuted } from './sfx.js';
+import { music, jingle, duck, musicTempo, musicState } from './music.js';
 
 const RW = 640, RH = 360;      // PS2-era resolution with sharp pixels
 const VIEW = 6.2;              // half-width of the walkable screen area
@@ -81,7 +82,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -95,7 +96,87 @@ function setMode(m) {
   $('over').classList.toggle('hide', m !== 'over');
   $('hud').classList.toggle('hide', !['play', 'clear', 'pause', 'over'].includes(m));
   $('clear').classList.toggle('hide', m !== 'clear');
+  $('setup').classList.toggle('hide', m !== 'setup');
+  $('help').classList.toggle('hide', m !== 'help');
+  if (m === 'help' && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
   if (m !== 'play') document.body.dataset.power = '';
+  if (m === 'pause') { G.pauseIdx = 0; showPause(); }
+  // music follows the screen
+  if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup') music('title');
+  else if (m === 'clear') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
+  duck(m === 'pause' || (m === 'help' && !G.menu));
+}
+
+// ---------------------------------------------------------------- saved progress, difficulty, hints
+// Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
+const SAVE_KEY = 'braxtonist-save-1';
+const save = { cleared: 0, best: {}, diff: 'normal', muted: false, hints: [], helped: false };
+try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
+const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
+// hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
+const DIFF = {
+  easy: { name: 'EASY', hurt: 0.6, hp: 0.85, lives: 3, turns: 1, note: 'ENEMIES HIT SOFTER AND ATTACK ONE AT A TIME. 3 SPARE LIVES.' },
+  normal: { name: 'NORMAL', hurt: 1, hp: 1, lives: 2, turns: 2, note: 'THE GAME AS IT WAS MADE. 2 SPARE LIVES.' },
+  hard: { name: 'HARD', hurt: 1.35, hp: 1.2, lives: 2, turns: 3, note: 'ENEMIES HIT HARDER, LAST LONGER, AND THREE ATTACK AT ONCE.' },
+};
+const rules = () => DIFF[save.diff] || DIFF.normal;
+const RANKS = 'CBAS';
+
+// A tip shown the first time each enemy attack turns up, then never again.
+const HINTS = {
+  chain: 'CHAIN SWING: JUMP OVER IT', charge: 'TACKLE: STEP UP OR DOWN OUT OF ITS WAY', burst: 'BURST FIRE: CLOSE IN AFTER THE THIRD SHOT', rollback: 'ROLL BACK: HIT THEM AS THEY STAND UP',
+  fist: 'ROCKET FIST: STEP OUT OF ITS LANE', boom: 'SELF-DESTRUCT: KNOCK IT AWAY FROM YOU', spread: 'SPREAD SHOT: STAND BETWEEN THE BOLTS', charged: 'CHARGED SHOT: HIT IT WHILE IT CHARGES',
+  lunge: 'LUNGE: STEP ASIDE', rollbomb: 'ROLLING BOMB: HIT IT TO SEND IT BACK', blunder: 'BLUNDERBUSS: KEEP OUT OF THE BLAST', keg: 'POWDER KEG: LEAVE THE RED RING',
+  grab: 'GRAB: MASH A BUTTON TO BREAK FREE', burrow: 'BURROW: KEEP MOVING', bigbubble: 'BIG BUBBLE: POP IT WITH A HIT', jet: 'WATER JET: STEP OFF THE RED STRIP',
+  tailsweep: 'TAIL SWEEP: BACK OFF OR JUMP', leap: 'LEAPING BITE: LEAVE THE RED RING', finrang: 'FIN BOOMERANG: IT COMES BACK', lasersweep: 'LASER SWEEP: JUMP OVER THE LINE',
+};
+function hint(key) {
+  if (!HINTS[key] || save.hints.includes(key) || G.mode !== 'play') return;
+  save.hints.push(key); store();
+  $('hint').textContent = HINTS[key]; $('hint').classList.remove('hide'); G.hintT = 4.5;
+  sfx('ui');
+}
+
+// ---- choosing a stage and a difficulty
+function showSetup() {
+  [...$('stlist').children].forEach((el, i) => {
+    const open = i <= save.cleared, best = (save.best[save.diff] || {})[i];
+    el.classList.toggle('sel', i === G.stageIdx); el.classList.toggle('locked', !open);
+    el.lastChild.textContent = !open ? 'LOCKED' : best || '';
+  });
+  document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
+  $('ddesc').textContent = rules().note;
+}
+function openSetup() { G.stageIdx = Math.min(save.cleared, LEVELS.length - 1); showSetup(); setMode('setup'); }       // starts on the furthest stage reached
+function beginGame() {
+  const go = () => startGame(G.stageIdx);
+  if (save.helped) return go();
+  save.helped = true; store(); showHelp(go);                                  // first time: the controls come up before the game does
+}
+function showHelp(next) { G.helpNext = next; G.helpT = 0.6; setMode('help'); }
+
+// ---- the pause menu
+const PM = [...document.querySelectorAll('[data-pm]')];
+function showPause() {
+  PM.forEach((el, i) => { el.classList.toggle('sel', i === G.pauseIdx); if (el.dataset.pm === 'sound') el.textContent = `SOUND: ${isMuted() ? 'OFF' : 'ON'}`; });
+}
+function pauseDo(k) {
+  sfx('ui');
+  if (k === 'resume') setMode('play');
+  else if (k === 'restart') { G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx); }
+  else if (k === 'help') showHelp(() => setMode('pause'));
+  else if (k === 'sound') { setMuted(!isMuted()); save.muted = isMuted(); store(); showPause(); }
+  else if (k === 'quit') { buildTitle(); setMode('title'); }
+}
+function wireMenus() {
+  LEVELS.forEach((L, i) => {
+    const el = document.createElement('button'); el.className = 'row'; el.innerHTML = `<i>${i + 1}</i><span>${L.name}</span><b></b>`;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (i <= save.cleared && G.mode === 'setup') { G.stageIdx = i; sfx('ui'); showSetup(); } });
+    $('stlist').append(el);
+  });
+  document.querySelectorAll('[data-diff]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); save.diff = el.dataset.diff; store(); sfx('ui'); showSetup(); }));
+  $('stback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); setMode('select'); });
+  PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
 
 function banner(text, sub = '', t = 2.2) {
@@ -654,7 +735,9 @@ function loadLevel(i) {
   $('pname').textContent = c.name;
   $('stage').style.setProperty('--hero', css(RING[c.id]));
   $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
-  $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}`;
+  $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}`;
+  $('hint').classList.add('hide'); G.hintT = 0;
+  G.track = G.level.theme;
   $('boss').classList.add('hide');
   G.hits = 0; G.levelT = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
   setMode('play');
@@ -868,7 +951,7 @@ const MOVES = {
 };
 
 function startGame(levelIdx = 0) {
-  G.score = 0; G.lives = 2; G.power = 0;
+  G.score = 0; G.lives = rules().lives; G.power = 0;
   const L = LEVELS[levelIdx];
   showCards(`STAGE ${levelIdx + 1}: ${L.name}`, L.intro, () => loadLevel(levelIdx));
 }
@@ -883,7 +966,12 @@ function levelComplete() {
   $('clscore').textContent = String(G.score).padStart(6, '0');
   $('cltime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   $('clhits').textContent = h;
-  $('clrank').textContent = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
+  const rank = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
+  $('clrank').textContent = rank;
+  save.cleared = Math.max(save.cleared, G.levelIdx + 1);                      // the next stage is unlocked for good
+  const best = (save.best[save.diff] ||= {}), old = best[G.levelIdx];
+  if (!old || RANKS.indexOf(rank) > RANKS.indexOf(old)) best[G.levelIdx] = rank;
+  store();
   $('banner').classList.add('hide'); G.bannerT = 0;
   sfx('super');
 }
@@ -925,7 +1013,7 @@ function spawnEnemy(type, x, z, entering) {
   const boss = !!BOSSES[type];
   const base = boss ? BOSSES[type] : ENEMIES[type];
   const k = G.levelIdx;
-  const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k)), dmg: base.dmg * (boss ? 1 : (1 + 0.08 * k) * (base.extra ? 0.9 : 1)) };
+  const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k) * rules().hp), dmg: base.dmg * (boss ? 1 : (1 + 0.08 * k) * (base.extra ? 0.9 : 1)) };
   if (base.variants) { const v = (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering;
@@ -1012,6 +1100,7 @@ function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
   if (t.state === 'held') return false;                 // being held is the attack: nobody else gets a free hit
+  if (t.isPlayer) dmg *= rules().hurt;
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
   if (t.isPlayer) G.hits++; else if (t.team === 'enemy' && !t.boss) showFoeBar(t);
@@ -1865,7 +1954,7 @@ function updateAI(f, dt) {
     }
   } else if (f.def.extra && !f.boss && f.team === 'enemy' && f.hp < f.maxHp * 0.55 && isTarget(f) && f.y <= 0 && f.state !== 'down' && hasExtra(f, 'boom')) {
     f.bomber ??= Math.random() < 0.65 || !!G.forceExtra;
-    if (f.bomber && !G.fighters.some((e) => e.fuse !== undefined)) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); if (!G.world.boomTold) { G.world.boomTold = true; banner('SELF-DESTRUCT!', 'knock it away', 1.6); } }
+    if (f.bomber && !G.fighters.some((e) => e.fuse !== undefined)) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); hint('boom'); }
   }
   if (f.lifeT !== undefined && isTarget(f)) { f.lifeT -= dt; if (f.lifeT <= 0) { burst(f.x, 1, f.z, 0xe8e4d0, 8, 3, 0.16); removeFighter(f); return; } }
   switch (f.state) {
@@ -2011,7 +2100,8 @@ function mayAttack(f) {
   if (f.team !== 'enemy') return true;
   let n = 0;
   for (const e of G.fighters) if (e !== f && e.team === 'enemy' && !e.boss && e.alive && (e.state === 'windup' || e.state === 'attack' || e.state === 'move')) n++;
-  return n < (G.boss && G.boss.alive ? 1 : 2);
+  const turns = rules().turns;
+  return n < (G.boss && G.boss.alive ? Math.max(1, turns - 1) : turns);
 }
 
 const arenaNow = () => (G.forceExtra || (G.arena && G.arena.type === 'boss') ? 9 : G.arenaIdx);
@@ -2144,6 +2234,7 @@ function startAnger(f) {
   f.angry = true; f.move = null; setState(f, 'move'); f.pose = f.def.anger.pose || 'taunt'; f.dur = 3; f.st = 0; f.vx = f.vz = f.kx = 0;
   f.face = Math.sign(G.player.x - f.x) || f.face;
   G.anger = { f, t: 0, did: false };
+  musicTempo(1.12);
   G.cine = { t: 0, dur: 3.0, f };
   $('banner').classList.add('hide'); G.bannerT = 0;
   sfx('warn');
@@ -2193,6 +2284,7 @@ function startMove(f, forced) {
   if (!forced && m === f.lastMove) m = pick(f.def.moves);
   if (m === 'summon' && G.fighters.filter((e) => e.team === 'enemy' && e.alive).length > 3) m = 'swing';
   if (!forced) f.lastMove = m;
+  if (!f.boss) hint(m);
   setState(f, 'move');
   f.move = { type: m, ph: 0, t: 0, hit: new Set(), armored: m === 'charge' || m === 'slam' || m === 'flyby' || m === 'taunt' || m === 'spin' || m === 'leapslam' || m === 'tripledive' || m === 'flamespin' };
   f.pose = 'walk';
@@ -2934,6 +3026,7 @@ function startArena(a) {
   const L = G.level;
   if (a.type === 'mook') { a.waves = genWaves(G.arenaIdx); queueWave(a, a.waves[0]); return; }
   a.waves = [[]];
+  G.track = 'boss'; music('boss');
   if (a.type === 'boss' && L.finale) { startFinale(a); return; }
   const type = a.type === 'mid' ? L.mid : L.boss;
   const drop = a.type === 'boss' && BOSSES[type].dropIn;      // some bosses land from above
@@ -2971,7 +3064,7 @@ function updateArenas(dt) {
   if (a.wave < a.waves.length - 1) { a.wave++; queueWave(a, a.waves[a.wave]); return; }
   // arena cleared
   G.arena = null; G.arenaIdx++;
-  if (a.type !== 'mook') { G.boss = null; $('boss').classList.add('hide'); }
+  if (a.type !== 'mook') { G.boss = null; $('boss').classList.add('hide'); G.track = G.level.theme; music(G.track); }
   if (a.type === 'boss') {
     if (G.level.usb) { dropPickup('usb', a.cx, 0.5); banner('GRAB THE USB!', '', 2.5); }
     else levelComplete();
@@ -3424,6 +3517,7 @@ function updateHud() {
     G.bossGhost = k >= G.bossGhost ? k : Math.max(k, G.bossGhost - 0.006);
     $('bossfill').style.width = k * 100 + '%'; $('bossghost').style.width = G.bossGhost * 100 + '%';
   }
+  if (G.hintT > 0) { G.hintT -= 1 / 60; if (G.hintT <= 0) $('hint').classList.add('hide'); }
   if (G.bannerT > 0) { G.bannerT -= 1 / 60; if (G.bannerT <= 0) $('banner').classList.add('hide'); }
 }
 
@@ -3436,7 +3530,7 @@ function frame(now) {
   G.white = Math.max(0, G.white - real * 2.2); POST.uniforms.white.value = G.white * 0.85;
   last = now;
 
-  if (input.pressed('mute')) toggleMute();
+  if (input.pressed('mute')) { setMuted(!isMuted()); save.muted = isMuted(); store(); }
   switch (G.mode) {
     case 'title':
       if (input.any()) { sfx('ui'); buildSelect(); setMode('select'); }
@@ -3444,7 +3538,19 @@ function frame(now) {
     case 'select':
       if (input.pressed('left')) { G.charIdx = (G.charIdx + CHARACTERS.length - 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
       if (input.pressed('right')) { G.charIdx = (G.charIdx + 1) % CHARACTERS.length; sfx('ui'); showSelect(); }
-      if (input.any()) { sfx('pick'); startGame(0); }
+      if (input.any()) { sfx('pick'); openSetup(); }
+      break;
+    case 'setup': {
+      const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0), side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0);
+      if (step) { G.stageIdx = clamp(G.stageIdx + step, 0, Math.min(save.cleared, LEVELS.length - 1)); sfx('ui'); showSetup(); }
+      if (side) { const ks = Object.keys(DIFF); save.diff = ks[clamp(ks.indexOf(save.diff) + side, 0, ks.length - 1)]; store(); sfx('ui'); showSetup(); }
+      if (input.pressed('pause')) { sfx('ui'); setMode('select'); }
+      else if (input.any()) { sfx('pick'); beginGame(); }
+      break;
+    }
+    case 'help':
+      G.helpT -= dt;
+      if (G.helpT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); const n = G.helpNext; G.helpNext = null; n(); }
       break;
     case 'story':
       G.storyT -= dt;
@@ -3460,10 +3566,15 @@ function frame(now) {
       if (G.clearT > 9 || (G.clearT > 2.2 && input.any())) afterClear();      // stays up long enough to read; a button moves on
       break;
     case 'pause':
-      if (input.pressed('pause') || input.pressed('start')) setMode('play');
+      if (input.pressed('pause')) setMode('play');
+      else {
+        const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
+        if (step) { G.pauseIdx = (G.pauseIdx + step + PM.length) % PM.length; sfx('ui'); showPause(); }
+        if (input.any()) pauseDo(PM[G.pauseIdx].dataset.pm);
+      }
       break;
     case 'over':
-      if (input.any()) { G.score = G.levelStartScore; G.lives = 2; G.power = 0; loadLevel(G.levelIdx); }
+      if (input.any()) { G.score = G.levelStartScore; G.lives = rules().lives; G.power = 0; loadLevel(G.levelIdx); }
       break;
   }
   input.endFrame();
@@ -3500,12 +3611,15 @@ function frame(now) {
 
 // ---------------------------------------------------------------- boot
 initInput(initAudio);
+setMuted(save.muted);
+wireMenus();
 paintLogo($('logo'));
 // keep a copy of the game in the browser so it works offline once installed to a home screen (not inside the Android app or an embedded page)
 if ('serviceWorker' in navigator && window.top === window.self && document.querySelector('link[rel="manifest"]') && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 buildTitle();
 setMode('title');
 const q = new URLSearchParams(location.search);
+if (q.has('unlock')) save.cleared = LEVELS.length;          // every stage open, for this visit only
 if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length - 1);
 // testing shortcuts: ?level=3 starts on stage 3, &char=0..5 picks the fighter, &arena=5 skips to that fight (5 = final boss)
 if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });

@@ -1,4 +1,6 @@
-// Tiny synthesized placeholder sound effects (no audio files needed).
+// Tiny synthesized sound effects (no audio files needed). The music lives in music.js.
+import { initMusic, muteMusic } from './music.js';
+
 let ctx = null, noise = null, muted = false;
 
 export function initAudio() {
@@ -7,9 +9,13 @@ export function initAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    initMusic(ctx);
   } catch { ctx = null; }
 }
-export function toggleMute() { muted = !muted; return muted; }
+export function setMuted(v) { muted = !!v; muteMusic(muted); }                // sound effects and music together
+export const isMuted = () => muted;
+// no sound while the game is in the background
+document.addEventListener('visibilitychange', () => { if (ctx) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
 
 function tone(type, f0, f1, dur, vol = 0.15) {
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;

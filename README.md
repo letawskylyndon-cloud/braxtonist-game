@@ -71,6 +71,15 @@ ANDROID_SDK=/path/to/android-sdk android/build.sh
 
 That writes `Braxtonist.apk` in the project folder, leaving out the home-screen install tags. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
 
+## Music, saving and difficulty
+
+- **Music:** `src/music.js` plays chiptune tracks made live in the browser, with no audio files: one per stage, plus title, cutscene and boss themes, and short jingles for a clear and for game over. Each track is written as data (chords, a bass pattern, drums and one-bar motifs for the tune). The boss theme speeds up when a boss gets angry.
+- **Saving:** which stages have been beaten, the best rank on each, the chosen difficulty, the sound setting and which tips have been shown are kept in the browser's local storage under `braxtonist-save-1`. Clearing that key resets everything. `?unlock` in the address opens every stage for one visit.
+- **Stage and difficulty:** after picking a hero you choose a stage (beaten stages and the next one are open) and Easy, Normal or Hard. The numbers behind each are in `DIFF` in `src/main.js`.
+- **How to play:** shown once before the first game, and from the pause menu. It shows touch controls on a phone and keys on a computer.
+- **Tips:** the first time each enemy attack is used, a one-line tip appears at the bottom of the screen (`HINTS` in `src/main.js`).
+- **Pause menu:** resume, restart stage, how to play, sound on/off, quit to title.
+
 ## Screens
 
 - **Title:** the logo over a slow flight down Neon Retro City.
@@ -97,6 +106,7 @@ That writes `Braxtonist.apk` in the project folder, leaving out the home-screen 
 - `src/ship.js` - Pirate Ship: sunset sea, the kraken in the background, masts, deck hatches and the captain's cabin.
 - `src/beach.js` - The Beach: surf and tide, palms, boats, the burning wreck offshore, crab burrows and the rocky point.
 - `src/ui.js` - the painted title logo and the portraits rendered from each character's head.
+- `src/music.js` - the music: tracks written as data and a small sequencer that plays them.
 - `src/robot.js` - the Flying Evil Shark Robot: hull, jaw, cockpits, fins, missile pods, searchlight.
 - `src/seafront.js` - Beachside City: seafront shops, the afternoon-to-night light change, manholes, window snipers and the plaza.
 - `src/kit.js` - shared stage helpers (textures, ground planes, lights).
