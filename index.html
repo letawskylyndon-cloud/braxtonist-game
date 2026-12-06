@@ -158,7 +158,15 @@
   #ppanel .head { display: flex; gap: 1.1em; align-items: center; }
   #ppic { width: calc(var(--px) * 64); height: calc(var(--px) * 64); background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; }
   #petname { font-size: 1.3em; color: #ffe14a; text-shadow: .12em .12em 0 #000; }
-  #pnote { line-height: 1.7; margin-top: .4em; }
+  #pnote { line-height: 1.7; }
+  #pkind { margin-top: .5em; color: #9fe0ff; }
+  #pmove { font-size: .9em; color: #ffe14a; text-shadow: .12em .12em 0 #000; }
+  #pmove:empty { display: none; }
+  #pgrid { position: absolute; left: 3%; top: 17%; display: grid; grid-template-columns: repeat(5, auto); gap: calc(var(--px) * 5); pointer-events: auto; }
+  #pgrid .tile { width: calc(var(--px) * 40); height: calc(var(--px) * 40); padding: 0; background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; box-shadow: 0 0 0 var(--px) #4a4f66; cursor: pointer; }
+  #pgrid .tile.sel { box-shadow: 0 0 0 calc(var(--px) * 2) #ffe14a; transform: scale(1.08); }
+  #pkeys { position: absolute; left: 3%; top: 44%; font-size: .62em; }
+  #blist.hide { display: none; }
   #blist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
   #blist .row { pointer-events: auto; font: inherit; font-size: .78em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 11.5em 1fr; gap: .8em; align-items: center; padding: .65em .7em; white-space: nowrap; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
   #blist .row b { color: #9fe0ff; font-weight: 700; font-size: .85em; }
@@ -329,9 +337,13 @@
   </div>
 
   <div id="pet" class="layer hide">
-    <div class="heading ink">CHOOSE YOUR PET'S BUFF</div>
+    <div class="heading ink">CHOOSE YOUR PET</div>
+    <div id="pgrid"></div>
+    <div class="small keysonly ink" id="pkeys">ARROWS CHOOSE A PET. SPECIAL CHANGES THE CAT'S BUFF.</div>
     <div id="ppanel" class="metal"><div class="panel">
-      <div class="head"><div class="metal"><div id="ppic"></div></div><div><div id="petname"></div><div class="small" id="pnote"></div></div></div>
+      <div class="head"><div class="metal"><div id="ppic"></div></div><div><div id="petname"></div><div class="small" id="pkind"></div></div></div>
+      <div id="pmove"></div>
+      <div class="small" id="pnote"></div>
       <div id="blist"></div>
     </div></div>
     <div class="pick"><button class="btn" id="petback">&#9664; BACK</button><button class="btn pulse" data-act="start">NEXT &#9654;</button></div>

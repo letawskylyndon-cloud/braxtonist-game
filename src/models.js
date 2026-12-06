@@ -130,6 +130,9 @@ function bake(bones, litMat) {
   }
 }
 
+// the same baking for models that are not fighters (the pets): each group in `bones` becomes one outlined mesh
+export function bakeBones(bones) { bake(bones, LIT); }
+
 // ---------------------------------------------------------------- painted texture atlases (128 x 128, one per character)
 const atlases = new Map();
 function atlas(kind, v = 0) {

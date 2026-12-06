@@ -4,6 +4,7 @@ import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
+import { initPets, petPose } from './pets.js';
 import { buildWorld } from './world.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
@@ -82,7 +83,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -129,8 +130,8 @@ const DIFF = {
   hard: { name: 'HARD', hurt: 1.2, hp: 1.1, lives: 2, turns: 3, note: 'ENEMIES KNOW EXTRA ATTACKS AND USE THEM FROM THE START. BOSSES GO FURIOUS WHEN NEARLY BEATEN.' },
 };
 const rules = () => DIFF[save.diff] || DIFF.normal;
-// the pet's buff: `buff('speed')` is true when that is the one chosen
-const buff = (id) => save.buff === id;
+// the cat's buff: `buff('speed')` is true when the cat is the pet and that is the buff chosen for her
+const buff = (id) => thePet().id === 'cat' && save.buff === id;
 const startLives = () => rules().lives + (buff('lives') ? 1 : 0);
 
 // ---- settings: each has a list of values it steps through
@@ -197,13 +198,35 @@ function hint(key) {
 
 function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 
-// ---- choosing a pet's buff
-function showPet() {
-  const pet = PETS.find((q) => q.id === save.pet) || PETS[0];
-  $('ppic').style.backgroundImage = `url(${pet.img})`; $('petname').textContent = pet.name; $('pnote').textContent = pet.note;
-  [...$('blist').children].forEach((el, i) => el.classList.toggle('sel', BUFFS[i].id === save.buff));
+// ---- choosing a pet (and, for the cat, her buff)
+function thePet() { return PETS.find((q) => q.id === save.pet) || PETS[0]; }
+// a pet's picture: the photo if it has one, otherwise a snapshot of its model
+function petPic(pet) {
+  if (pet.img) return pet.img;
+  const s = petPose(pet.id);
+  return snapshot(renderer, 'pet:' + pet.id, s.object, s.at, s.from, 0x4a5a8a);
 }
-function openPet() { showPet(); setMode('pet'); }
+function showPet() {
+  const pet = thePet();
+  $('ppic').style.backgroundImage = `url(${petPic(pet)})`; $('petname').textContent = pet.name; $('pkind').textContent = pet.kind;
+  $('pmove').textContent = pet.move ? 'WITH YOUR SUPER: ' + pet.move : ''; $('pnote').textContent = pet.note;
+  $('blist').classList.toggle('hide', pet.id !== 'cat');
+  [...$('blist').children].forEach((el, i) => el.classList.toggle('sel', BUFFS[i].id === save.buff));
+  [...$('pgrid').children].forEach((el, i) => el.classList.toggle('sel', PETS[i].id === pet.id));
+}
+function openPet() {
+  if (!$('pgrid').children.length) PETS.forEach((pet) => {
+    const el = document.createElement('button'); el.className = 'tile'; el.style.backgroundImage = `url(${petPic(pet)})`;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') { save.pet = pet.id; store(); sfx('ui'); showPet(); } });
+    $('pgrid').append(el);
+  });
+  showPet(); setMode('pet');
+}
+function stepPet(dx, dy) {
+  const n = PETS.length, cols = 5, i = PETS.indexOf(thePet());
+  const to = dy ? (i + dy * cols + n) % n : Math.floor(i / cols) * cols + ((i % cols) + dx + cols) % cols;
+  save.pet = PETS[Math.min(n - 1, to)].id; store(); sfx('ui'); showPet();
+}
 function stepBuff(dir) { const at = BUFFS.findIndex((q) => q.id === save.buff); save.buff = BUFFS[(at + dir + BUFFS.length) % BUFFS.length].id; store(); sfx('ui'); showPet(); }
 
 // ---- choosing a stage and a difficulty
@@ -294,7 +317,7 @@ function banner(text, sub = '', t = 2.2) {
   G.bannerT = t;
 }
 
-function clearScene() { while (scene.children.length) scene.remove(scene.children[0]); }
+function clearScene() { while (scene.children.length) scene.remove(scene.children[0]); Pets.reset(); }
 
 // ---------------------------------------------------------------- menus: title, character select and story cards
 // All three are small 3D scenes of their own. G.menu says which one is showing.
@@ -912,8 +935,9 @@ function loadLevel(i) {
   $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
   $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}`;
   $('hint').classList.add('hide'); G.hintT = 0;
-  const pet = PETS.find((q) => q.id === save.pet) || PETS[0], bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
-  $('petpic').style.backgroundImage = `url(${pet.img})`; $('petbuff').textContent = bf.name;
+  const pet = thePet(), bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
+  $('petpic').style.backgroundImage = `url(${petPic(pet)})`; $('petbuff').textContent = pet.id === 'cat' ? bf.name : pet.name;
+  Pets.spawn(pet.id);
   G.track = G.level.theme;
   $('boss').classList.add('hide');
   G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
@@ -1482,6 +1506,7 @@ function decal(x, z, size, life = 5, color = 0x000000) {
 }
 
 // what breakable props may use when they are damaged or wrecked
+const Pets = initPets({ G, scene, VIEW, damage, isTarget, flash, part, burst, groundRing, dust, sfx });
 const FXAPI = { part, burst, dust, ring: (x, z, c, size) => groundRing(x, z, c, size, 0.6), emit: (life, tick) => G.emitters.push({ life, tick }) };
 
 function warnMat(color, line) {
@@ -2045,7 +2070,7 @@ function updatePlayer(p, dt) {
       const cost = c.id === 'motion' ? 20 : 25;
       if (G.power >= cost) { G.power -= cost; SPECIAL[c.id](p); sfx('sp_' + c.id); } else sfx('ui');
     } else if (input.pressed('super')) {
-      if (G.power >= 100) { G.power = 0; sfx('su_' + c.id); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); } else sfx('ui');
+      if (G.power >= 100) { G.power = 0; sfx('su_' + c.id); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); Pets.fire(p); } else sfx('ui');
     }
   } else if (p.state === 'air') {
     if (c.fly) {
@@ -3968,6 +3993,7 @@ function updatePlay(dt) {
   for (const f of G.fighters) if (f.alive) physics(f, dt);
   G.fighters = G.fighters.filter((f) => f.alive);
   separate();
+  Pets.update(dt);
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
@@ -4054,9 +4080,10 @@ function frame(now) {
       break;
     }
     case 'pet': {
-      const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
-      if (step) stepBuff(step);
-      if (input.pressed('pause')) { sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); }
+      const dx = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), dy = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
+      if (dx || dy) stepPet(dx, dx ? 0 : dy);
+      if (input.pressed('special')) { if (thePet().id === 'cat') stepBuff(1); }
+      else if (input.pressed('pause')) { sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); }
       else if (input.any()) { sfx('pick'); openSetup(); }
       break;
     }

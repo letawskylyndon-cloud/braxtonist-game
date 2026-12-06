@@ -52,9 +52,19 @@ export const CHARACTERS = [
   },
 ];
 
-// Pets tag along and lend the hero a buff. For now there is one pet and the player picks its buff.
+// Pets tag along with the hero. The cat lends a buff the player picks; every other pet has a `move` that it does whenever the
+// hero uses their super attack. The models and the moves themselves are in pets.js, under the same ids.
 export const PETS = [
-  { id: 'cat', name: 'THE CAT', img: 'pets/cat.jpg', note: 'A TORTOISESHELL WHO FEARS NOTHING AND NAPS ANYWHERE.' },
+  { id: 'cat', name: 'THE CAT', kind: 'CAT', img: 'pets/cat.jpg', note: 'A TORTOISESHELL WHO FEARS NOTHING AND NAPS ANYWHERE. PICK HER BUFF:' },
+  { id: 'chip', name: 'CHIP', kind: 'DOG', move: 'BEAST MODE', note: 'GROWS INTO A GIANT WOLF BEAST AND HUNTS ENEMIES DOWN.' },
+  { id: 'cats2', name: 'KODA AND KAISER', kind: 'TWO CATS', move: 'CAT ATTACK', note: 'KODA PUTS ON HIS CAPE, JUMPS ON AN ENEMY\'S HEAD AND BITES. KAISER TURNS INVISIBLE AND BITES ANKLES.' },
+  { id: 'marley', name: 'MARLEY', kind: 'CAT', move: 'BIG MARLEY', note: 'SWELLS UP UNTIL SHE IS AS BIG AS HALF THE STAGE. ANY ENEMY WHO TOUCHES HER IS HIT.' },
+  { id: 'fish3', name: 'MAGIC, JIM AND NEO', kind: 'THREE FISH', move: 'FISH DASH', note: 'ALL THREE SWIM ACROSS THE SCREEN VERY FAST AND BACK, HITTING EVERY ENEMY THEY RUN INTO.' },
+  { id: 'dogs3', name: 'KODA, ROXY AND JADE', kind: 'THREE DOGS', move: 'PACK ATTACK', note: 'ROXY JUMPS TO MAKE SOUND WAVES, JADE RAISES JADE SPIKES, AND KODA WHIRLS ROUND WITH A TUG ROPE.' },
+  { id: 'sadie', name: 'SADIE', kind: 'SMALL DOG', move: 'BLINK', note: 'TELEPORTS AROUND THE STAGE, HITTING ENEMIES NEAR WHEREVER SHE LANDS.' },
+  { id: 'valcore', name: 'VALCORE', kind: 'BEARDED DRAGON', move: 'DRAGON FIRE', note: 'TURNS INTO A DRAGON, FLIES UP OUT OF SIGHT AND SENDS A WAVE OF FIRE ACROSS THE SCREEN.' },
+  { id: 'ozzie', name: 'OZZIE', kind: 'CAT', move: 'RICOCHET', note: 'GOES SUPER FAST AROUND THE SCREEN, BOUNCING OFF ONE ENEMY AFTER ANOTHER.' },
+  { id: 'milo', name: 'MILO', kind: 'CAT', move: 'HEALING HUG', note: 'JUMPS ONTO THE HERO AND HEALS THEM.' },
 ];
 export const BUFFS = [
   { id: 'lives', name: 'NINE LIVES', note: 'ONE EXTRA SPARE LIFE' },
