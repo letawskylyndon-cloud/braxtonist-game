@@ -187,7 +187,7 @@ export const ROUTES = [
          next: ['TRI BOMB TALKED', 'the factory is not ready for you'], end: ['endTriA', 'Tri Bomb, caught, tells the heroes everything he knows.'] },
     B: { name: 'TRI BOMB ESCAPED', sub: 'he will warn the factory',
          outro: [['Tri Bomb got away, but he dropped a USB stick: secret delivery records.', 'The lasers came from, and the chips went to, THE FACTORY.']],
-         next: ['THE FACTORY WAS WARNED', 'more guards at the door'], end: ['endTriB', 'Tri Bomb is still out there, building a bigger bomb.'] } },
+         next: ['THE FACTORY WAS WARNED', 'alarm bots are waiting'], end: ['endTriB', 'Tri Bomb is still out there, building a bigger bomb.'] } },
   { clue: 'NICK NEVER WANTED ANY OF THIS...',
     A: { name: 'NICK IS SPARED', sub: 'he will not forget it',
          outro: [['Nick talks: someone bought his debts, and the factory with them.', 'Everything came and went by sea... with PIRATES.']],
@@ -213,6 +213,48 @@ export const ROUTES = [
     A: { name: 'EVIL SHARK IS CAUGHT', sub: 'the tide stops here', end: ['endSharkA', 'Evil Shark is caught. The Tide Engine never starts.'] },
     B: { name: 'EVIL SHARK DIVED', sub: 'into the sewers', end: ['sewer', 'Evil Shark dived into the drain, down to his TIDE ENGINE. The water is rising.'] } },
 ];
+// Enemies that only exist on some paths. Each is an ordinary enemy (base) with its own name, colour and numbers:
+// hp, dmg, speed multiply the base's; all: knows its extra attacks from the first fight; glow: the ring under its feet;
+// tint: the colour its body is washed with; lift: a glow added on top of that.
+export const STORY_FOES = {
+  alarmbot:   { base: 'robot', name: 'Alarm Bot', hp: 1.3, dmg: 1.1, speed: 1.1, all: true, glow: 0xff3a2a, tint: 0xff6a5a, lift: 0x400808 },
+  rogue:      { base: 'robotGun', name: 'Rogue Robot', hp: 1.2, dmg: 1.15, speed: 1.3, all: true, glow: 0xb060ff, tint: 0xb080ff, lift: 0x180830 },
+  castaway:   { base: 'pirate', name: 'Castaway Pirate', hp: 1.35, dmg: 1.15, all: true, glow: 0x3fd8a0, tint: 0x7fe0b0, lift: 0x04201a },
+  giantcrab:  { base: 'crab', name: 'Giant Crab', hp: 2.4, dmg: 1.35, speed: 0.85, scale: 1.5, glow: 0x5ad8ff, tint: 0x7088ff, lift: 0x104868 },
+  crystalbot: { base: 'crocbot', name: 'Crystal Croc', hp: 1.5, dmg: 1.2, all: true, glow: 0x5ad8ff, tint: 0x70d0ff, lift: 0x083048 },
+};
+// Helpers who fight on the heroes' side for a while. base is a boss or an enemy; assist is the special thing they do
+// every few seconds (bombs: blows up the nearest enemy; switch: powers a robot down, or fires bolts; slam: a ground slam, or coins).
+export const STORY_ALLIES = {
+  tribomb:   { base: 'tribomb', hp: 240, dmg: 10, life: 40, assist: 'bombs' },
+  nick:      { base: 'nick', hp: 260, dmg: 11, life: 40, assist: 'switch' },
+  golddevil: { base: 'golddevil', hp: 280, dmg: 12, life: 60, assist: 'slam' },
+  pirate:    { base: 'pirate', hp: 110, dmg: 9, life: 45 },
+  tinycrab:  { base: 'crab', hp: 70, dmg: 7, life: 45, scale: 0.6 },
+};
+// Who an outcome sends into a later stage. if: [stage, outcome] that causes it. stage: where it happens (0 = stage 1).
+// fights: which fights (0-5; 2 is the mid boss, 5 the last); pick: only one of them, chosen afresh each time.
+// ally / foe / guest (a beaten boss back as a worn-out enemy), n: how many, say: the banner when they turn up,
+// note: the banner at the start of that stage.
+export const ARRIVALS = [
+  { if: [0, 'A'], stage: 1, fights: [1, 3, 4], pick: true, ally: 'tribomb', say: ['TRI BOMB SHOWS UP TO HELP', 'working off his sentence'] },
+  { if: [0, 'B'], stage: 1, fights: [0, 1, 3, 4], foe: 'alarmbot', n: 2 },
+  { if: [0, 'B'], stage: 1, fights: [3, 4], pick: true, guest: 'tribomb', say: ['TRI BOMB IS BACK', 'with a bigger bomb'] },
+  { if: [1, 'A'], stage: 2, fights: [1, 3, 4], pick: true, ally: 'nick', say: ['NICK SHOWS UP TO HELP', 'he owes you one'] },
+  { if: [1, 'A'], stage: 4, fights: [2], ally: 'nick', say: ['NICK SHOWS UP TO HELP', 'he knows how these bots work'] },
+  { if: [1, 'B'], stage: 2, fights: [1, 3, 4], foe: 'rogue', n: 1, note: ['THE FACTORY NEVER STOPPED', 'rogue robots are loose'] },
+  { if: [1, 'B'], stage: 3, fights: [0, 3, 4], foe: 'rogue', n: 1, note: ['THE FACTORY NEVER STOPPED', 'rogue robots are loose'] },
+  { if: [1, 'B'], stage: 4, fights: [0, 3], foe: 'rogue', n: 1 },
+  { if: [2, 'A'], stage: 3, fights: [5], ally: 'golddevil', say: ['GOLD DEVIL JOINS THE FIGHT', 'Evil Shark betrayed him too'] },
+  { if: [2, 'A'], stage: 4, fights: [1, 3], pick: true, ally: 'pirate', n: 2, say: ["GOLD DEVIL'S CREW JOINS IN", 'two pirates fight on your side'] },
+  { if: [2, 'B'], stage: 3, fights: [1], guest: 'golddevil', say: ['GOLD DEVIL IS BACK', 'and he blames you'] },
+  { if: [2, 'B'], stage: 3, fights: [3, 4], foe: 'castaway', n: 2 },
+  { if: [2, 'B'], stage: 4, fights: [1, 4], foe: 'castaway', n: 2, note: ["GOLD DEVIL'S CREW WANTS REVENGE", 'castaway pirates are in the city'] },
+  { if: [3, 'A'], stage: 4, fights: [3, 4], pick: true, ally: 'tinycrab', n: 3, say: ['THE CRABS REMEMBER', 'small again, and on your side'] },
+  { if: [3, 'B'], stage: 3, fights: [5], foe: 'giantcrab', n: 2, say: ['THE CRYSTALS MAKE THEM HUGE', 'giant crabs!'] },
+  { if: [3, 'B'], stage: 4, fights: [0, 1, 3, 4], foe: 'crystalbot', n: 1 },
+];
+
 // the closing card, by how many A outcomes were earned
 export const ENDINGS = [[1, 'THE TIDE WINS'], [4, 'A CLOSE CALL'], [5, 'THE BEST ENDING']];
 

@@ -1,6 +1,6 @@
 // THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -1232,6 +1232,7 @@ function spawnEnemy(type, x, z, entering, face) {
   if (base.variants) { const v = face ?? (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering; f.type = type;
+  if (def.glow && G.tale) { haloOn(f, def.glow); tintRig(f.rig, def.tint, def.lift); }      // an enemy that only exists on some story paths
   if (rare('bighead') && !boss) f.rig.head.scale.setScalar(1.6);
   return f;
 }
@@ -1255,7 +1256,8 @@ function removeFighter(f) {
   if (f.prop) { scene.remove(f.prop); f.prop = null; }
   if (f.fuseMark) { scene.remove(f.fuseMark); f.fuseMark = null; }
   if (f.mark) { scene.remove(f.mark); f.mark = null; }
-  if (f.tag) { scene.remove(f.tag, f.halo); f.tag = null; }
+  if (f.tag) { scene.remove(f.tag); f.tag = null; }
+  if (f.halo) { scene.remove(f.halo); f.halo = null; }
   if (f.orbit) { for (const g of f.orbit) scene.remove(g); f.orbit = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
@@ -3686,7 +3688,7 @@ function startArena(a) {
   banner(a.type === 'mid' ? 'MID BOSS' : 'BOSS', b.def.name, 2.2);
   sfx('warn');
   if (a.type === 'boss') queueWave(a, [L.mooks[0], L.mooks[1]]);
-  if (G.tale && a.type === 'boss') storyBoss(a);
+  if (G.tale) { if (a.type === 'boss') storyBoss(a); storyGuests(a); }
 }
 
 function updateArenas(dt) {
@@ -3705,7 +3707,7 @@ function updateArenas(dt) {
     else f = spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side', q.face);
     if (f) rareSpawn(f, q);
     if (f && q.rival) dressRival(f);
-    if (f && q.guest) dressGuest(f);
+    if (f && q.guest) dressGuest(f, q.guest);
   }
   if (G.finale && G.finale.ph !== 'done') return;
   if (a.queue.length || foesAlive()) return;
@@ -3739,8 +3741,12 @@ function storyLevel() {
   // what the earlier stages left behind is said once, at the start
   const note = (k, ab) => { if (got(k) && (!ab || got(k) === ab)) T.notes.push(ROUTES[k][got(k)].next); };
   if (i === 1) note(0);
-  if (i === 3) { note(2, 'B'); T.notes.push(['CLUE', ROUTES[3].clue]); addCrystals(); }
-  if (i === 4) { note(1); note(2, 'A'); note(3); }
+  if (i === 3) note(2, 'B');
+  if (i === 4) { note(1); note(3); }
+  // who the earlier outcomes send into this stage, and into which fights
+  T.arrive = ARRIVALS.filter((ar) => ar.stage === i && ar.if[0] !== i && got(ar.if[0]) === ar.if[1]).map((ar) => ({ ...ar, at: ar.pick ? [pick(ar.fights)] : ar.fights }));
+  for (const ar of T.arrive) if (ar.note) T.notes.push(ar.note);
+  if (i === 3) { T.notes.push(['CLUE', ROUTES[3].clue]); addCrystals(); }
 }
 
 function setOutcome(i, ab, wait = 0) {
@@ -3748,7 +3754,7 @@ function setOutcome(i, ab, wait = 0) {
   if (!T || T.done) return;
   T.done = ab; save.route[i] = ab; store();
   const R = ROUTES[i][ab];
-  if (wait) { T.notes.unshift([R.name, R.sub]); T.noteT = wait; } else { banner(R.name, R.sub, 3.2); T.noteT = 3.4; }
+  if (wait) { T.notes.unshift([R.name, R.sub, true]); T.noteT = wait; } else { banner(R.name, R.sub, 3.2); T.noteT = 3.4; }
   sfx(ab === 'A' ? 'pick' : 'warn');
 }
 
@@ -3758,7 +3764,15 @@ function updateStory(dt) {
   if (T.clueT > 0) { T.clueT -= dt; if (T.clueT <= 0) T.notes.push(['CLUE', ROUTES[i].clue]); }
   T.noteT -= dt;
   if (T.notes.length && T.noteT <= 0 && G.bannerT <= 0 && G.mode === 'play') { const [text, sub] = T.notes.shift(); banner(text, sub, 3.2); T.noteT = 3.4; }
-  for (const f of G.fighters) if (f.tag) { f.tag.position.set(f.x, f.y + 2.15 * f.scale + 0.45, f.z); f.halo.position.set(f.x, 0.06, f.z); f.halo.rotation.z += dt * 2; }
+  for (const f of G.fighters) {
+    if (f.tag) f.tag.position.set(f.x, f.y + 2.15 * f.scale + 0.45, f.z);
+    if (f.halo) { f.halo.position.set(f.x, 0.06, f.z); f.halo.rotation.z += dt * 2; f.halo.visible = !f.hidden && f.state !== 'dead'; }
+    if (f.assist && isTarget(f) && !f.entering && f.state !== 'down' && G.mode === 'play') {
+      f.assistT -= dt;
+      const t = f.assistT <= 0 && nearestFoe(f);
+      if (t) { f.assistT = 4; f.face = Math.sign(t.x - f.x) || 1; ASSIST[f.assist](f, t); }
+    }
+  }
   if (i === 0 && b && T.bike && !b.runs && !T.done && b.def.look.kind === 'tribomb' && isTarget(b) && b.hp < b.maxHp * 0.22 && b.y <= 0 && (b.state === 'idle' || b.state === 'walk' || b.state === 'hurt')) startGetaway(b);
   if (T.gd) updateRescue(dt);
 }
@@ -3767,25 +3781,82 @@ function updateStory(dt) {
 function storyArena(a) {
   if (G.levelIdx !== 1 || G.arenaIdx !== 0) return;
   if (got(0) === 'A' && a.waves.length > 1) a.waves.pop();                       // Tri Bomb talked: the factory door is thinly guarded
-  if (got(0) === 'B') a.waves.push([...a.waves[a.waves.length - 1]]);           // he warned them: one more wave
 }
+// any fight begins: the rival may walk in, and so may whoever the earlier outcomes sent (ARRIVALS in data.js)
 function storyGuests(a) {
-  const T = G.tale, i = G.levelIdx, n = G.arenaIdx, R = save.rival;
-  if (R && !T.made && !T.met && n >= 1) { T.met = true; a.queue.push({ type: R.type, t: 3.4, rival: true, face: R.v }); }
-  if (i === 3 && n === 1 && got(2) === 'B') a.queue.push({ type: 'golddevil', t: 4.5, guest: true });      // left on the ship, he washed up too
-  if (i === 4 && n === 1 && got(2) === 'A') {
-    // rescued, he sends two of his crew to fight alongside the heroes for a while
-    for (const k of [0, 1]) {
-      const s = spawnFighter({ ...ENEMIES.pirate, extra: undefined, hp: 110, look: { ...ENEMIES.pirate.look, v: k } }, 'player', clamp(G.player.x - 1.6 - k, G.minX + 0.5, G.maxX - 0.5), k ? 1.8 : -1.4);
-      s.ally = true; s.lifeT = 45; s.face = 1; s.invuln = 1;
-      burst(s.x, 1, s.z, 0xffe14a, 8, 4, 0.16, true);
+  const T = G.tale, i = G.levelIdx, n = G.arenaIdx, R = save.rival, mook = a.type === 'mook';
+  if (!Number.isFinite(a.qT)) a.qT = 0;
+  if (R && !T.made && !T.met && n >= 1 && mook) { T.met = true; a.queue.push({ type: R.type, t: 3.4, rival: true, face: R.v }); }
+  // an outcome decided in this very stage (the crystals) can send someone into its own last fight
+  const now = ARRIVALS.filter((ar) => ar.stage === i && ar.if[0] === i && T.done === ar.if[1]).map((ar) => ({ ...ar, at: ar.fights }));
+  for (const ar of [...T.arrive, ...now]) {
+    if (!ar.at.includes(n)) continue;
+    const k = ar.n || 1;
+    if (ar.ally) for (let j = 0; j < k; j++) spawnAlly(ar.ally, j);
+    if (ar.foe) for (let j = 0; j < k; j++) a.queue.push({ type: ar.foe, t: 2.6 + j * 0.9 });
+    if (ar.guest) a.queue.push({ type: ar.guest, t: 4.5, guest: ar.say });
+    if (ar.say && !ar.guest) {
+      // said before anything left over from the start of the stage, but after the outcome that caused it
+      let at = 0;
+      while (T.notes[at] && T.notes[at][2]) at++;
+      T.notes.splice(at, 0, [ar.say[0], ar.say[1], true]);
+      T.noteT = Math.min(T.noteT, mook ? 0.6 : 2.4);
     }
   }
 }
-// Gold Devil as an extra enemy on the beach: worn out, so nothing like the fight on his ship
-function dressGuest(f) {
+// a boss from an earlier stage back as an extra enemy: worn out, so nothing like the first fight
+function dressGuest(f, say) {
   f.hp = f.maxHp = Math.round(f.maxHp * 0.3); f.def.anger = null; f.taunted = true; f.def.score = 2000;
-  banner('GOLD DEVIL IS BACK', 'and he blames you', 2.8); sfx('roar');
+  banner(say[0], say[1], 2.8); sfx('roar');
+}
+// someone on the heroes' side for a while (STORY_ALLIES in data.js): a green ring under their feet says so
+function haloOn(f, color) {
+  if (f.halo) scene.remove(f.halo);
+  f.halo = flatMesh(TEX.rune, color, 2.2 * f.scale); f.halo.position.set(f.x, -9, f.z); scene.add(f.halo);
+}
+// recolours one fighter: tint multiplies the painted colours, lift adds a glow on top. Each recoloured material is made once.
+const TINTS = new Map();
+function tintRig(rig, tint = 0xffffff, lift = 0) {
+  for (const m of rig.meshes) {
+    const src = m.userData.m;
+    if (m.userData.pulse || !src.isMeshLambertMaterial) continue;
+    const key = `${src.uuid}:${tint}:${lift}`;
+    if (!TINTS.has(key)) { const c = src.clone(); c.color.multiply(new THREE.Color(tint)); c.emissive = new THREE.Color(lift); TINTS.set(key, c); }
+    m.userData.m = m.material = TINTS.get(key);
+  }
+}
+function spawnAlly(key, j = 0) {
+  const A = STORY_ALLIES[key], base = BOSSES[A.base] || ENEMIES[A.base], p = G.player;
+  const look = { ...base.look, v: j % (base.variants || 1), scale: A.scale || base.look.scale || 1 };
+  const s = spawnFighter({ ...base, boss: false, extra: undefined, ranged: undefined, anger: null, hp: A.hp, dmg: A.dmg, look }, 'player', clamp(p.x - 1.8 - j * 1.1, G.minX + 0.5, G.maxX - 0.5), j % 2 ? 1.9 : -1.5);
+  s.ally = true; s.lifeT = A.life; s.face = 1; s.invuln = 1.2; s.assist = A.assist; s.assistT = 2.5;
+  haloOn(s, 0x6bff8a);
+  burst(s.x, 1, s.z, 0x6bff8a, 10, 4, 0.16, true); flash(s.x, 1, s.z, 0x6bff8a, 2.4, { tex: 'soft', life: 0.3 });
+  return s;
+}
+// what the bigger helpers do every few seconds, on top of ordinary punches
+const ASSIST = {
+  bombs(f, t) { explosion(t.x, t.z, 2.0, 16, 'enemy'); },                       // Tri Bomb: a bomb on the nearest enemy
+  switch(f, t) {
+    // Nick: powers down one robot outright; with no robots about, a spread of bolts
+    const bot = G.fighters.find((e) => e.team === 'enemy' && !e.boss && !e.rival && isTarget(e) && !e.entering && METAL.includes(e.def.look.kind) && Math.abs(e.x - f.x) < 9);
+    if (bot) {
+      for (let i = 0; i < 8; i++) part(bot.x, bot.y + rand(0.6, 1.6), bot.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.07, 0.4, true);
+      flash(bot.x, 1.2, bot.z, 0x9fe0ff, 2.2, { life: 0.15 }); sfx('zap');
+      damage(bot, bot.hp + 1, Math.sign(bot.x - f.x) || 1, { down: true, by: f });
+    } else { for (const vz of [-1.5, 0, 1.5]) shoot({ x: f.x + f.face * 1.1, y: f.y + 1.5, z: f.z, vx: f.face * 11, vz, team: 'player', ally: true, dmg: 7, color: 0xffaa00, size: [0.5, 0.14, 0.14], life: 1.6 }); sfx('zap'); }
+  },
+  slam(f, t) {
+    // Gold Devil: a ground slam when they are close, a fan of coins when they are not
+    if (Math.hypot(t.x - f.x, t.z - f.z) < 3) { areaHit(f, 3, { dmg: 16, down: true, knock: 6 }); groundRing(f.x, f.z, 0xffd23f, 6, 0.45); dust(f.x, f.z, 8); G.shake = Math.max(G.shake, 0.3); sfx('boom'); }
+    else { for (const vz of [-1.2, 0, 1.2]) shoot({ x: f.x + f.face * 1.1, y: f.y + 1.5, z: f.z, vx: f.face * 9, vz, team: 'player', ally: true, dmg: 6, color: 0xffd23f, size: [0.3, 0.3, 0.1], life: 1.8 }); sfx('coin'); }
+  },
+};
+// enemies that only exist on some paths (STORY_FOES in data.js) are made from an ordinary enemy and added to the list
+if (STORY) for (const [key, c] of Object.entries(STORY_FOES)) {
+  const b = ENEMIES[c.base];
+  ENEMIES[key] = { ...b, name: c.name, hp: Math.round(b.hp * c.hp), dmg: b.dmg * c.dmg, speed: b.speed * (c.speed || 1), score: Math.round(b.score * 1.5), glow: c.glow, tint: c.tint, lift: c.lift,
+    extra: c.all ? b.extra.map(([m, , only]) => [m, 0, only]) : b.extra, look: { ...b.look, scale: c.scale || 1 } };
 }
 
 // the last fight of the stage begins
@@ -3968,7 +4039,7 @@ function endingCards() {
 // ---- the Rival: one regular enemy at a time who has beaten a hero, and comes back for more
 // save.rival = { type, v (which face), name, title, hero (who they beat), wins, scars }
 function nameTag(f, R) {
-  if (f.tag) scene.remove(f.tag, f.halo);
+  if (f.tag) scene.remove(f.tag);
   const gold = R.wins > 1, c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const g = c.getContext('2d');
@@ -3977,9 +4048,9 @@ function nameTag(f, R) {
   g.fillStyle = gold ? '#ffc533' : '#ff5a4a'; g.fillText(R.name, 128, 34, 240);
   const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter;
   f.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false, transparent: true })); f.tag.scale.set(2.6, 0.65, 1); f.tag.renderOrder = 9;
-  f.halo = flatMesh(TEX.rune, gold ? 0xffc533 : 0xff3a2a, 2.4);
-  f.tag.position.set(f.x, -9, f.z); f.halo.position.set(f.x, -9, f.z);
-  scene.add(f.tag, f.halo);
+  f.tag.position.set(f.x, -9, f.z);
+  scene.add(f.tag);
+  haloOn(f, gold ? 0xffc533 : 0xff3a2a);
 }
 // leaves the fight: an optional gloat, then off the side of the screen
 function runOff(f, gloat = 0) {
