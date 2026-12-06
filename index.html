@@ -217,6 +217,8 @@
   .orow b i.on { background: linear-gradient(#fff, #ffd23f 50%); }
   #stopts { position: absolute; left: 3%; bottom: 10.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
   #stbest { color: #ffe14a; min-height: 1.6em; }
+  #strare { position: absolute; left: 3%; top: 14%; line-height: 1.8; color: #9fe0ff; }
+  #strare b { color: #ffe14a; }
   #combo { position: absolute; right: 3%; top: 22%; text-align: right; color: #ffe14a; }
   #combo b { display: block; font-size: 3em; line-height: 1; color: #fff; }
   #combo.bump b { animation: pop .12s steps(3); }
@@ -351,6 +353,7 @@
 
   <div id="setup" class="layer hide">
     <div class="heading ink">CHOOSE YOUR STAGE</div>
+    <div class="small ink" id="strare"></div>
     <div id="stpanel" class="metal"><div class="panel">
       <div id="stlist"></div>
       <div class="small" id="stbest"></div>

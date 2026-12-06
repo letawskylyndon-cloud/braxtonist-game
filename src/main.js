@@ -83,7 +83,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -120,7 +120,7 @@ function setMode(m) {
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
@@ -239,6 +239,7 @@ function showSetup() {
   });
   document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
   $('ddesc').textContent = rules().note;
+  $('strare').innerHTML = `EVERY STAGE ROLLS A LUCK NUMBER.<br>SOME NUMBERS MAKE SOMETHING RARE HAPPEN.<br>RARE EVENTS SEEN: <b>${save.rare.length} / ${RARE.length}</b>`;
   const rec = (save.top[save.diff] || {})[G.stageIdx];
   $('stbest').textContent = rec ? `BEST SCORE ${String(rec.score).padStart(6, '0')}   BEST TIME ${Math.floor(rec.time / 60)}:${String(rec.time % 60).padStart(2, '0')}` : 'NOT BEATEN ON THIS DIFFICULTY YET';
 }
@@ -296,7 +297,7 @@ function wireMenus() {
   $('streset').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
-    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false }); store();
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [] }); store();
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
@@ -725,7 +726,7 @@ const CARDS = {
       lab.add(B(2.2, 0.9, 1.1, 0x3a4350, 0, 0.45, 0), B(2.3, 0.08, 1.2, 0x8a95a5, 0, 0.94, 0));                                    // the bench
       const glass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.8), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.3, depthWrite: false }));
       glass.position.set(-0.3, 1.44, 0); lab.add(glass, B(1.26, 0.06, 0.86, 0x8a95a5, -0.3, 1.9, 0));                               // the tank
-      const fish = m.fish = new THREE.Group(); fish.add(Ball(0.16, 0xffffff, 0, 0, 0, true), B(0.16, 0.2, 0.04, 0xffffff, -0.2, 0, 0, true)); fish.position.set(-0.3, 1.45, 0); lab.add(fish);
+      const fish = m.fish = rainbowFish(); fish.position.set(-0.3, 1.45, 0); lab.add(fish);
       const bomb = m.bomb = new THREE.Group(); bomb.add(Ball(0.2, 0x151515), B(0.05, 0.14, 0.05, 0x8a8a8a, 0, 0.22, 0), Ball(0.06, 0xff2a2a, 0, 0.32, 0, true)); bomb.position.set(0.7, 1.18, 0.1); lab.add(bomb);
       lab.position.set(x - 0.6, 0, 0.2); scene.add(lab);
       m.cast[1].hidden = true;
@@ -735,7 +736,7 @@ const CARDS = {
       if (t < 3.2) {
         pose(fish, t > 1.4 ? 'point' : 'idle'); fish.face = 1; fish.anim += dt;
         m.fish.position.y = 1.45 + Math.sin(t * 4) * 0.1; m.fish.position.x = -0.3 + Math.sin(t * 2.2) * 0.3;
-        m.fish.traverse((c) => { if (c.material && c.material.color) c.material.color.setHSL((t * 0.6) % 1, 1, 0.6); });
+        m.fish.userData.mat.color.setHSL((t * 0.6) % 1, 1, 0.6);
         // the fuse light blinks faster and faster
         const rate = 3 + t * 5; m.bomb.children[2].visible = Math.sin(t * rate * 2) > 0;
         if (Math.floor(t * rate / 3.14) !== Math.floor((t - dt) * rate / 3.14)) sfx('beep');
@@ -933,7 +934,8 @@ function loadLevel(i) {
   $('pname').textContent = c.name;
   $('stage').style.setProperty('--hero', css(RING[c.id]));
   $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
-  $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}`;
+  rollLuck();
+  $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}   LUCK ${G.luck}`;
   $('hint').classList.add('hide'); G.hintT = 0;
   const pet = thePet(), bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
   $('petpic').style.backgroundImage = `url(${petPic(pet)})`; $('petbuff').textContent = pet.id === 'cat' ? bf.name : pet.name;
@@ -1164,6 +1166,7 @@ function levelComplete() {
   const p = G.player;
   for (const q of G.players) if (isTarget(q) && q.y <= 0) { setState(q, 'victory'); q.vx = q.vz = 0; q.face = 1; }
   const secs = Math.round(G.levelT), h = G.hits;
+  if (rare('sevens')) G.score += G.score - G.levelStartScore;            // lucky sevens: the stage's points count twice
   $('clscore').textContent = String(G.score).padStart(6, '0');
   $('cltime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   $('clhits').textContent = h;
@@ -1221,6 +1224,7 @@ function spawnEnemy(type, x, z, entering) {
   if (base.variants) { const v = (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering;
+  if (rare('bighead') && !boss) f.rig.head.scale.setScalar(1.6);
   return f;
 }
 
@@ -1278,7 +1282,8 @@ function kill(t, dirx) {
   t.hp = 0; t.move = null;
   if (t.team === 'enemy') {
     G.score += t.def.score || 0;
-    if (!t.boss && Math.random() < 0.1) dropPickup('food', t.x, t.z);
+    if (!t.boss && Math.random() < (rare('feast') ? 0.4 : 0.1)) dropPickup('food', t.x, t.z);
+    if (t.gold) { for (let i = 0; i < 3; i++) dropPickup('gold', t.x + rand(-0.9, 0.9), t.z + rand(-0.4, 0.6)); dropPickup('food', t.x, t.z + 0.8); burst(t.x, 1.2, t.z, 0xffc533, 16, 6, 0.16, true); }
   }
   if (t.def.flyoff) { setState(t, 'flyoff'); t.vx = t.vz = t.kx = 0; banner('EVIL SHARK', 'flies off!'); return; }
   if (t.def.reboard) { setState(t, 'reboard'); t.vx = t.vz = t.kx = 0; return; }
@@ -1340,7 +1345,8 @@ function hitBreakable(b, n) {
   G.score += 50;
   if (b.drop === 'gold') { for (let i = 0; i < 3; i++) dropPickup('gold', b.x + rand(-0.8, 0.8), b.z + rand(-0.3, 0.6)); return; }
   const r = Math.random();
-  const kind = b.drop || (r < 0.35 ? 'food' : r < 0.55 ? 'power' : r < 0.8 ? 'gold' : null);
+  const kind = b.drop || (rare('feast') ? 'food' : r < 0.35 ? 'food' : r < 0.55 ? 'power' : r < 0.8 ? 'gold' : null);
+  if (rare('feast')) foundRare('EVERY CRATE HAS FOOD IN IT');
   if (kind) dropPickup(kind, b.x, b.z + 0.4);
 }
 
@@ -1507,6 +1513,113 @@ function decal(x, z, size, life = 5, color = 0x000000) {
 
 // what breakable props may use when they are damaged or wrecked
 const Pets = initPets({ G, scene, VIEW, damage, isTarget, flash, part, burst, groundRing, dust, sfx });
+
+// ---------------------------------------------------------------- luck
+// Every time a stage starts, a luck number from 1 to 100 is rolled. Most numbers do nothing; some make one rare thing happen
+// in that stage. The ones a player has seen are remembered (save.rare) and counted on the stage screen. `&luck=40` forces a number.
+const RARE = [
+  { id: 'gold', lo: 1, hi: 8, name: 'GOLDEN ENEMY' },            // one enemy is solid gold: tough, and worth a lot
+  { id: 'bighead', lo: 9, hi: 14, name: 'BIG HEAD DAY' },        // everybody's head is huge
+  { id: 'lost', lo: 15, hi: 24, name: 'LOST ENEMY' },            // an enemy from another stage wanders in
+  { id: 'shadow', lo: 25, hi: 30, name: 'SHADOW OVERHEAD' },     // something very big flies over (not in stage 5, where it is really there)
+  { id: 'rainbow', lo: 31, hi: 36, name: 'RAINBOW FISH' },       // the rainbow Barbosa fish swims by: catch it for a full power bar
+  { id: 'nap', lo: 37, hi: 44, name: 'NAPPING PET' },            // a pet is asleep by the road: wake it for snacks
+  { id: 'feast', lo: 45, hi: 52, name: 'FEAST' },                // every crate has food in it
+  { id: 'sevens', lo: 77, hi: 77, name: 'LUCKY SEVENS' },        // double score for the stage
+];
+const rare = (id) => G.rare === id;
+function rollLuck() {
+  G.luck = +new URLSearchParams(location.search).get('luck') || 1 + Math.floor(Math.random() * 100);
+  const r = RARE.find((q) => G.luck >= q.lo && G.luck <= q.hi && !(q.id === 'shadow' && G.levelIdx === 4));
+  G.rare = r ? r.id : null; G.rareSeen = false; G.rareT = 0; G.rareObj = null;
+  if (rare('bighead')) for (const q of G.players) q.rig.head.scale.setScalar(1.6);
+  if (rare('nap')) {
+    const g = petPose(save.pet === 'cat' ? 'milo' : 'cat').object;
+    g.scale.set(1.3, 0.8, 1.3); g.position.set(10.5, 0, G.world.zMin + 0.5); scene.add(g);
+    G.rareObj = { g, awake: false, t: 0, z: 0 };
+  }
+}
+// the player has now actually seen it: say so, and remember it
+function foundRare(sub = '') {
+  if (G.rareSeen || !G.rare) return;
+  G.rareSeen = true;
+  if (!save.rare.includes(G.rare)) { save.rare.push(G.rare); store(); }
+  banner(RARE.find((q) => q.id === G.rare).name, `RARE EVENT! ${sub}`, 2.8); sfx('coin');
+}
+function makeGold(f) {
+  f.gold = true; f.hp = f.maxHp = Math.round(f.maxHp * 2.5); f.def.score = (f.def.score || 100) * 10;
+  for (const m of f.rig.meshes) {
+    if (!m.userData.m || !m.userData.m.isMeshLambertMaterial) continue;
+    const g = m.userData.m.clone(); g.color.set(0xffc533); g.emissive.set(0x5a3a00); m.userData.m = g; m.material = g;
+  }
+}
+// called for every enemy that walks in from an arena's queue
+function rareSpawn(f, q) {
+  if (rare('gold') && !G.rareSeen && G.arenaIdx >= 1) { makeGold(f); foundRare('BEAT IT FOR A BIG REWARD'); }
+  if (q.lost) foundRare('IT WANDERED IN FROM ANOTHER STAGE');
+}
+const lostType = () => LEVELS[(G.levelIdx + 1 + ((Math.random() * (LEVELS.length - 1)) | 0)) % LEVELS.length].mooks[0];
+// the rainbow Barbosa fish: its own material, so its colour can cycle without touching anything else
+function rainbowFish(s = 1) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (const m of [Ball(0.16 * s, 0xffffff), B(0.16 * s, 0.2 * s, 0.04, 0xffffff, -0.2 * s, 0, 0), B(0.1 * s, 0.08 * s, 0.03, 0xffffff, 0, 0.17 * s, 0)]) { m.material = mat; g.add(m); }
+  g.userData.mat = mat;
+  return g;
+}
+function sharkShadow() {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false });
+  const add = (sx, sz, x, z, rot = 0) => { const m = new THREE.Mesh(CIRCLE, mat); m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.rotation.y = rot; m.scale.set(sx, sz, 1); m.position.set(x, 0, z); g.add(m); };
+  add(4.2, 1.3, 0, 0);                                                       // body, nose to the left
+  add(1.4, 0.45, 4.7, 0.8, -0.8); add(1.4, 0.45, 4.7, -0.8, 0.8);            // tail
+  add(2.0, 0.6, -0.2, 1.7, -1.1); add(2.0, 0.6, -0.2, -1.7, 1.1);            // wings
+  g.position.y = 0.07;
+  return g;
+}
+function updateRare(dt) {
+  if (!G.rare || G.mode !== 'play') return;
+  const o = G.rareObj;
+  if (rare('bighead') || rare('sevens')) { if (G.levelT > 3) foundRare(rare('sevens') ? 'DOUBLE SCORE FOR THIS STAGE' : 'EVERYBODY HAS ONE'); return; }
+  if (rare('shadow')) {
+    G.rareT += dt;
+    if (G.rareT > 9 && !G.cine) {
+      G.rareT = -45;                                                          // and once more, much later
+      const g = sharkShadow(), x0 = G.camX + 17; let t = 0;
+      scene.add(g); sfx('flyover'); foundRare('WHAT WAS THAT?');
+      G.emitters.push({ life: 4.4, tick(d) { t += d; g.position.x = x0 - t * 8; g.position.z = 0.2 + Math.sin(t * 2) * 0.4; G.shake = Math.max(G.shake, 0.06); if (Math.random() < 0.3) dust(g.position.x + rand(-3, 3), rand(-2, 3), 1); if (t >= 4.35) scene.remove(g); } });
+    }
+    return;
+  }
+  if (rare('rainbow')) {
+    if (!o && G.arena && G.arena.type === 'mook' && G.arenaIdx >= 1 && (G.rareT += dt) > 2.5) {
+      const f = rainbowFish(2.2), q = G.rareObj = { x: G.camX + VIEW + 2.5, t: 0, got: false, gone: false };
+      f.rotation.y = Math.PI; scene.add(f); foundRare('CATCH IT!');
+      G.emitters.push({ life: 16, tick(d) {
+        if (q.gone) return;
+        q.t += d; q.x -= d * (q.got ? 16 : 2.4);
+        const y = 1.3 + Math.sin(q.t * 3) * 0.3, z = 0.4 + Math.sin(q.t * 1.3) * 1.2;
+        f.position.set(q.x, y, z); f.userData.mat.color.setHSL((q.t * 0.6) % 1, 1, 0.6);
+        if (Math.random() < 0.4) flash(q.x + rand(0.2, 0.7), y + rand(-0.2, 0.2), z, f.userData.mat.color.getHex(), rand(0.3, 0.6), { life: 0.3 });
+        if (!q.got) for (const h of G.players) if (isTarget(h) && Math.abs(h.x - q.x) < 0.9 && Math.abs(h.z - z) < 1.1 && h.y < 2.2) {
+          q.got = true; G.power = 100; h.hp = Math.min(h.maxHp, h.hp + 25);
+          banner('RAINBOW POWER!', 'FULL POWER BAR', 1.6); sfx('pick');
+          for (let i = 0; i < 12; i++) part(q.x, y, z, new THREE.Color().setHSL(i / 12, 1, 0.6).getHex(), rand(-4, 4), rand(1, 6), rand(-3, 3), 0.1, 0.7, true);
+        }
+        if (q.x < G.camX - VIEW - 4 || q.t > 15.5) { scene.remove(f); q.gone = true; }
+      } });
+    }
+    return;
+  }
+  if (rare('nap') && o) {
+    o.t += dt;
+    const x = o.g.position.x, z = o.g.position.z;
+    if (o.awake) { o.g.position.y = o.t < 1.6 ? Math.abs(Math.sin(o.t * 7)) * 0.25 : 0; return; }
+    if ((o.z -= dt) <= 0) { o.z = 0.9; part(x + 0.3, 0.6, z, 0xffffff, 0.25, 0.9, 0, 0.07, 0.9, true, 0); }      // zzz
+    if (G.players.some((h) => isTarget(h) && Math.abs(h.x - x) < 1.4 && Math.abs(h.z - z) < 1.8)) {
+      o.awake = true; o.t = 0; o.g.scale.setScalar(1.3); foundRare('WOKEN UP, AND SHARING SNACKS'); sfx('pick');
+      dropPickup('food', x - 0.9, z + 1.0); dropPickup('food', x + 0.1, z + 1.3); dropPickup('power', x + 1.0, z + 1.0);
+    }
+  }
+}
 const FXAPI = { part, burst, dust, ring: (x, z, c, size) => groundRing(x, z, c, size, 0.6), emit: (life, tick) => G.emitters.push({ life, tick }) };
 
 function warnMat(color, line) {
@@ -3529,7 +3642,11 @@ function startArena(a) {
   G.arena = a; a.wave = 0; a.queue = [];
   $('go').classList.add('hide');
   const L = G.level;
-  if (a.type === 'mook') { a.waves = genWaves(G.arenaIdx); queueWave(a, a.waves[0]); return; }
+  if (a.type === 'mook') {
+    a.waves = genWaves(G.arenaIdx); queueWave(a, a.waves[0]);
+    if (rare('lost') && !G.rareSeen && G.arenaIdx >= 1) a.queue.push({ type: lostType(), t: 2.6, lost: true });
+    return;
+  }
   a.waves = [[]];
   G.track = 'boss'; music('boss');
   if (a.type === 'boss' && L.finale) { startFinale(a); return; }
@@ -3560,9 +3677,11 @@ function updateArenas(dt) {
   a.qT += dt;
   while (a.queue.length && a.queue[0].t <= a.qT) {
     const q = a.queue.shift();
+    let f = null;
     if (G.finale && G.finale.ph === 'wave') finaleSpawn(q.type);
-    else if (a.spawnX !== null && Math.random() < 0.65) spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door');
-    else spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side');
+    else if (a.spawnX !== null && Math.random() < 0.65) f = spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door');
+    else f = spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side');
+    if (f) rareSpawn(f, q);
   }
   if (G.finale && G.finale.ph !== 'done') return;
   if (a.queue.length || foesAlive()) return;
@@ -3993,7 +4112,7 @@ function updatePlay(dt) {
   for (const f of G.fighters) if (f.alive) physics(f, dt);
   G.fighters = G.fighters.filter((f) => f.alive);
   separate();
-  Pets.update(dt);
+  Pets.update(dt); updateRare(dt);
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
