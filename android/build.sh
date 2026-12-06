@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Braxtonist.apk: the web game packed into a small Android app that shows it full screen.
+# Builds TheFishFight.apk: the web game packed into a small Android app that shows it full screen.
 # Needs a JDK and the Android SDK (build-tools and a platform). Usage: ANDROID_SDK=/path/to/sdk android/build.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +21,6 @@ javac -source 8 -target 8 -nowarn -cp "$JAR" -d "$OUT/classes" $(find android/sr
 (cd "$OUT/dex" && zip -q -j ../unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 [ -f "$KEY" ] || keytool -genkeypair -keystore "$KEY" -storepass braxtonist -keypass braxtonist -alias braxtonist -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Braxtonist"
-"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:braxtonist --key-pass pass:braxtonist --out Braxtonist.apk "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose Braxtonist.apk | head -6
-ls -la Braxtonist.apk
+"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:braxtonist --key-pass pass:braxtonist --out TheFishFight.apk "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose TheFishFight.apk | head -6
+ls -la TheFishFight.apk

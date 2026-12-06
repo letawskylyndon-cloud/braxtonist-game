@@ -1,4 +1,4 @@
-// BRAXTONIST - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
+// THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
 import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
@@ -810,7 +810,7 @@ function openCard() {
   $('scredits').classList.toggle('hide', !def.credits);
   if (def.credits) {
     // the cast list rolls up over the picture
-    $('scredits').innerHTML = `<div class="roll"><h3>BRAXTONIST</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
+    $('scredits').innerHTML = `<div class="roll"><h3>THE FISH FIGHT</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
   }
   stageSet(def.level);
   const W = G.world;

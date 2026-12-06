@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packs the whole game into one file, Braxtonist.html, that opens straight from a computer's disk with no web server:
+# Packs the whole game into one file, TheFishFight.html, that opens straight from a computer's disk with no web server:
 # the scripts are bundled into one, and the font is written into the page. Needs esbuild (npm install esbuild).
 # Usage: ESBUILD=/path/to/esbuild tools/single-file.sh
 set -euo pipefail
@@ -22,7 +22,7 @@ for f in glob.glob('pets/*.jpg'):                    # pet pictures are written 
     js = js.replace(f, 'data:image/jpeg;base64,' + base64.b64encode(open(f, 'rb').read()).decode())
 assert '</body>' in s
 s = s.replace('</body>', '<script type="module">\n' + js + '\n</script>\n</body>')
-open('Braxtonist.html', 'w').write(s)
-print('Braxtonist.html', len(s) // 1024, 'KB')
+open('TheFishFight.html', 'w').write(s)
+print('TheFishFight.html', len(s) // 1024, 'KB')
 PY
 rm -rf "$TMP"

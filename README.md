@@ -1,4 +1,6 @@
-# Braxtonist
+# The Fish Fight
+
+The game was first called Braxtonist. The project folder, the web address, the Android package id and the save data still use that name, so old links, installed copies and saved progress keep working.
 
 A 5-level, low-poly 3D beat 'em up built from the paper design notes. Runs in the browser, no build step.
 The look is polished PS1-to-PS2: 640x360 with sharp pixels, painted textures, dark outlines, character-shaped shadows, a soft glow on neon and lasers, and blended animation. All six heroes and all five stages (Neon Retro City, The Factory, the Pirate Ship, The Beach and Beachside City, with their enemies and bosses) are finished to the full standard, and so are the Flying Evil Shark Robot and the finale. The HUD, title screen, character select and story cards are done too; a play-through on a phone is the last step.
@@ -59,7 +61,7 @@ There is no iPhone app file: iPhones only install apps signed through Apple. Ins
 
 ## One file for computers
 
-Opening `index.html` straight from a folder does not work: browsers refuse to load the game's script files from disk. `tools/single-file.sh` packs everything into one `Braxtonist.html` that does open from disk with a double-click, with no web server and no connection. It needs esbuild (`npm install esbuild`). The file is not kept in git.
+Opening `index.html` straight from a folder does not work: browsers refuse to load the game's script files from disk. `tools/single-file.sh` packs everything into one `TheFishFight.html` that does open from disk with a double-click, with no web server and no connection. It needs esbuild (`npm install esbuild`). The file is not kept in git.
 
 ## Android app
 
@@ -69,7 +71,7 @@ Opening `index.html` straight from a folder does not work: browsers refuse to lo
 ANDROID_SDK=/path/to/android-sdk android/build.sh
 ```
 
-That writes `Braxtonist.apk` in the project folder, leaving out the home-screen install tags. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
+That writes `TheFishFight.apk` in the project folder, leaving out the home-screen install tags. The first run creates a signing key at `android/braxtonist.keystore`; neither file is kept in git. An APK signed with a different key will not install over an older copy, so the old one has to be uninstalled first.
 
 ## Music, saving and difficulty
 
