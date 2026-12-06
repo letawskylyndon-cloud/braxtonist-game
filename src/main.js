@@ -689,6 +689,53 @@ const CARDS = {
         if (cue(m, t, 'robot', 6.2)) sfx('flyover');
       }
     } },
+  // the flashback: how Evil Shark came to be. The factory floor stands in for the O.R.C.A lab.
+  origin: { level: 1, x: 86, dur: 10.4, cues: [0, 3.2, 6.2],
+    shots: [
+      { t: 3.2, cam: [-2.6, 1.8, 7.6], cam2: [-2.0, 1.7, 6.8], at: [-0.9, 1.3, 0.2], fov: 40 },               // The Fish at the tank
+      { t: 6.2, cam: [-0.2, 2.3, 10.4], cam2: [0.8, 2.3, 9.8], at: [1.0, 1.7, 0], fov: 44 },                  // the blast
+      { t: 99, cam: [1.2, 1.9, 10.2], cam2: [1.9, 2.0, 9.0], at: [3.5, 2.3, 0], fov: 46 },                    // the shark
+    ],
+    cast: [['fish', -2.7, 0.3, 1, 'idle'], ['evilshark', 3.6, 0.1, -1, 'crouch', 0.5]],
+    setup(W, m) {
+      const x = m.def.x, lab = m.lab = new THREE.Group();
+      lab.add(B(2.2, 0.9, 1.1, 0x3a4350, 0, 0.45, 0), B(2.3, 0.08, 1.2, 0x8a95a5, 0, 0.94, 0));                                    // the bench
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.8), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.3, depthWrite: false }));
+      glass.position.set(-0.3, 1.44, 0); lab.add(glass, B(1.26, 0.06, 0.86, 0x8a95a5, -0.3, 1.9, 0));                               // the tank
+      const fish = m.fish = new THREE.Group(); fish.add(Ball(0.16, 0xffffff, 0, 0, 0, true), B(0.16, 0.2, 0.04, 0xffffff, -0.2, 0, 0, true)); fish.position.set(-0.3, 1.45, 0); lab.add(fish);
+      const bomb = m.bomb = new THREE.Group(); bomb.add(Ball(0.2, 0x151515), B(0.05, 0.14, 0.05, 0x8a8a8a, 0, 0.22, 0), Ball(0.06, 0xff2a2a, 0, 0.32, 0, true)); bomb.position.set(0.7, 1.18, 0.1); lab.add(bomb);
+      lab.position.set(x - 0.6, 0, 0.2); scene.add(lab);
+      m.cast[1].hidden = true;
+    },
+    act(m, t, dt) {
+      const x = m.def.x, [fish, es] = m.cast, RAIN = [0xff3b3b, 0xff9a1a, 0xffe14a, 0x4be06a, 0x35b8ff, 0xb060ff];
+      if (t < 3.2) {
+        pose(fish, t > 1.4 ? 'point' : 'idle'); fish.face = 1; fish.anim += dt;
+        m.fish.position.y = 1.45 + Math.sin(t * 4) * 0.1; m.fish.position.x = -0.3 + Math.sin(t * 2.2) * 0.3;
+        m.fish.traverse((c) => { if (c.material && c.material.color) c.material.color.setHSL((t * 0.6) % 1, 1, 0.6); });
+        // the fuse light blinks faster and faster
+        const rate = 3 + t * 5; m.bomb.children[2].visible = Math.sin(t * rate * 2) > 0;
+        if (Math.floor(t * rate / 3.14) !== Math.floor((t - dt) * rate / 3.14)) sfx('beep');
+        if (Math.random() < 0.3) part(x - 0.9 + rand(-0.4, 0.4), 1.5, 0.2 + rand(-0.3, 0.3), pick(RAIN), 0, rand(0.5, 1.5), 0, 0.05, 0.5, true, 0);
+      } else {
+        if (cue(m, t, 'boom', 3.2)) {
+          scene.remove(m.lab); G.white = 0.95; G.shake = 0.8; sfx('boom'); sfx('crash');
+          flash(x - 0.6, 1.4, 0.2, 0xffffff, 7, { tex: 'ring', life: 0.5, grow: 2.5 });
+          for (let i = 0; i < 70; i++) part(x - 0.6, 1.4, 0.2, RAIN[i % 6], rand(-3, 9), rand(1, 8), rand(-4, 4), rand(0.08, 0.16), rand(1.2, 2.6), true, 0.25);
+          for (let i = 0; i < 10; i++) part(x - 0.6, 1.0, 0.2, 0x8a95a5, rand(-6, 6), rand(3, 8), rand(-3, 3), 0.14, 1.0);
+        }
+        // The Fish is thrown back and stays down
+        const k = kk(t, 3.2, 3.9); pose(fish, 'down', Math.min(1, k * 2)); fish.x = x - 2.7 - k * 1.6; fish.face = 1;
+        if (t > 4.6) {
+          // the magic gathers on the shark
+          es.hidden = false; es.face = -1; es.anim += dt;
+          const a = t * 7, r = Math.max(0.3, 2.2 - (t - 4.6) * 0.5);
+          for (let i = 0; i < 2; i++) part(es.x + Math.cos(a + i * 3.1) * r, 1.3 + Math.sin(a * 0.7 + i) * 0.9, es.z + Math.sin(a + i * 3.1) * r * 0.6, RAIN[Math.floor(t * 9 + i * 3) % 6], 0, 0.6, 0, 0.09, 0.45, true, 0);
+          if (t < 8.0) pose(es, 'crouch', 0.5);
+          else { pose(es, 'taunt', Math.min(1, (t - 8.0) * 1.5)); if (cue(m, t, 'rise', 8.0)) { sfx('roar'); G.shake = 0.5; groundRing(es.x, es.z, 0xb060ff, 6, 0.5); flash(es.x, 1.6, es.z, 0xffffff, 5, { tex: 'ring', life: 0.4, grow: 2 }); } }
+        }
+      }
+    } },
   crocs: { level: 4, x: 30, cam: [-1.0, 2.5, 10.6], at: [0.8, 1.4, -1.0], fov: 40,
     cast: [['hero', -3.2, 0.6, 1, 'idle'], ['crocbot', 0.4, -0.8, -1, 'walk', 0], ['sharkbot', 2.0, 1.1, -1, 'windup', 0.6], ['crocbot', 3.6, -1.8, -1, 'windup', 0.5, { v: 1 }], ['crocbot', 5.0, 0.4, -1, 'walk', 0, { v: 2 }]] },
   sewer: { level: 4, x: 124.4, dur: 8.4, cues: [0, 3.2],
@@ -747,7 +794,7 @@ function openCard() {
   for (const b of W.breakables) if (Math.abs(b.x - def.x) < 10) b.mesh.visible = false;
   const m = G.menu = { kind: 'card', def, t: 0 };
   m.cast = def.cast.map(([who, dx, z, face, pose, p, o = {}]) => {
-    const base = who === 'hero' ? CHARACTERS[G.charIdx] : typeof who === 'number' ? CHARACTERS[(G.charIdx + who) % CHARACTERS.length] : BOSSES[who] || ENEMIES[who];
+    const base = who === 'hero' ? CHARACTERS[G.charIdx] : who === 'fish' ? CHARACTERS[0] : typeof who === 'number' ? CHARACTERS[(G.charIdx + who) % CHARACTERS.length] : BOSSES[who] || ENEMIES[who];
     const look = base.variants ? { ...base.look, ...(base.looks ? base.looks[o.v || 0] : null), v: o.v || 0 } : base.look;
     return extra({ ...base, look, boss: !!BOSSES[who] }, def.x + dx, z, face, pose, p, o);
   });
