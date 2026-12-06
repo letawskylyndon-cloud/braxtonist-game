@@ -52,10 +52,10 @@ export const CHARACTERS = [
   },
 ];
 
-// Pets tag along with the hero. The cat lends a buff the player picks; every other pet has a `move` that it does whenever the
+// Pets tag along with the hero. Freckles the cat lends a buff the player picks; every other pet has a `move` that it does whenever the
 // hero uses their super attack. The models and the moves themselves are in pets.js, under the same ids.
 export const PETS = [
-  { id: 'cat', name: 'THE CAT', kind: 'CAT', img: 'pets/cat.jpg', note: 'A TORTOISESHELL WHO FEARS NOTHING AND NAPS ANYWHERE. PICK HER BUFF:' },
+  { id: 'cat', name: 'FRECKLES', kind: 'CAT', img: 'pets/cat.jpg', note: 'A TORTOISESHELL WHO FEARS NOTHING AND NAPS ANYWHERE. PICK HER BUFF:' },
   { id: 'chip', name: 'CHIP', kind: 'DOG', move: 'BEAST MODE', note: 'GROWS INTO A GIANT WOLF BEAST AND HUNTS ENEMIES DOWN.' },
   { id: 'cats2', name: 'KODA AND KAISER', kind: 'TWO CATS', move: 'CAT ATTACK', note: 'KODA PUTS ON HIS CAPE, JUMPS ON AN ENEMY\'S HEAD AND BITES. KAISER TURNS INVISIBLE AND BITES ANKLES.' },
   { id: 'marley', name: 'MARLEY', kind: 'CAT', move: 'BIG MARLEY', note: 'SWELLS UP UNTIL SHE IS AS BIG AS HALF THE STAGE. ANY ENEMY WHO TOUCHES HER IS HIT.' },
@@ -163,7 +163,7 @@ export const LEVELS = [
     hazards: ['tsunami'],
     intro: [{ card: 'crabs', lines: ['Human-size crabs?! The tide crystals piled up here made them grow.', 'Jump the tsunami waves and stay away from the boat propellers.'] }],
     outro: [{ card: 'flyoff', lines: ['EVIL SHARK was behind all of it! His plan: THE BIG TIDE.', 'He flies off to drown the beachside city.'] },
-            { card: 'origin', lines: ['Years ago, The Fish was a scientist at O.R.C.A.', 'A bomb he set off blew up a magic rainbow fish...', '...whose magic made a shark into EVIL SHARK.'] }],
+            { card: 'origin', lines: ['Years ago, The Fish was a scientist at O.R.C.A.', 'His bomb blew up a rainbow Barbosa fish...', '...whose magic made a shark into EVIL SHARK.'] }],
   },
   {
     name: 'BEACHSIDE CITY', theme: 'seafront', finale: true,
