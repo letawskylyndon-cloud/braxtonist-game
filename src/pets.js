@@ -156,9 +156,10 @@ const LOOK = {
   magic: () => fishy({ fur: 0xe0202a, fin: 0xb0101e, betta: true }),
   jim: () => fishy({ fur: 0x3a8cff, belly: 0xcfe6ff, fin: 0x1f5fd0 }),
   neo: () => fishy({ fur: 0x3a8cff, belly: 0xcfe6ff, fin: 0x1f5fd0 }),
-  kodaDog: () => quad({ fur: 0x15151a, eye: 0x6a4a2a, ears: 'flop', rope: true }),
-  roxy: () => quad({ fur: 0xb8843c, back: 0x241c16, muzzle: 0x241c16, belly: 0xd9b070, sock: 0xd9b070, tailCol: 0x241c16, fluffy: true }),
-  jade: () => quad({ fur: 0x9a6a3a, belly: 0xe0c090, sock: 0xe0c090, muzzle: 0xe0c090, ears: 'flop' }),
+  // the black dog is the one who raises the spikes, the brown one jumps, the tan and black one has the rope
+  kodaDog: () => quad({ fur: 0xb8843c, back: 0x241c16, muzzle: 0x241c16, belly: 0xd9b070, sock: 0xd9b070, tailCol: 0x241c16, fluffy: true, rope: true }),
+  roxy: () => quad({ fur: 0x9a6a3a, belly: 0xe0c090, sock: 0xe0c090, muzzle: 0xe0c090, ears: 'flop' }),
+  jade: () => quad({ fur: 0x15151a, eye: 0x6a4a2a, ears: 'flop' }),
   jadeGem: () => quad({ fur: 0x2fbf8f, belly: 0x8affd0, sock: 0x8affd0, muzzle: 0x8affd0, ears: 'flop', eye: 0xffffff, glow: true }),
   sadie: () => quad({ fur: 0x121216, eye: 0x7a5a3a, leg: 0.24, long: 0.7, head: 0.3 }),
   valcore: () => lizard({ fur: 0xc9a86a, belly: 0xe8d8a8, back: 0xa07c40, spike: 0x8a6a36, beard: 0x5a4428 }),
