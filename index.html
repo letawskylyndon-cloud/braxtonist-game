@@ -107,6 +107,8 @@
   .panel h2 { margin: 0 0 .5em; font-size: 2em; color: #ffe14a; text-shadow: .1em .1em 0 #c01818, .2em .2em 0 #000; }
   #clear { position: absolute; left: 50%; top: 6%; transform: translateX(-50%); width: 46%; text-align: center; animation: drop .35s steps(6); pointer-events: auto; }
   #clear .more { margin-top: .9em; font-size: .8em; color: #ffe14a; }
+  #clroute { margin-top: .8em; font-size: .9em; color: #9fe0ff; }
+  #clroute:empty { display: none; }
   body[data-mode="clear"] .plate, body[data-mode="clear"] #score, body[data-mode="clear"] #go { display: none; }
   @keyframes drop { from { transform: translate(-50%, -130%); } }
   #clear .rows { display: grid; grid-template-columns: 1fr auto; gap: .5em 2em; text-align: left; font-size: 1.1em; }
@@ -306,6 +308,7 @@
       <h2>STAGE CLEAR!</h2>
       <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b><span>BEST COMBO</span><b id="clcombo"></b></div>
       <div class="rank"><span>RANK</span><b id="clrank"></b></div>
+      <div id="clroute"></div>
       <div class="more pulse">PRESS A BUTTON / TAP TO CONTINUE</div>
     </div></div>
   </div>

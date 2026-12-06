@@ -174,3 +174,52 @@ export const LEVELS = [
     outro: [{ card: 'sewer', lines: ['The robot was only a decoy. Evil Shark dived into the drain on purpose...', '...down to his TIDE ENGINE, under the city. The water is rising.'] }, { card: 'end', big: true, lines: ['TO BE CONTINUED'] }],
   },
 ];
+
+// ---- the branching story (test build only: see STORY in main.js)
+// Every stage has two outcomes, earned by how it is played. A is the harder or kinder one, B is what happens otherwise.
+//   clue: shown once in the stage, so outcome A can be found without being told
+//   name, sub: the banner when the outcome is decided      outro: the caption of each closing picture of that stage
+//   next: the banner at the start of the stage it changes  end: the picture and caption it adds to the ending
+export const ROUTES = [
+  { clue: 'TRI BOMB KEEPS LOOKING AT HIS BIKE...',
+    A: { name: 'TRI BOMB IS CAUGHT', sub: 'he will talk',
+         outro: [['Caught, Tri Bomb hands over a USB stick: secret delivery records.', 'The lasers came from, and the chips went to, THE FACTORY.']],
+         next: ['TRI BOMB TALKED', 'the factory is not ready for you'], end: ['endTriA', 'Tri Bomb, caught, tells the heroes everything he knows.'] },
+    B: { name: 'TRI BOMB ESCAPED', sub: 'he will warn the factory',
+         outro: [['Tri Bomb got away, but he dropped a USB stick: secret delivery records.', 'The lasers came from, and the chips went to, THE FACTORY.']],
+         next: ['THE FACTORY WAS WARNED', 'more guards at the door'], end: ['endTriB', 'Tri Bomb is still out there, building a bigger bomb.'] } },
+  { clue: 'NICK NEVER WANTED ANY OF THIS...',
+    A: { name: 'NICK IS SPARED', sub: 'he will not forget it',
+         outro: [['Nick talks: someone bought his debts, and the factory with them.', 'Everything came and went by sea... with PIRATES.']],
+         next: ['NICK SWITCHED SOME OFF', 'fewer bots in every wave'], end: ['endNickA', 'Nick turns the factory to building boats, not bombs.'] },
+    B: { name: 'NICK IS KNOCKED OUT', sub: 'the factory runs on without him',
+         outro: [['Nick is out cold. His order book shows who bought the factory...', '...and that everything came and went by sea, with PIRATES.']],
+         next: ['THE FACTORY NEVER STOPPED', 'more bots in every wave'], end: ['endNickB', 'The factory runs itself now. Nobody is left to switch it off.'] } },
+  { clue: 'THE SHIP WILL NOT LAST. NEITHER WILL ITS CAPTAIN...',
+    A: { name: 'GOLD DEVIL IS RESCUED', sub: 'a pirate pays his debts',
+         outro: [['The cargo was delivered, so the ship was rigged to blow!'], ['Betrayed together, pirates and heroes wash up on the same beach...']],
+         next: ["GOLD DEVIL'S CREW JOINS IN", 'two pirates fight on your side'], end: ['endGoldA', 'Gold Devil and his crew are building a new ship.'] },
+    B: { name: 'GOLD DEVIL IS LEFT BEHIND', sub: 'he will not forget it',
+         outro: [['The cargo was delivered, so the ship blew, captain and all!'], ['Betrayed along with the pirates, the friends wash up on a beach...']],
+         next: ['GOLD DEVIL WASHED UP TOO', 'and he blames you'], end: ['endGoldB', 'Gold Devil sits alone on the sand, and he blames you.'] } },
+  { clue: 'THREE CRYSTAL PILES GLOW ON THE BEACH. SMASH THEM ALL!',
+    A: { name: 'THE CRYSTALS ARE SMASHED', sub: 'nothing left for Evil Shark',
+         outro: [['EVIL SHARK was behind all of it! His plan: THE BIG TIDE.', 'His crystals are smashed, but he flies off to try anyway.']],
+         next: ['THE ROBOT IS SHORT OF CRYSTALS', 'one wave fewer'], end: ['endCrabA', 'With the crystals gone, the crabs shrink back to size.'] },
+    B: { name: 'EVIL SHARK TAKES THE CRYSTALS', sub: 'a pile was left standing',
+         outro: [['EVIL SHARK was behind all of it! His plan: THE BIG TIDE.', 'Loaded with crystals, he flies off to drown the beachside city.']],
+         next: ['EVIL SHARK IS FULL OF CRYSTALS', 'he will be tougher'], end: ['endCrabB', 'The last crystals glow under the water. The crabs keep growing.'] } },
+  { clue: 'THE STORM DRAIN IS HIS WAY OUT. BE THERE FIRST!',
+    A: { name: 'EVIL SHARK IS CAUGHT', sub: 'the tide stops here', end: ['endSharkA', 'Evil Shark is caught. The Tide Engine never starts.'] },
+    B: { name: 'EVIL SHARK DIVED', sub: 'into the sewers', end: ['sewer', 'Evil Shark dived into the drain, down to his TIDE ENGINE. The water is rising.'] } },
+];
+// the closing card, by how many A outcomes were earned
+export const ENDINGS = [[1, 'THE TIDE WINS'], [4, 'A CLOSE CALL'], [5, 'THE BEST ENDING']];
+
+// The Rival: a regular enemy who knocks a hero out gets a name, remembers it and comes back.
+export const RIVALS = {
+  names: { biker: ['SKID', 'RUSTY', 'DIESEL', 'CHOPPER'], robot: ['BOLT', 'SPROCKET', 'CLANK', 'UNIT 7'], pirate: ['PEGLEG PAM', 'SALTY', 'ONE-EYE', 'BARNACLE'],
+           crab: ['PINCHY', 'SNAPPER', 'SHELLY', 'CLAWDIA'], croc: ['CHOMP', 'GNASHER', 'SWAMPY'], shark: ['FINN', 'CHUM', 'GILL'] },
+  titles: ['THE LUCKY', 'THE BOLD', 'THE LOUD', 'THE SNEAKY'],
+  hero: { fish: 'FISH FRYER', necro: 'BONE BREAKER', train: 'TRAIN WRECKER', gundarax: 'DRAGON TAMER', motion: 'MOTION STOPPER', yann: 'MIND BENDER' },
+};

@@ -1,6 +1,6 @@
 // THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -83,7 +83,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); } };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -120,9 +120,13 @@ function setMode(m) {
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [] };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
+// The branching story and the Rival are a test build: off in the main game, switched on by the story test page
+// (window.FISH_STORY) or by ?story in the address. got(i) is the outcome earned in stage i, '' if it has not been played.
+const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
+const got = (i) => (STORY && save.route[i]) || '';
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
 const DIFF = {
   easy: { name: 'EASY', hurt: 0.6, hp: 0.85, lives: 3, turns: 1, note: 'ENEMIES HIT SOFTER AND ATTACK ONE AT A TIME. 3 SPARE LIVES.' },
@@ -239,7 +243,8 @@ function showSetup() {
   });
   document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
   $('ddesc').textContent = rules().note;
-  $('strare').innerHTML = `EVERY STAGE ROLLS A LUCK NUMBER.<br>SOME NUMBERS MAKE SOMETHING RARE HAPPEN.<br>RARE EVENTS SEEN: <b>${save.rare.length} / ${RARE.length}</b>`;
+  $('strare').innerHTML = `EVERY STAGE ROLLS A LUCK NUMBER.<br>SOME NUMBERS MAKE SOMETHING RARE HAPPEN.<br>RARE EVENTS SEEN: <b>${save.rare.length} / ${RARE.length}</b>`
+    + (STORY ? `<br><br>STORY TEST BUILD<br>ENDINGS SEEN: <b>${save.ends.length} / ${2 ** LEVELS.length}</b><br>RIVAL: <b>${save.rival ? rname(save.rival) : 'NONE'}</b>` : '');
   const rec = (save.top[save.diff] || {})[G.stageIdx];
   $('stbest').textContent = rec ? `BEST SCORE ${String(rec.score).padStart(6, '0')}   BEST TIME ${Math.floor(rec.time / 60)}:${String(rec.time % 60).padStart(2, '0')}` : 'NOT BEATEN ON THIS DIFFICULTY YET';
 }
@@ -297,7 +302,7 @@ function wireMenus() {
   $('streset').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
-    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [] }); store();
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0 }); store();
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
@@ -934,7 +939,7 @@ function loadLevel(i) {
   $('pname').textContent = c.name;
   $('stage').style.setProperty('--hero', css(RING[c.id]));
   $('pface').style.backgroundImage = `url(${portrait(renderer, c.look, RING[c.id])})`;
-  rollLuck();
+  rollLuck(); storyLevel();
   $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}   LUCK ${G.luck}`;
   $('hint').classList.add('hide'); G.hintT = 0;
   const pet = thePet(), bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
@@ -1173,6 +1178,7 @@ function levelComplete() {
   $('clcombo').textContent = G.comboMax;
   const rank = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
   $('clrank').textContent = rank;
+  $('clroute').textContent = G.tale && G.tale.done ? ROUTES[G.levelIdx][G.tale.done].name : '';
   save.cleared = Math.max(save.cleared, G.levelIdx + 1);                      // the next stage is unlocked for good
   const best = (save.best[save.diff] ||= {}), old = best[G.levelIdx];
   if (!old || RANKS.indexOf(rank) > RANKS.indexOf(old)) best[G.levelIdx] = rank;
@@ -1184,8 +1190,10 @@ function levelComplete() {
 }
 
 function afterClear() {
-  const L = G.level, n = G.levelIdx + 1;
-  showCards(n < LEVELS.length ? 'STAGE CLEAR' : 'THE END?', L.outro, () => {
+  const L = G.level, n = G.levelIdx + 1, last = n === LEVELS.length, R = G.tale && G.tale.done && ROUTES[G.levelIdx][G.tale.done];
+  // story test build: the closing pictures say what was earned, and the last stage ends on the ending put together from all five
+  const outro = STORY && last ? endingCards() : R && R.outro ? L.outro.map((c, k) => ({ ...c, lines: R.outro[k] || c.lines })) : L.outro;
+  showCards(!last ? 'STAGE CLEAR' : STORY ? 'YOUR ENDING' : 'THE END?', outro, () => {
     if (n < LEVELS.length) {
       const N = LEVELS[n];
       showCards(`STAGE ${n + 1}: ${N.name}`, N.intro, () => loadLevel(n));
@@ -1216,14 +1224,14 @@ function spawnFighter(def, team, x, z) {
   return f;
 }
 
-function spawnEnemy(type, x, z, entering) {
+function spawnEnemy(type, x, z, entering, face) {
   const boss = !!BOSSES[type];
   const base = boss ? BOSSES[type] : ENEMIES[type];
   const k = G.levelIdx;
   const def = { ...base, boss, hp: Math.round(base.hp * (boss ? 1 : 1 + 0.12 * k) * rules().hp), dmg: base.dmg * (boss ? 1 : (1 + 0.08 * k) * (base.extra ? 0.9 : 1)) };
-  if (base.variants) { const v = (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
+  if (base.variants) { const v = face ?? (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
-  f.entering = entering;
+  f.entering = entering; f.type = type;
   if (rare('bighead') && !boss) f.rig.head.scale.setScalar(1.6);
   return f;
 }
@@ -1247,6 +1255,7 @@ function removeFighter(f) {
   if (f.prop) { scene.remove(f.prop); f.prop = null; }
   if (f.fuseMark) { scene.remove(f.fuseMark); f.fuseMark = null; }
   if (f.mark) { scene.remove(f.mark); f.mark = null; }
+  if (f.tag) { scene.remove(f.tag, f.halo); f.tag = null; }
   if (f.orbit) { for (const g of f.orbit) scene.remove(g); f.orbit = null; }
   scene.remove(f.rig.root); scene.remove(f.shadow);
   for (const c of f.casts) scene.remove(c.sm);
@@ -1264,7 +1273,7 @@ function setState(f, s, dur = 0) {
   if (s === 'down' || s === 'dead') f.groundT = 0;
 }
 
-const isTarget = (f) => f.alive && f.state !== 'dead' && f.state !== 'flyoff' && f.state !== 'reboard' && f.state !== 'rise';
+const isTarget = (f) => f.alive && !f.safe && f.state !== 'dead' && f.state !== 'flyoff' && (f.state !== 'reboard' || f.catchable) && f.state !== 'rise';
 const foesAlive = () => G.fighters.some((f) => f.team === 'enemy' && f.alive);
 const addPower = (v) => { G.power = clamp(G.power + v * (v > 0 && buff('lucky') ? 1.25 : 1), 0, 100); };
 
@@ -1280,6 +1289,7 @@ function nearestFoe(f) {
 
 function kill(t, dirx) {
   t.hp = 0; t.move = null;
+  if (G.tale) storyKill(t);
   if (t.team === 'enemy') {
     G.score += t.def.score || 0;
     if (!t.boss && Math.random() < (rare('feast') ? 0.4 : 0.1)) dropPickup('food', t.x, t.z);
@@ -1310,6 +1320,11 @@ function damage(t, dmg, dirx, o = {}) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
   if (t.state === 'held') return false;                 // being held is the attack: nobody else gets a free hit
+  if (G.tale) {
+    if (t.yielding && !(o.by && o.by.isPlayer)) return false;       // only a hero's own hand can finish someone who has given up
+    if (t.catchable) { sharkCaught(t); return true; }
+    if (t.isPlayer) G.tale.by = o.by || null;
+  }
   if (t.isPlayer) dmg *= rules().hurt * (buff('fur') ? 0.88 : 1);
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
@@ -1318,6 +1333,7 @@ function damage(t, dmg, dirx, o = {}) {
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
   if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
   if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx(METAL.includes(t.def.look.kind) ? 'clang' : 'hit');
+  if (t.hp <= 0 && G.tale && storyDown(t)) return true;                        // story test build: some do not simply fall over
   if (t.hp <= 0 && willBlow(t)) { t.hp = 1; lightFuse(t); return true; }       // the finishing blow sets it off instead
   if (t.hp <= 0) { kill(t, dirx); return true; }
   if (t.boss) {
@@ -1343,6 +1359,7 @@ function hitBreakable(b, n) {
   if (!(b.wreck && b.wreck(b, FXAPI))) scene.remove(b.mesh);   // some props leave a wreck behind
   G.world.breakables.splice(G.world.breakables.indexOf(b), 1);
   G.score += 50;
+  if (b.crystal && G.tale) { G.tale.crystals++; banner('CRYSTAL PILE SMASHED', `${G.tale.crystals} / 3`, 2); sfx('coin'); }
   if (b.drop === 'gold') { for (let i = 0; i < 3; i++) dropPickup('gold', b.x + rand(-0.8, 0.8), b.z + rand(-0.3, 0.6)); return; }
   const r = Math.random();
   const kind = b.drop || (rare('feast') ? 'food' : r < 0.35 ? 'food' : r < 0.55 ? 'power' : r < 0.8 ? 'gold' : null);
@@ -1351,7 +1368,7 @@ function hitBreakable(b, n) {
 }
 
 function meleeHit(a, o) {
-  let any = false;
+  let any = false; o.by = a;
   for (const t of G.fighters) {
     if (t.team === a.team || !isTarget(t)) continue;
     const dx = (t.x - a.x) * a.face;
@@ -1383,7 +1400,7 @@ function meleeHit(a, o) {
 
 // hits every enemy within a radius of the attacker (slams, spins, shockwaves)
 function areaHit(a, r, o) {
-  let any = false;
+  let any = false; o.by = a;
   for (const t of G.fighters) {
     if (t.team === a.team || !isTarget(t) || Math.hypot(t.x - a.x, t.z - a.z) > r + t.radius || Math.abs(t.y - a.y) > 2.2) continue;
     if (o.seen) { if (o.seen.has(t)) continue; o.seen.add(t); }
@@ -1729,7 +1746,7 @@ const SHOT_SFX = { laser: 'laser', bolt: 'zap', bigbolt: 'zap', orb: 'zap', prob
 function enemyShoot(f, kind, dmg, vz = 0) {
   const k = SHOTS[kind];
   const x = f.x + f.face * 0.9 * f.scale, y = f.y + 1.15 * f.scale;
-  const shot = shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
+  const shot = shoot({ x, y, z: f.z, vx: f.face * k.speed, vz, team: 'enemy', from: f, dmg, color: k.color, size: k.size, down: !!k.down, explode: k.explode, ball: k.ball, trail: k.trail, life: k.life || 3, build: k.build, spin: k.spin, splat: k.splat });
   flash(x, y, f.z, k.color, 0.9, { life: 0.1 });
   sfx(SHOT_SFX[kind] || 'shoot');
   return shot;
@@ -1762,7 +1779,7 @@ function updateShots(dt) {
           if (t.state !== 'held' && t.state !== 'down' && t.state !== 'dead' && !(t.invuln > 0)) { setState(t, 'held'); t.hold = { kind: 'bubble', t: 1.4, mesh: s.mesh }; s.kept = true; sfx('special'); banner('BUBBLED!', 'mash a button', 1.1); }
           dead = true; break;
         }
-        if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
+        if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun, by: s.from }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
         if (s.implode) flash(t.x, t.y + 1.1 * t.scale, t.z, s.color, 2.6, { tex: 'ring', life: 0.3, grow: -0.85 });
         if (s.pierce-- <= 0) { dead = true; break; }
       }
@@ -2285,7 +2302,7 @@ function probeFire(f, dt) {
 }
 
 // Self-destruct: one robot at a time, and only some robots are the type to do it.
-const willBlow = (f) => f.fuse === undefined && !f.boss && f.team === 'enemy' && hasExtra(f, 'boom') && (f.bomber ??= Math.random() < 0.65 || !!G.forceExtra) && !G.fighters.some((e) => e.fuse !== undefined);
+const willBlow = (f) => f.fuse === undefined && !f.boss && !f.rival && f.team === 'enemy' && hasExtra(f, 'boom') && (f.bomber ??= Math.random() < 0.65 || !!G.forceExtra) && !G.fighters.some((e) => e.fuse !== undefined);
 function lightFuse(f) { f.fuse = 3.0; f.beep = 0; f.move = null; setState(f, 'hurt', 0.5); sfx('warn'); hint('boom'); }
 
 function updateAI(f, dt) {
@@ -2310,6 +2327,7 @@ function updateAI(f, dt) {
     if (willBlow(f)) lightFuse(f);
   }
   if (f.lifeT !== undefined && isTarget(f)) { f.lifeT -= dt; if (f.lifeT <= 0) { burst(f.x, 1, f.z, 0xe8e4d0, 8, 3, 0.16); removeFighter(f); return; } }
+  if (f.script && f.state !== 'dead') { f.script(f, dt); return; }      // story test build: this one is following a script, not fighting
   switch (f.state) {
     case 'rise': if (f.st >= f.dur) setState(f, 'idle'); break;
     case 'hurt': f.vx = f.vz = 0; if (f.st >= f.dur) setState(f, 'idle'); break;
@@ -3643,7 +3661,10 @@ function startArena(a) {
   $('go').classList.add('hide');
   const L = G.level;
   if (a.type === 'mook') {
-    a.waves = genWaves(G.arenaIdx); queueWave(a, a.waves[0]);
+    a.waves = genWaves(G.arenaIdx);
+    if (G.tale) storyArena(a);
+    queueWave(a, a.waves[0]);
+    if (G.tale) storyGuests(a);
     if (rare('lost') && !G.rareSeen && G.arenaIdx >= 1) a.queue.push({ type: lostType(), t: 2.6, lost: true });
     return;
   }
@@ -3665,6 +3686,7 @@ function startArena(a) {
   banner(a.type === 'mid' ? 'MID BOSS' : 'BOSS', b.def.name, 2.2);
   sfx('warn');
   if (a.type === 'boss') queueWave(a, [L.mooks[0], L.mooks[1]]);
+  if (G.tale && a.type === 'boss') storyBoss(a);
 }
 
 function updateArenas(dt) {
@@ -3679,9 +3701,11 @@ function updateArenas(dt) {
     const q = a.queue.shift();
     let f = null;
     if (G.finale && G.finale.ph === 'wave') finaleSpawn(q.type);
-    else if (a.spawnX !== null && Math.random() < 0.65) f = spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door');
-    else f = spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side');
+    else if (a.spawnX !== null && Math.random() < 0.65) f = spawnEnemy(q.type, a.spawnX + rand(-0.4, 0.4), G.world.doorZ, 'door', q.face);
+    else f = spawnEnemy(q.type, a.cx + (Math.random() < 0.5 ? -1 : 1) * (VIEW + rand(2, 3.5)), rand(-2.5, 3), 'side', q.face);
     if (f) rareSpawn(f, q);
+    if (f && q.rival) dressRival(f);
+    if (f && q.guest) dressGuest(f);
   }
   if (G.finale && G.finale.ph !== 'done') return;
   if (a.queue.length || foesAlive()) return;
@@ -3701,6 +3725,314 @@ function updateArenas(dt) {
   } else { $('go').classList.remove('hide'); for (const q of G.players) if (isTarget(q)) q.hp = Math.min(q.maxHp, q.hp + 10); sfx('pick'); }
 }
 
+// ---------------------------------------------------------------- the branching story and the Rival (test build)
+// Only runs when STORY is on: G.tale is null otherwise, and every hook into this section checks it first.
+// G.tale holds what has happened so far in this stage. The outcome itself is kept in the save (save.route), one letter
+// per stage, so the ending can be put together from all five. The words are in ROUTES and RIVALS in data.js.
+const rname = (R) => (R.title.startsWith('THE ') ? `${R.name} ${R.title}` : `${R.name}, ${R.title}`);
+const scripted = (f, pose) => { f.move = null; setState(f, 'move'); f.pose = pose; f.dur = 1; f.vx = f.vz = f.kx = 0; };       // hands a fighter over to f.script
+
+function storyLevel() {
+  G.tale = null;
+  if (!STORY) return;
+  const i = G.levelIdx, T = G.tale = { notes: [], noteT: 2.6, clueT: 0, crystals: 0, done: '', by: null, made: false, met: false, bike: null, gd: null };
+  // what the earlier stages left behind is said once, at the start
+  const note = (k, ab) => { if (got(k) && (!ab || got(k) === ab)) T.notes.push(ROUTES[k][got(k)].next); };
+  if (i === 1) note(0);
+  if (i === 3) { note(2, 'B'); T.notes.push(['CLUE', ROUTES[3].clue]); addCrystals(); }
+  if (i === 4) { note(1); note(2, 'A'); note(3); }
+}
+
+function setOutcome(i, ab, wait = 0) {
+  const T = G.tale;
+  if (!T || T.done) return;
+  T.done = ab; save.route[i] = ab; store();
+  const R = ROUTES[i][ab];
+  if (wait) { T.notes.unshift([R.name, R.sub]); T.noteT = wait; } else { banner(R.name, R.sub, 3.2); T.noteT = 3.4; }
+  sfx(ab === 'A' ? 'pick' : 'warn');
+}
+
+function updateStory(dt) {
+  const T = G.tale, i = G.levelIdx, b = G.boss;
+  // one line at a time, and never over another banner
+  if (T.clueT > 0) { T.clueT -= dt; if (T.clueT <= 0) T.notes.push(['CLUE', ROUTES[i].clue]); }
+  T.noteT -= dt;
+  if (T.notes.length && T.noteT <= 0 && G.bannerT <= 0 && G.mode === 'play') { const [text, sub] = T.notes.shift(); banner(text, sub, 3.2); T.noteT = 3.4; }
+  for (const f of G.fighters) if (f.tag) { f.tag.position.set(f.x, f.y + 2.15 * f.scale + 0.45, f.z); f.halo.position.set(f.x, 0.06, f.z); f.halo.rotation.z += dt * 2; }
+  if (i === 0 && b && T.bike && !b.runs && !T.done && b.def.look.kind === 'tribomb' && isTarget(b) && b.hp < b.maxHp * 0.22 && b.y <= 0 && (b.state === 'idle' || b.state === 'walk' || b.state === 'hurt')) startGetaway(b);
+  if (T.gd) updateRescue(dt);
+}
+
+// a regular fight begins: the stage before may have changed how big it is, or who else turns up
+function storyArena(a) {
+  if (G.levelIdx !== 1 || G.arenaIdx !== 0) return;
+  if (got(0) === 'A' && a.waves.length > 1) a.waves.pop();                       // Tri Bomb talked: the factory door is thinly guarded
+  if (got(0) === 'B') a.waves.push([...a.waves[a.waves.length - 1]]);           // he warned them: one more wave
+}
+function storyGuests(a) {
+  const T = G.tale, i = G.levelIdx, n = G.arenaIdx, R = save.rival;
+  if (R && !T.made && !T.met && n >= 1) { T.met = true; a.queue.push({ type: R.type, t: 3.4, rival: true, face: R.v }); }
+  if (i === 3 && n === 1 && got(2) === 'B') a.queue.push({ type: 'golddevil', t: 4.5, guest: true });      // left on the ship, he washed up too
+  if (i === 4 && n === 1 && got(2) === 'A') {
+    // rescued, he sends two of his crew to fight alongside the heroes for a while
+    for (const k of [0, 1]) {
+      const s = spawnFighter({ ...ENEMIES.pirate, extra: undefined, hp: 110, look: { ...ENEMIES.pirate.look, v: k } }, 'player', clamp(G.player.x - 1.6 - k, G.minX + 0.5, G.maxX - 0.5), k ? 1.8 : -1.4);
+      s.ally = true; s.lifeT = 45; s.face = 1; s.invuln = 1;
+      burst(s.x, 1, s.z, 0xffe14a, 8, 4, 0.16, true);
+    }
+  }
+}
+// Gold Devil as an extra enemy on the beach: worn out, so nothing like the fight on his ship
+function dressGuest(f) {
+  f.hp = f.maxHp = Math.round(f.maxHp * 0.3); f.def.anger = null; f.taunted = true; f.def.score = 2000;
+  banner('GOLD DEVIL IS BACK', 'and he blames you', 2.8); sfx('roar');
+}
+
+// the last fight of the stage begins
+function storyBoss(a) {
+  const T = G.tale, i = G.levelIdx;
+  if (i <= 2) T.clueT = 3.4;
+  if (i === 0) {
+    // Tri Bomb's own bike, parked at the edge of the fight
+    const bike = T.bike = makeBike(0xc9a227), rider = bike.getObjectByName('rider');
+    if (rider) bike.remove(rider);
+    T.bikeZ = -2.4; bike.scale.setScalar(1.25); bike.position.set(a.cx + VIEW - 1.0, 0.14, T.bikeZ); bike.rotation.z = 0.22;
+    scene.add(bike);
+  }
+  if (i === 3) {
+    // any crystal pile still standing is his now
+    const left = G.world.breakables.filter((q) => q.crystal);
+    for (const q of left) { scene.remove(q.mesh); G.world.breakables.splice(G.world.breakables.indexOf(q), 1); }
+    setOutcome(3, left.length ? 'B' : 'A', 2.8);
+  }
+}
+
+// ---- stage 1: nearly beaten, Tri Bomb makes a run for his bike. Knock him down first and he is caught.
+function startGetaway(b) {
+  const T = G.tale;
+  scripted(b, 'walk'); b.runs = 1; b.runT = 0;
+  banner('TRI BOMB RUNS FOR HIS BIKE!', 'stop him!', 2.6); sfx('warn');
+  b.script = (f, dt) => {
+    if (f.state === 'hurt' && f.st < f.dur) { f.vx = f.vz = 0; return; }       // a heavy hit stops him in his tracks
+    f.state = 'move';
+    const bx = T.bike.position.x, dx = bx - 0.9 - f.x, dz = T.bikeZ + 0.35 - f.z, d = Math.hypot(dx, dz);
+    if (f.runs === 1) {
+      f.pose = 'walk'; f.face = Math.sign(dx) || 1;
+      if (d > 0.3) { f.vx = (dx / d) * 3.8; f.vz = (dz / d) * 3.8; } else { f.runs = 2; f.runT = 0; }
+    } else if (f.runs === 2) {
+      // kicking it into life: the last chance to stop him
+      f.vx = f.vz = 0; f.pose = 'crouch'; f.face = 1; f.runT += dt;
+      T.bike.rotation.z = 0.22 * Math.max(0, 1 - f.runT * 2) + Math.sin(G.time * 45) * 0.025;
+      if (Math.random() < 0.5) flash(bx - 1.0, 0.35, T.bikeZ, 0xb8b0a8, 0.5 + f.runT * 0.25, { tex: 'soft', solid: true, life: 0.4, grow: 1.6, op: 0.5, vx: -1.5, vy: 0.6 });
+      if (f.runT > 2.6) { f.runs = 3; f.runT = 0; f.safe = true; f.entering = 'gone'; setOutcome(0, 'B'); sfx('roar'); }
+    } else {
+      f.runT += dt; f.vx = f.vz = 0;
+      T.bike.position.x += (3 + f.runT * 16) * dt; T.bike.rotation.z = 0;
+      f.x = T.bike.position.x - 0.15; f.z = T.bikeZ; f.sink = -0.5; f.pose = 'crouch'; f.face = 1;
+      if (Math.random() < 0.7) flash(f.x - 1.2, 0.3, T.bikeZ, 0xb8b0a8, 0.7, { tex: 'soft', solid: true, life: 0.4, grow: 1.6, op: 0.5, vy: 0.5 });
+      if (f.runT > 1.5) { removeFighter(f); scene.remove(T.bike); T.bike = null; }
+    }
+  };
+}
+
+// ---- beaten, but not simply knocked flat: Nick gives up, Gold Devil's ship starts to go, a rival runs for it
+function storyDown(t) {
+  const kind = t.def.look.kind, R = save.rival;
+  if (t === G.boss && !t.yielded && !G.tale.done) {
+    if (kind === 'nick') { startYield(t); return true; }
+    if (kind === 'golddevil' && G.levelIdx === 2) { startRescue(t); return true; }
+  }
+  if (t.rival && R && !R.scars) {
+    // the first time a rival is beaten they get away, marked
+    R.scars = 1; R.title = 'THE SCARRED'; store();
+    G.score += 1000; t.hp = 1;
+    banner(R.name, 'runs for it... scarred!', 2.6); sfx('pick'); burst(t.x, 1.2, t.z, 0xff5a4a, 12, 5, 0.16, true);
+    runOff(t);
+    return true;
+  }
+  return false;
+}
+function storyKill(t) {
+  const T = G.tale, kind = t.def.look.kind;
+  if (t === G.boss && !T.done) { if (kind === 'tribomb') setOutcome(0, 'A', 1.4); if (kind === 'nick') setOutcome(1, 'B', 1.4); }
+  if (t.rival) rivalEnd(t);
+  if (t.isPlayer) rivalWin(t);
+}
+
+// stage 2: Nick kneels and his robots power down. Leave him alone for a few seconds and he is spared; hit him and he is not.
+function startYield(t) {
+  scripted(t, 'crouch'); t.yielded = true; t.yielding = true; t.hp = 1; t.invuln = 1.0; t.yT = 0;
+  G.arena.queue.length = 0;
+  for (const f of G.fighters) if (f.team === 'enemy' && !f.boss && f.alive && f.state !== 'dead') { f.hp = 0; f.fuse = undefined; f.move = null; setState(f, 'dead'); f.vy = 3; f.y = Math.max(f.y, 0.01); }
+  G.slowT = 0.7; G.shake = 0.4; sfx('warn');
+  banner('NICK GIVES UP!', 'walk away... or finish it', 3.4);
+  t.script = (f, dt) => {
+    f.state = 'move'; f.vx = f.vz = 0; f.face = Math.sign(G.player.x - f.x) || 1; f.yT += dt;
+    f.pose = f.yielding ? 'crouch' : 'idle';
+    if (f.yielding && f.yT > 5) { f.yielding = false; f.safe = true; f.team = 'none'; setOutcome(1, 'A'); }
+  };
+}
+
+// stage 3: the ship is about to blow. Its captain is thrown to one end; the way off (a glowing ring) is at the other.
+// Stand by him and he gets up and follows. The stage ends at the ring, or when the time runs out.
+const overboard = (f) => { f.state = 'move'; f.pose = 'walk'; f.vx = 0; f.vz = 6.5; if (f.z > 4.6) { burst(f.x, 0.2, 4.6, 0x9fd8ff, 10, 6, 0.2, true); sfx('splash'); removeFighter(f); } };
+function startRescue(t) {
+  const T = G.tale, a = G.arena, side = t.x >= a.cx ? 1 : -1;
+  scripted(t, 'down'); t.yielded = true; t.hp = 1; t.safe = true; t.entering = 'gone';
+  const g = T.gd = { f: t, t: 10, side, x0: t.x, z0: t.z, x: a.cx + side * (VIEW - 1.0), z: 0.4, jx: a.cx - side * (VIEW - 1.5), fly: 0, freeT: 0, free: false, sec: 0 };
+  g.mark = flatMesh(TEX.rune, 0xffe14a, 2.8); g.mark.position.set(g.jx, 0.06, 0.4); scene.add(g.mark);
+  a.queue.length = 0;
+  for (const f of G.fighters) if (f.team === 'enemy' && !f.boss && f.alive && f.state !== 'dead') { scripted(f, 'walk'); f.safe = true; f.entering = 'gone'; f.script = overboard; }      // the crew does not wait
+  G.slowT = 0.8; G.shake = 0.6; sfx('boom');
+  banner('THE SHIP IS GOING TO BLOW!', 'jump clear at the ring... or save its captain', 3);
+  t.script = (f, dt) => {
+    f.state = 'move';
+    if (g.fly < 1) {
+      g.fly = Math.min(1, g.fly + dt / 0.7);
+      f.x = lerp(g.x0, g.x, g.fly); f.z = lerp(g.z0, g.z, g.fly); f.sink = -Math.sin(g.fly * Math.PI) * 2.2; f.pose = 'down'; f.vx = f.vz = 0;
+      if (g.fly >= 1) { f.sink = 0; dust(f.x, f.z, 8); G.shake = Math.max(G.shake, 0.3); sfx('thunk'); }
+      return;
+    }
+    if (!g.free) { f.pose = 'down'; f.vx = f.vz = 0; return; }
+    // on his feet: he stays right behind whoever got him up
+    const p = G.player, dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz);
+    f.face = Math.sign(dx) || 1;
+    if (d > 1.3) { f.pose = 'walk'; f.vx = (dx / d) * 6.2; f.vz = (dz / d) * 6.2; } else { f.pose = 'idle'; f.vx = f.vz = 0; }
+  };
+}
+function updateRescue(dt) {
+  const T = G.tale, g = T.gd, f = g.f;
+  if (g.fly < 1 || T.done) return;
+  g.t -= dt; g.mark.rotation.z += dt * 2;
+  const up = G.players.filter(isTarget), sec = Math.ceil(g.t);
+  if (sec !== g.sec && sec <= 7 && sec >= 0) { g.sec = sec; banner(`THE SHIP BLOWS IN ${sec}`, g.free ? 'run for the ring!' : 'the ring is the way off', 1.3); if (sec <= 5) sfx('beep'); }
+  if (!g.free) {
+    if (up.some((q) => Math.abs(q.x - f.x) < 1.5 && Math.abs(q.z - f.z) < 1.4)) {
+      g.freeT += dt;
+      if (Math.random() < 0.4) flash(f.x + rand(-0.6, 0.6), rand(0.4, 1.6), f.z + 0.2, 0xffe14a, 0.5, { tex: 'soft', life: 0.3, vy: 1.5 });
+    } else g.freeT = Math.max(0, g.freeT - dt);
+    if (g.freeT > 1.2) { g.free = true; banner('GOLD DEVIL IS UP!', 'now run for the ring!', 1.6); sfx('pick'); }
+  }
+  const out = up.some((q) => Math.abs(q.x - g.jx) < 1.1);
+  if (!out && g.t > 0) return;
+  if (!out) { G.white = 1; G.shake = 1; sfx('boom'); sfx('crash'); for (const q of up) { q.hp = Math.max(1, q.hp - 20); q.flashT = 0.2; } }       // too slow: thrown clear by the blast
+  setOutcome(2, g.free ? 'A' : 'B');
+  scene.remove(g.mark); f.team = 'none';
+  f.script = (q) => { q.state = 'move'; q.vx = q.vz = 0; q.pose = g.free ? 'idle' : 'down'; };
+}
+
+// stage 4: three piles of tide crystals between the fights. Smash all three before the last fight.
+function addCrystals() {
+  const A = G.world.arenas;
+  for (const k of [0, 2, 4]) {
+    const x = (A[k].cx + A[k + 1].cx) / 2, z = -2.5, g = new THREE.Group();
+    for (const [r, h, px, pz, c] of [[0.3, 1.6, 0, 0, 0x5ad8ff], [0.22, 1.1, -0.5, 0.15, 0x9fe0ff], [0.24, 1.25, 0.46, -0.1, 0x35b8ff], [0.18, 0.75, 0.15, 0.42, 0x9fe0ff], [0.16, 0.6, -0.25, -0.4, 0x5ad8ff]]) g.add(P(0, r, h, c, px, h / 2, pz, 5, true));
+    g.position.set(x, 0, z); scene.add(g);
+    G.world.breakables.push({ kind: 'crystal', crystal: true, x, z, hp: 6, maxHp: 6, r: 0.8, drop: 'power', mesh: g, colors: [0x5ad8ff, 0x9fe0ff], shake: 0 });
+  }
+}
+
+// stage 5: hit while he gloats beside the storm drain
+function sharkCaught(t) {
+  const F = G.finale;
+  t.catchable = false; F.caught = true; F.ct = 0;
+  G.hitstop = 0.25; G.slowT = 0.9; G.white = 0.8; G.shake = 0.6; sfx('boom');
+  burst(t.x, 1.4, t.z, 0xffe14a, 22, 7, 0.22, true);
+  setOutcome(4, 'A');
+}
+
+// ---- the ending: one picture for each stage's outcome, then how it adds up
+const STILL = { cam: [-1.0, 2.5, 10.6], at: [0.8, 1.3, -1.0], fov: 40 };
+Object.assign(CARDS, {
+  endTriA: { level: 0, x: 60, ...STILL, cast: [['hero', -2.6, 0.6, 1, 'idle'], [1, -4.0, -0.6, 1, 'idle'], ['tribomb', 0.4, 0, -1, 'crouch'], ['biker', 2.8, -1.2, -1, 'down', 1], ['biker', 4.4, 0.9, -1, 'down', 1, { v: 1 }]] },
+  endTriB: { level: 0, x: 60, ...STILL, cast: [['tribomb', 0.4, 0, 1, 'taunt', 0.6], ['biker', -2.4, 0.8, 1, 'taunt', 0.5], ['bikerGun', 2.8, -1.0, -1, 'taunt', 0.5, { v: 1 }], ['biker', 4.6, 0.8, -1, 'idle', 0, { v: 2 }]] },
+  endNickA: { level: 1, x: 40, ...STILL, cast: [['hero', -2.6, 0.5, 1, 'victory', 0.6], ['nick', 0.6, 0, -1, 'idle'], ['robot', 2.8, -1.0, -1, 'idle'], ['robot', 4.4, 0.8, -1, 'idle', 0, { v: 1 }]] },
+  endNickB: { level: 1, x: 40, ...STILL, cast: [['robot', -2.8, 0.6, 1, 'walk'], ['robotGun', -0.8, -1.0, 1, 'walk', 0, { v: 1 }], ['robot', 1.2, 0.8, 1, 'walk', 0, { v: 2 }], ['robot', 3.2, -0.8, 1, 'walk'], ['robotGun', 5.0, 0.4, 1, 'walk', 0, { v: 1 }]] },
+  endGoldA: { level: 3, x: 52, ...STILL, cast: [['hero', -2.8, 0.6, 1, 'idle'], ['golddevil', 0.4, 0, -1, 'taunt', 0.6], ['pirate', 2.8, -1.0, -1, 'taunt', 0.5], ['pirateGun', 4.4, 0.9, -1, 'idle', 0, { v: 1 }]] },
+  endGoldB: { level: 3, x: 52, ...STILL, cast: [['golddevil', 0.8, 0.2, -1, 'crouch']] },
+  endCrabA: { level: 3, x: 20, ...STILL, cast: [['hero', -2.6, 0.5, 1, 'victory', 0.6], ['crab', 0.8, -0.6, -1, 'down', 1], ['crab', 2.8, 1.0, -1, 'down', 1, { v: 2 }], ['crabSpit', 4.4, -1.4, -1, 'down', 1, { v: 1 }]] },
+  endCrabB: { level: 3, x: 20, ...STILL, cast: [['crab', -1.6, 0.6, 1, 'taunt', 0.5], ['crab', 0.8, -0.8, -1, 'taunt', 0.6, { v: 2 }], ['crabSpit', 2.8, 1.0, -1, 'windup', 0.6, { v: 1 }], ['crab', 4.6, -0.4, -1, 'taunt', 0.4, { v: 1 }]] },
+  endSharkA: { level: 4, x: 30, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], ['evilshark', 1.0, 0, -1, 'down', 1], [2, 3.4, 0.6, -1, 'victory', 0.6]] },
+  endTally: { level: 0, x: 84, ...STILL, cast: [['hero', -0.4, 1.0, 1, 'victory', 0.6], [1, -2.2, 0, 1, 'victory', 0.5], [2, 1.4, 0, -1, 'victory', 0.6], [3, -3.8, 0.9, 1, 'idle'], [4, 3.0, 0.9, -1, 'idle'], [5, 4.6, -0.2, -1, 'idle']] },
+});
+function endingCards() {
+  const r = LEVELS.map((_, i) => got(i) || 'B'), key = r.join(''), as = r.filter((x) => x === 'A').length, R = save.rival;
+  if (!save.ends.includes(key)) { save.ends.push(key); store(); }
+  const cards = r.map((ab, i) => { const [card, line] = ROUTES[i][ab].end; return { card, lines: [line] }; });
+  cards.push({ card: 'endTally', lines: [`YOUR STORY: ${r.join(' ')}     ENDINGS SEEN: ${save.ends.length} OF ${2 ** LEVELS.length}`,
+    R ? `${rname(R)} IS STILL OUT THERE...` : save.beaten ? `RIVALS BEATEN FOR GOOD: ${save.beaten}` : 'NO RIVAL IS AFTER YOU.'] });
+  cards.push({ card: 'end', big: true, lines: [ENDINGS.find(([most]) => as <= most)[1]] });
+  return cards;
+}
+
+// ---- the Rival: one regular enemy at a time who has beaten a hero, and comes back for more
+// save.rival = { type, v (which face), name, title, hero (who they beat), wins, scars }
+function nameTag(f, R) {
+  if (f.tag) scene.remove(f.tag, f.halo);
+  const gold = R.wins > 1, c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = '30px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 8; g.strokeStyle = '#07070d'; g.strokeText(R.name, 128, 34, 240);
+  g.fillStyle = gold ? '#ffc533' : '#ff5a4a'; g.fillText(R.name, 128, 34, 240);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter;
+  f.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false, transparent: true })); f.tag.scale.set(2.6, 0.65, 1); f.tag.renderOrder = 9;
+  f.halo = flatMesh(TEX.rune, gold ? 0xffc533 : 0xff3a2a, 2.4);
+  f.tag.position.set(f.x, -9, f.z); f.halo.position.set(f.x, -9, f.z);
+  scene.add(f.tag, f.halo);
+}
+// leaves the fight: an optional gloat, then off the side of the screen
+function runOff(f, gloat = 0) {
+  scripted(f, 'taunt'); f.safe = true; f.gloat = gloat;
+  const side = f.x >= G.camX ? 1 : -1;
+  f.script = (q, dt) => {
+    q.state = 'move'; q.gloat -= dt;
+    if (q.gloat > 0) { q.pose = 'taunt'; q.vx = q.vz = 0; q.face = Math.sign(G.player.x - q.x) || 1; return; }
+    q.pose = 'walk'; q.entering = 'gone'; q.face = side; q.vx = side * 7; q.vz = 0;
+    if (Math.abs(q.x - G.camX) > VIEW + 3) removeFighter(q);
+  };
+}
+// a hero has just been knocked out: whoever did it is remembered (or, if it was the rival again, promoted)
+function rivalWin(p) {
+  const T = G.tale;
+  let f = T.by, R = save.rival;
+  const ok = (e) => e && e.alive && e.team === 'enemy' && !e.boss && !e.safe && !e.ally && e.fuse === undefined && e.state !== 'dead' && ENEMIES[e.type];
+  if (!ok(f)) f = G.fighters.filter((e) => ok(e) && Math.hypot(e.x - p.x, e.z - p.z) < 7).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  if (!f) return;
+  if (f.rival && R) { R.wins++; R.title = 'THE UNBEATEN'; }
+  else if (R) return;                                  // there is only ever one rival
+  else {
+    R = save.rival = { type: f.type, v: f.def.look.v || 0, name: pick(RIVALS.names[f.def.look.kind] || ['NOBODY']), title: Math.random() < 0.5 && RIVALS.hero[p.def.id] ? RIVALS.hero[p.def.id] : pick(RIVALS.titles), hero: p.def.id, wins: 1, scars: 0 };
+    T.made = true;
+  }
+  store();
+  f.rival = true; nameTag(f, R);
+  banner(rname(R), R.wins > 1 ? 'beat you again!' : 'will remember this!', 3); sfx('roar');
+  runOff(f, 1.5);
+}
+// the rival walks in: bigger, tougher, named, and with every attack unlocked once promoted
+function dressRival(f) {
+  const R = save.rival;
+  if (!R) return;
+  f.rival = true;
+  f.hp = f.maxHp = Math.round(f.maxHp * (2.2 + 0.5 * (R.wins - 1) + 0.4 * R.scars));
+  f.def.dmg *= 1.15 + 0.12 * (R.wins - 1); f.def.score = 1500;
+  f.scale *= 1.15; f.rig.root.scale.multiplyScalar(1.15); f.radius *= 1.15;
+  if (R.wins > 1 && f.def.extra) f.def.extra = f.def.extra.map(([m]) => [m, 0]);
+  nameTag(f, R);
+  banner(rname(R), R.scars ? 'is back, and angry!' : 'is back!', 3); sfx('roar'); G.shake = Math.max(G.shake, 0.3);
+}
+// beaten a second time: gone for good
+function rivalEnd(t) {
+  const R = save.rival;
+  if (!R) return;
+  save.rival = null; save.beaten = (save.beaten || 0) + 1; store();
+  G.score += 5000;
+  for (const q of G.players) if (isTarget(q)) q.hp = q.maxHp;
+  banner(`${R.name} IS FINISHED`, '+5000 and a full heal', 3); sfx('super');
+  burst(t.x, 1.4, t.z, 0xffc533, 20, 7, 0.2, true);
+}
+
 // ---------------------------------------------------------------- level 5 finale: Flying Evil Shark Robot
 // It hovers over the back of the plaza and sends down five waves of bots, with a missile barrage after each one. Then it
 // slams down on the plaza, Evil Shark jumps out to fight, and once beaten climbs back in for one last getaway.
@@ -3717,7 +4049,7 @@ function startFinale(a) {
   const R = makeSharkRobot();
   scene.add(R.root, R.beam, R.pool, R.shadow);
   G.finale = {
-    ph: 'arrive', t: 0, wave: 0, R, cx: a.cx, hx: a.cx + 1, x: a.cx + 16, y: 9, z: -58, yaw: -Math.PI / 2 - 0.3, pitch: 0, roll: 0,
+    ph: 'arrive', t: 0, wave: got(3) === 'A' ? 1 : 0, R, cx: a.cx,       // story test build: with the crystals smashed it has one wave fewer in it hx: a.cx + 1, x: a.cx + 16, y: 9, z: -58, yaw: -Math.PI / 2 - 0.3, pitch: 0, roll: 0,
     ax: G.player.x, az: G.player.z, shots: 0, list: [], total: 1, potT: 9, fxT: 0, landed: false, pilot: null, gone: false,
     light: { x: a.cx, y: 2.6, z: 1.5, color: 0xfff2c0, power: 0 },
   };
@@ -3732,7 +4064,8 @@ function finaleWave() {
   const F = G.finale, L = G.level;
   F.wave++; F.ph = 'wave'; F.t = 0; F.potT = rand(4, 6);
   const types = [];
-  for (let i = 0; i < 2 + F.wave; i++) types.push(i % 3 === 2 ? L.mooks[1] : L.mooks[0]);
+  const n = Math.max(2, 2 + F.wave + (got(1) === 'A' ? -1 : got(1) === 'B' ? 1 : 0));      // story test build: Nick switched some off, or the factory never stopped
+  for (let i = 0; i < n; i++) types.push(i % 3 === 2 ? L.mooks[1] : L.mooks[0]);
   F.total = types.length;
   queueWave(G.arena, types);
   banner(`WAVE ${F.wave} / 5`, '', 1.5);
@@ -3857,6 +4190,7 @@ function updateFinale(dt) {
           const s = seatOf(R);
           const b = spawnEnemy('sharkpilot', s.x, s.z, 'bay');
           b.y = s.y; b.state = 'air'; b.bayT = 0; b.bay = [s.x, s.y, s.z, F.cx - 2.4, -1.2, 1.0, 2.6]; b.cd = 1.6;
+          if (got(3) === 'B') b.hp = b.maxHp = Math.round(b.maxHp * 1.25);            // story test build: he kept his crystals
           G.boss = b; bossFace(portrait(renderer, b.def.look, 0xc01818), b.def.name); $('boss').classList.remove('waves');
           G.cine = { t: 0, dur: 2.0, f: b };
           F.ph = 'duel'; F.t = 0; banner('EVIL SHARK', 'comes out to fight!', 2.2); sfx('warn');
@@ -3886,7 +4220,7 @@ function updateFinale(dt) {
         part(f.x, f.y + 1.2, f.z, Math.random() < 0.5 ? 0xffd23f : 0xff8a1a, rand(-1, 1), rand(-4, -1), rand(-0.5, 0.5), 0.16, 0.4, true, 0);
         if (k >= 1) { f.hidden = true; R.canopy = 0; sfx('pick'); }
       }
-      if (F.t > 2.3) { F.ph = 'liftoff'; F.t = 0; sfx('roar'); }
+      if (F.t > 2.3) { F.ph = 'liftoff'; F.t = 0; sfx('roar'); if (G.tale) { G.tale.notes.push(['CLUE', ROUTES[4].clue]); G.tale.noteT = 0; } }
       break;
     }
     case 'liftoff': {
@@ -3927,9 +4261,13 @@ function updateFinale(dt) {
       }
       if (F.hit) {
         // Evil Shark bails out, jets back to the plaza and dives down the storm drain
-        const f = F.pilot, sw = W.sewer, lx = sw.x + 2.2, lz = sw.z + 0.7, GY = 0.15;
+        // story test build: he lands where he can be reached and takes a moment longer over it. Hit him then and he is caught.
+        const T = G.tale, f = F.pilot, sw = W.sewer, lx = sw.x + 2.2, lz = T ? Math.max(sw.z + 0.7, W.zMin + 0.4) : sw.z + 0.7, GY = 0.15, more = T ? 1.3 : 0;
         F.pt += dt;
-        if (F.pt < 1.9) {
+        if (F.caught) {
+          f.pose = 'down'; f.poseT = 1; f.y = Math.max(0, f.y - dt * 3); F.ct += dt;
+          if (F.ct > 1.8 && F.gone) { f.safe = true; f.team = 'none'; F.light.power = 0; F.ph = 'done'; }
+        } else if (F.pt < 1.9) {
           const k = F.pt / 1.9;
           f.hidden = false; f.pose = 'air'; f.face = -1;
           f.x = lerp(F.ej[0], lx, k); f.z = lerp(F.ej[2], lz, k); f.y = lerp(F.ej[1], GY, k * k) + Math.sin(k * Math.PI) * 2.2;
@@ -3937,14 +4275,15 @@ function updateFinale(dt) {
         } else if (!F.down) {
           F.down = true; f.x = lx; f.z = lz; f.y = GY;
           dust(lx, lz, 10); groundRing(lx, lz, 0xffd23f, 4, 0.5); G.shake = Math.max(G.shake, 0.4); sfx('boom');
-          banner('EVIL SHARK', 'escapes into the sewers!', 3);
-        } else if (F.pt < 3.3) { f.pose = F.pt < 2.2 ? 'crouch' : 'taunt'; f.poseT = clamp((F.pt - 2.2) / 1.1, 0, 1); f.face = Math.sign(p.x - f.x) || 1; f.y = GY; }
-        else if (F.pt < 3.9) {
-          const k = (F.pt - 3.3) / 0.6;
+          banner('EVIL SHARK', T ? 'heads for the storm drain!' : 'escapes into the sewers!', 3);
+        } else if (F.pt < 3.3 + more) { f.pose = F.pt < 2.2 ? 'crouch' : 'taunt'; f.poseT = clamp((F.pt - 2.2) / 1.1, 0, 1); f.face = Math.sign(p.x - f.x) || 1; f.y = GY; f.catchable = !!T; }
+        else if (F.pt < 3.9 + more) {
+          const k = (F.pt - 3.3 - more) / 0.6;
+          f.catchable = false;
           f.pose = 'air'; f.face = -1; f.x = lerp(lx, sw.x, k); f.z = lerp(lz, sw.z, k); f.y = GY + Math.sin(k * Math.PI) * 1.5;
         } else {
-          f.x = sw.x; f.z = sw.z; f.y = GY; f.sink = (F.pt - 3.9) * 10;
-          if (!F.plop) { F.plop = true; burst(sw.x, 0.4, sw.z, 0x7dff6b, 16, 5, 0.16, true); flash(sw.x, 0.6, sw.z, 0x7dff6b, 3, { tex: 'soft', life: 0.3 }); sfx('splash'); }
+          f.x = sw.x; f.z = sw.z; f.y = GY; f.sink = (F.pt - 3.9 - more) * 10;
+          if (!F.plop) { F.plop = true; burst(sw.x, 0.4, sw.z, 0x7dff6b, 16, 5, 0.16, true); flash(sw.x, 0.6, sw.z, 0x7dff6b, 3, { tex: 'soft', life: 0.3 }); sfx('splash'); if (T) setOutcome(4, 'B'); }
           if (f.sink > 4.6 && F.gone) { removeFighter(f); F.light.power = 0; F.ph = 'done'; }
         }
       }
@@ -4112,7 +4451,7 @@ function updatePlay(dt) {
   for (const f of G.fighters) if (f.alive) physics(f, dt);
   G.fighters = G.fighters.filter((f) => f.alive);
   separate();
-  Pets.update(dt); updateRare(dt);
+  Pets.update(dt); updateRare(dt); if (G.tale) updateStory(dt);
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
   for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
@@ -4302,6 +4641,7 @@ buildTitle();
 setMode('title');
 const q = new URLSearchParams(location.search);
 if (q.has('unlock')) save.cleared = LEVELS.length;          // every stage open, for this visit only
+if (STORY && q.has('route')) save.route = q.get('route').toUpperCase().split('').map((c) => (c === 'A' || c === 'B' ? c : null));      // testing: &route=AB-BA sets the outcomes so far
 if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length - 1);
 // testing shortcuts: ?level=3 starts on stage 3, &char=0..5 picks the fighter, &arena=5 skips to that fight (5 = final boss)
 if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });
