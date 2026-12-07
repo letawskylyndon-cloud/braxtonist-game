@@ -1,6 +1,6 @@
 // THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS, TROPHIES } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -127,6 +127,9 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 // (window.FISH_STORY) or by ?story in the address. got(i) is the outcome earned in stage i, '' if it has not been played.
 const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
 const got = (i) => (STORY && save.route[i]) || '';
+// a trophy (TROPHIES in data.js) is held in every stage after the one whose harder outcome won it
+const prize = (id) => { const k = TROPHIES.findIndex((t) => t && t.id === id); return k < G.levelIdx && got(k) === 'B'; };
+const prizes = () => TROPHIES.filter((t) => t && prize(t.id));
 // hurt: how hard enemies hit the hero. hp: enemy health. lives: spare lives. turns: how many regular enemies may attack at once.
 const DIFF = {
   easy: { name: 'EASY', hurt: 0.6, hp: 0.85, lives: 3, turns: 1, note: 'ENEMIES HIT SOFTER AND ATTACK ONE AT A TIME. 3 SPARE LIVES.' },
@@ -923,6 +926,7 @@ function loadLevel(i) {
     q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input;
     if (buff('speed')) q.def.speed *= 1.12;
     if (buff('claws')) q.def.power *= 1.12;
+    if (prize('shard')) q.def.power *= 1.2;
     q.combo = COMBOS[q.def.id] || COMBOS.base;
     q.ring = flatMesh(TEX.rune, RING[q.def.id] || 0xffffff, 2.2);
     scene.add(q.ring);
@@ -943,7 +947,7 @@ function loadLevel(i) {
   $('stage-name').textContent = `STAGE ${i + 1}: ${G.level.name}${save.diff === 'normal' ? '' : '  (' + rules().name + ')'}   LUCK ${G.luck}`;
   $('hint').classList.add('hide'); G.hintT = 0;
   const pet = thePet(), bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
-  $('petpic').style.backgroundImage = `url(${petPic(pet)})`; $('petbuff').textContent = pet.id === 'cat' ? bf.name : pet.name;
+  $('petpic').style.backgroundImage = `url(${petPic(pet)})`; $('petbuff').textContent = (pet.id === 'cat' ? bf.name : pet.name) + (prizes().length ? `   TROPHIES: ${prizes().map((t) => t.name).join(', ')}` : '');
   Pets.spawn(pet.id);
   G.track = G.level.theme;
   $('boss').classList.add('hide');
@@ -1178,7 +1182,8 @@ function levelComplete() {
   $('clcombo').textContent = G.comboMax;
   const rank = h <= 4 ? 'S' : h <= 10 ? 'A' : h <= 20 ? 'B' : 'C';
   $('clrank').textContent = rank;
-  $('clroute').textContent = G.tale && G.tale.done ? ROUTES[G.levelIdx][G.tale.done].name : '';
+  const won = G.tale && G.tale.done === 'B' && TROPHIES[G.levelIdx];
+  $('clroute').textContent = G.tale && G.tale.done ? ROUTES[G.levelIdx][G.tale.done].name + (won ? `. TROPHY: ${won.name} (${won.note})` : '') : '';
   save.cleared = Math.max(save.cleared, G.levelIdx + 1);                      // the next stage is unlocked for good
   const best = (save.best[save.diff] ||= {}), old = best[G.levelIdx];
   if (!old || RANKS.indexOf(rank) > RANKS.indexOf(old)) best[G.levelIdx] = rank;
@@ -1277,7 +1282,7 @@ function setState(f, s, dur = 0) {
 
 const isTarget = (f) => f.alive && !f.safe && f.state !== 'dead' && f.state !== 'flyoff' && (f.state !== 'reboard' || f.catchable) && f.state !== 'rise';
 const foesAlive = () => G.fighters.some((f) => f.team === 'enemy' && f.alive);
-const addPower = (v) => { G.power = clamp(G.power + v * (v > 0 && buff('lucky') ? 1.25 : 1), 0, 100); };
+const addPower = (v) => { G.power = clamp(G.power + v * (v > 0 && buff('lucky') ? 1.25 : 1) * (v > 0 && prize('core') ? 1.4 : 1), 0, 100); };
 
 function nearestFoe(f) {
   let best = null, bd = 1e9;
@@ -1294,7 +1299,8 @@ function kill(t, dirx) {
   if (G.tale) storyKill(t);
   if (t.team === 'enemy') {
     G.score += t.def.score || 0;
-    if (!t.boss && Math.random() < (rare('feast') ? 0.4 : 0.1)) dropPickup('food', t.x, t.z);
+    if (!t.boss && Math.random() < (rare('feast') ? 0.4 : prize('gold') ? 0.2 : 0.1)) dropPickup('food', t.x, t.z);
+    if (!t.boss && G.tale && prize('bombs')) G.tale.booms.push({ x: t.x, z: t.z, t: 0.22 });      // the bomb bag: it goes off where they fell
     if (t.gold) { for (let i = 0; i < 3; i++) dropPickup('gold', t.x + rand(-0.9, 0.9), t.z + rand(-0.4, 0.6)); dropPickup('food', t.x, t.z + 0.8); burst(t.x, 1.2, t.z, 0xffc533, 16, 6, 0.16, true); }
   }
   if (t.def.flyoff) { setState(t, 'flyoff'); t.vx = t.vz = t.kx = 0; banner('EVIL SHARK', 'flies off!'); return; }
@@ -3737,7 +3743,8 @@ const scripted = (f, pose) => { f.move = null; setState(f, 'move'); f.pose = pos
 function storyLevel() {
   G.tale = null;
   if (!STORY) return;
-  const i = G.levelIdx, T = G.tale = { notes: [], noteT: 2.6, clueT: 0, crystals: 0, done: '', by: null, made: false, met: false, bike: null, gd: null };
+  const i = G.levelIdx, T = G.tale = { notes: [], noteT: 2.6, clueT: 0, crystals: 0, done: '', by: null, made: false, met: false, bike: null, gd: null, booms: [] };
+  if (prize('gold')) G.lives++;
   // what the earlier stages left behind is said once, at the start
   const note = (k, ab) => { if (got(k) && (!ab || got(k) === ab)) T.notes.push(ROUTES[k][got(k)].next); };
   if (i === 1) note(0);
@@ -3754,6 +3761,9 @@ function setOutcome(i, ab, wait = 0) {
   if (!T || T.done) return;
   T.done = ab; save.route[i] = ab; store();
   const R = ROUTES[i][ab];
+  // the harder outcome is not all bad: it leaves a trophy that works from the next stage on
+  const won = ab === 'B' && TROPHIES[i];
+  if (won) T.notes.unshift([won.how, `${won.note}, from the next stage on`, true]);
   if (wait) { T.notes.unshift([R.name, R.sub, true]); T.noteT = wait; } else { banner(R.name, R.sub, 3.2); T.noteT = 3.4; }
   sfx(ab === 'A' ? 'pick' : 'warn');
 }
@@ -3764,6 +3774,7 @@ function updateStory(dt) {
   if (T.clueT > 0) { T.clueT -= dt; if (T.clueT <= 0) T.notes.push(['CLUE', ROUTES[i].clue]); }
   T.noteT -= dt;
   if (T.notes.length && T.noteT <= 0 && G.bannerT <= 0 && G.mode === 'play') { const [text, sub] = T.notes.shift(); banner(text, sub, 3.2); T.noteT = 3.4; }
+  for (let k = T.booms.length - 1; k >= 0; k--) { const m = T.booms[k]; m.t -= dt; if (m.t <= 0) { T.booms.splice(k, 1); explosion(m.x, m.z, 1.7, 10, 'enemy'); } }
   for (const f of G.fighters) {
     if (f.tag) f.tag.position.set(f.x, f.y + 2.15 * f.scale + 0.45, f.z);
     if (f.halo) { f.halo.position.set(f.x, 0.06, f.z); f.halo.rotation.z += dt * 2; f.halo.visible = !f.hidden && f.state !== 'dead'; }
@@ -3936,7 +3947,7 @@ function startYield(t) {
   G.arena.queue.length = 0;
   for (const f of G.fighters) if (f.team === 'enemy' && !f.boss && f.alive && f.state !== 'dead') { f.hp = 0; f.fuse = undefined; f.move = null; setState(f, 'dead'); f.vy = 3; f.y = Math.max(f.y, 0.01); }
   G.slowT = 0.7; G.shake = 0.4; sfx('warn');
-  banner('NICK GIVES UP!', 'walk away... or finish it', 3.4);
+  banner('NICK GIVES UP!', 'walk away... or finish it and take his power core', 3.4);
   t.script = (f, dt) => {
     f.state = 'move'; f.vx = f.vz = 0; f.face = Math.sign(G.player.x - f.x) || 1; f.yT += dt;
     f.pose = f.yielding ? 'crouch' : 'idle';
@@ -3955,7 +3966,7 @@ function startRescue(t) {
   a.queue.length = 0;
   for (const f of G.fighters) if (f.team === 'enemy' && !f.boss && f.alive && f.state !== 'dead') { scripted(f, 'walk'); f.safe = true; f.entering = 'gone'; f.script = overboard; }      // the crew does not wait
   G.slowT = 0.8; G.shake = 0.6; sfx('boom');
-  banner('THE SHIP IS GOING TO BLOW!', 'jump clear at the ring... or save its captain', 3);
+  banner('THE SHIP IS GOING TO BLOW!', 'jump clear with the treasure... or save its captain', 3);
   t.script = (f, dt) => {
     f.state = 'move';
     if (g.fly < 1) {

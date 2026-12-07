@@ -255,6 +255,17 @@ export const ARRIVALS = [
   { if: [3, 'B'], stage: 4, fights: [0, 1, 3, 4], foe: 'crystalbot', n: 1 },
 ];
 
+// What the harder outcome (B) of each stage leaves in the heroes' hands, so that mercy is a real choice. One per stage;
+// it works in every stage after the one it was won in. how: the banner when it is won; note: what it does;
+// the effect itself is looked up by id in main.js (prize()).
+export const TROPHIES = [
+  { id: 'bombs', name: 'BOMB BAG', how: 'HE DROPPED HIS BOMB BAG', note: 'beaten enemies blow up' },
+  { id: 'core', name: 'POWER CORE', how: "YOU TAKE NICK'S POWER CORE", note: 'the power bar fills 40% faster' },
+  { id: 'gold', name: 'TREASURE', how: "YOU KEEP GOLD DEVIL'S TREASURE", note: 'an extra life every stage, and more food' },
+  { id: 'shard', name: 'CRYSTAL SHARD', how: 'YOU POCKET A CRYSTAL SHARD', note: 'every hit lands 20% harder' },
+  null,
+];
+
 // the closing card, by how many A outcomes were earned
 export const ENDINGS = [[1, 'THE TIDE WINS'], [4, 'A CLOSE CALL'], [5, 'THE BEST ENDING']];
 
