@@ -175,6 +175,22 @@ export const LEVELS = [
   },
 ];
 
+// ---- stage 6 (story test build only: main.js adds it to LEVELS when the story is on, so the main game still has five)
+// This is the plain stage. What the five outcomes change in it comes later (see the stage 6 plan).
+export const STAGE6 = {
+  name: 'THE TIDE ENGINE', theme: 'sewer', track: 'factory',
+  mooks: ['crocbot', 'sharkbot'], mid: 'engineguard', boss: 'tideshark',
+  breakables: ['crate', 'pipes', 'barrel'],
+  hazards: [],
+  intro: [{ card: 'tideIntro', lines: ['Under the city the TIDE ENGINE is running. The water is still rising.', 'Follow the tunnels to the engine hall and shut it down.'] }],
+  outro: [{ card: 'tideEnd', lines: ['The Tide Engine stops. The water goes down.'] }, { card: 'tideEnd', big: true, lines: ['THE END'] }],
+};
+// its two bosses are bosses the game already has, renamed and recoloured (tint, lift as for STORY_FOES)
+export const STAGE6_BOSSES = {
+  engineguard: { base: 'diver', name: 'THE ENGINE GUARD', enter: null, hp: 480, score: 5000, tint: 0xffb060, lift: 0x2a1404 },
+  tideshark:   { base: 'evilshark', name: 'EVIL SHARK', enter: null, dropIn: true, flyoff: false, hp: 720, dmg: 18, score: 30000, tint: 0x70d0ff, lift: 0x083048 },
+};
+
 // ---- the branching story (test build only: see STORY in main.js)
 // Every stage has two outcomes, earned by how it is played. A is the harder or kinder one, B is what happens otherwise.
 //   clue: shown once in the stage, so outcome A can be found without being told

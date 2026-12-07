@@ -1,6 +1,6 @@
 // THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS, TROPHIES } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS, TROPHIES, STAGE6, STAGE6_BOSSES } from './data.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -127,6 +127,8 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 // (window.FISH_STORY) or by ?story in the address. got(i) is the outcome earned in stage i, '' if it has not been played.
 const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
 const got = (i) => (STORY && save.route[i]) || '';
+// stage 6 and its bosses exist only in the story test build
+if (STORY) { LEVELS.push(STAGE6); for (const [key, c] of Object.entries(STAGE6_BOSSES)) BOSSES[key] = { ...BOSSES[c.base], ...c }; }
 // a trophy (TROPHIES in data.js) is held in every stage after the one whose harder outcome won it
 const prize = (id) => { const k = TROPHIES.findIndex((t) => t && t.id === id); return k < G.levelIdx && got(k) === 'B'; };
 const prizes = () => TROPHIES.filter((t) => t && prize(t.id));
@@ -247,7 +249,7 @@ function showSetup() {
   document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
   $('ddesc').textContent = rules().note;
   $('strare').innerHTML = `EVERY STAGE ROLLS A LUCK NUMBER.<br>SOME NUMBERS MAKE SOMETHING RARE HAPPEN.<br>RARE EVENTS SEEN: <b>${save.rare.length} / ${RARE.length}</b>`
-    + (STORY ? `<br><br>STORY TEST BUILD<br>ENDINGS SEEN: <b>${save.ends.length} / ${2 ** LEVELS.length}</b><br>RIVAL: <b>${save.rival ? rname(save.rival) : 'NONE'}</b>` : '');
+    + (STORY ? `<br><br>STORY TEST BUILD<br>ENDINGS SEEN: <b>${save.ends.length} / ${2 ** ROUTES.length}</b><br>RIVAL: <b>${save.rival ? rname(save.rival) : 'NONE'}</b>${save.secret ? '<br>SECRET PATH: <b>FOUND</b>' : ''}` : '');
   const rec = (save.top[save.diff] || {})[G.stageIdx];
   $('stbest').textContent = rec ? `BEST SCORE ${String(rec.score).padStart(6, '0')}   BEST TIME ${Math.floor(rec.time / 60)}:${String(rec.time % 60).padStart(2, '0')}` : 'NOT BEATEN ON THIS DIFFICULTY YET';
 }
@@ -305,7 +307,7 @@ function wireMenus() {
   $('streset').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
-    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0 }); store();
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0, secret: false }); store();
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
@@ -949,7 +951,7 @@ function loadLevel(i) {
   const pet = thePet(), bf = BUFFS.find((q) => q.id === save.buff) || BUFFS[0];
   $('petpic').style.backgroundImage = `url(${petPic(pet)})`; $('petbuff').textContent = (pet.id === 'cat' ? bf.name : pet.name) + (prizes().length ? `   TROPHIES: ${prizes().map((t) => t.name).join(', ')}` : '');
   Pets.spawn(pet.id);
-  G.track = G.level.theme;
+  G.track = G.level.track || G.level.theme;
   $('boss').classList.add('hide');
   G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.bossGhost = 1; HUD.score = HUD.lives = null;
   setMode('play');
@@ -1197,8 +1199,9 @@ function levelComplete() {
 function afterClear() {
   const L = G.level, n = G.levelIdx + 1, last = n === LEVELS.length, R = G.tale && G.tale.done && ROUTES[G.levelIdx][G.tale.done];
   // story test build: the closing pictures say what was earned, and the last stage ends on the ending put together from all five
-  const outro = STORY && last ? endingCards() : R && R.outro ? L.outro.map((c, k) => ({ ...c, lines: R.outro[k] || c.lines })) : L.outro;
-  showCards(!last ? 'STAGE CLEAR' : STORY ? 'YOUR ENDING' : 'THE END?', outro, () => {
+  const fin = STORY && n === ROUTES.length;                  // the fifth stage: the ending is shown here, and stage 6 follows from it
+  const outro = fin ? endingCards() : R && R.outro ? L.outro.map((c, k) => ({ ...c, lines: R.outro[k] || c.lines })) : L.outro;
+  showCards(fin ? 'YOUR ENDING' : !last ? 'STAGE CLEAR' : STORY ? 'THE END' : 'THE END?', outro, () => {
     if (n < LEVELS.length) {
       const N = LEVELS[n];
       showCards(`STAGE ${n + 1}: ${N.name}`, N.intro, () => loadLevel(n));
@@ -1237,7 +1240,8 @@ function spawnEnemy(type, x, z, entering, face) {
   if (base.variants) { const v = face ?? (Math.random() * base.variants) | 0; def.look = { ...base.look, ...(base.looks ? base.looks[v] : null), v }; }   // a different head and colours each time
   const f = spawnFighter(def, 'enemy', x, z);
   f.entering = entering; f.type = type;
-  if (def.glow && G.tale) { haloOn(f, def.glow); tintRig(f.rig, def.tint, def.lift); }      // an enemy that only exists on some story paths
+  if (def.glow && G.tale) haloOn(f, def.glow);                // an enemy that only exists on some story paths
+  if (def.tint) tintRig(f.rig, def.tint, def.lift);
   if (rare('bighead') && !boss) f.rig.head.scale.setScalar(1.6);
   return f;
 }
@@ -2292,7 +2296,7 @@ function updatePlayer(p, dt) {
         // out of lives, but a partner is still standing: sit this arena out
         p.out = true; p.hidden = true; banner(`${p.def.name} IS DOWN`, 'clear the arena to bring them back', 2.4);
       }
-      else if (G.mode === 'play' && G.players.every((q) => q.out || (q.state === 'dead' && q.groundT > 1.3))) setMode('over');
+      else if (G.mode === 'play' && G.players.every((q) => q.out || (q.state === 'dead' && q.groundT > 1.3))) { if (secretRun()) startSecret(); else setMode('over'); }
     }
   }
 }
@@ -3726,7 +3730,7 @@ function updateArenas(dt) {
     q.out = false; q.hidden = false; q.hp = q.maxHp * 0.5; q.invuln = 2.5; q.x = m8.x - 1; q.z = m8.z; q.y = 0; setState(q, 'getup', 0.3);
     banner(`${q.def.name} IS BACK!`, '', 1.6);
   }
-  if (a.type !== 'mook') { G.boss = null; $('boss').classList.add('hide'); G.track = G.level.theme; music(G.track); }
+  if (a.type !== 'mook') { G.boss = null; $('boss').classList.add('hide'); G.track = G.level.track || G.level.theme; music(G.track); }
   if (a.type === 'boss') {
     if (G.level.usb) { dropPickup('usb', a.cx, 0.5); banner('GRAB THE USB!', '', 2.5); }
     else levelComplete();
@@ -4035,17 +4039,148 @@ Object.assign(CARDS, {
   endCrabA: { level: 3, x: 20, ...STILL, cast: [['hero', -2.6, 0.5, 1, 'victory', 0.6], ['crab', 0.8, -0.6, -1, 'down', 1], ['crab', 2.8, 1.0, -1, 'down', 1, { v: 2 }], ['crabSpit', 4.4, -1.4, -1, 'down', 1, { v: 1 }]] },
   endCrabB: { level: 3, x: 20, ...STILL, cast: [['crab', -1.6, 0.6, 1, 'taunt', 0.5], ['crab', 0.8, -0.8, -1, 'taunt', 0.6, { v: 2 }], ['crabSpit', 2.8, 1.0, -1, 'windup', 0.6, { v: 1 }], ['crab', 4.6, -0.4, -1, 'taunt', 0.4, { v: 1 }]] },
   endSharkA: { level: 4, x: 30, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], ['evilshark', 1.0, 0, -1, 'down', 1], [2, 3.4, 0.6, -1, 'victory', 0.6]] },
+  tideIntro: { level: 5, x: 20, ...STILL, cast: [['hero', -2.6, 0.6, 1, 'idle'], [1, -4.2, -0.6, 1, 'idle'], ['crocbot', 2.6, -0.8, -1, 'idle'], ['sharkbot', 4.4, 0.8, -1, 'idle', 0, { v: 1 }]] },
+  tideEnd: { level: 5, x: 130, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], [2, 3.2, 0.8, -1, 'victory', 0.6], ['tideshark', 0.8, 0, -1, 'down', 1]] },
   endTally: { level: 0, x: 84, ...STILL, cast: [['hero', -0.4, 1.0, 1, 'victory', 0.6], [1, -2.2, 0, 1, 'victory', 0.5], [2, 1.4, 0, -1, 'victory', 0.6], [3, -3.8, 0.9, 1, 'idle'], [4, 3.0, 0.9, -1, 'idle'], [5, 4.6, -0.2, -1, 'idle']] },
 });
 function endingCards() {
-  const r = LEVELS.map((_, i) => got(i) || 'B'), key = r.join(''), as = r.filter((x) => x === 'A').length, R = save.rival;
+  const r = ROUTES.map((_, i) => got(i) || 'B'), key = r.join(''), as = r.filter((x) => x === 'A').length, R = save.rival;
   if (!save.ends.includes(key)) { save.ends.push(key); store(); }
   const cards = r.map((ab, i) => { const [card, line] = ROUTES[i][ab].end; return { card, lines: [line] }; });
-  cards.push({ card: 'endTally', lines: [`YOUR STORY: ${r.join(' ')}     ENDINGS SEEN: ${save.ends.length} OF ${2 ** LEVELS.length}`,
+  cards.push({ card: 'endTally', lines: [`YOUR STORY: ${r.join(' ')}     ENDINGS SEEN: ${save.ends.length} OF ${2 ** ROUTES.length}`,
     R ? `${rname(R)} IS STILL OUT THERE...` : save.beaten ? `RIVALS BEATEN FOR GOOD: ${save.beaten}` : 'NO RIVAL IS AFTER YOU.'] });
   cards.push({ card: 'end', big: true, lines: [ENDINGS.find(([most]) => as <= most)[1]] });
+  cards.push({ card: 'sewer', lines: ['But under the city, the TIDE ENGINE is still there...', got(4) === 'A' ? 'It is set to start by itself at high tide.' : 'And Evil Shark is on his way to it.'] });
   return cards;
 }
+
+// ---- the secret path: on Hard, with Nick the only one spared, losing the last fight of stage 5 is not the end.
+// Only the pictures exist so far: the prison under the sea, Nick opening it, the drowned city, and a year gone.
+const SECRET_ROUTE = ['B', 'A', 'B', 'B'];
+const secretRun = () => STORY && onHard() && !!G.finale && SECRET_ROUTE.every((ab, i) => got(i) === ab);
+const SECRET_CARDS = [
+  { card: 'secPrison', lines: ['Evil Shark wins. The heroes are locked in his prison, deep under the sea.', 'Days pass. Then weeks. Then months...'] },
+  { card: 'secNick', lines: ['Then, one day, the lock clicks.', 'It is NICK. "You let me walk away. I pay my debts."'] },
+  { card: 'secFlood', lines: ['They come up into daylight.', 'BEACHSIDE CITY is under the sea. The Big Tide came, and nobody stopped it.'] },
+  { card: 'secYear', lines: ['NICK: "It took me a long time to find you."', '"You have been missing for a whole YEAR."'] },
+  { card: 'secEnd', big: true, lines: ['SECRET STAGE 6', 'TO BE CONTINUED'] },
+];
+function startSecret() {
+  if (G.secretGo) return;
+  G.secretGo = true; save.secret = true; store();
+  // once this frame is over: the fight is cleared away to make room for the pictures
+  queueMicrotask(() => { G.secretGo = false; showCards('MISSING', SECRET_CARDS, () => { buildTitle(); setMode('title'); }); });
+}
+// a steel cell below ground, seen through its bars. full: the wall already carries a year of scratches
+function prisonCell(x, m, full) {
+  const steel = mkTex('cut-cell', 64, 64, (g) => {
+    g.fillStyle = '#1b2a33'; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = '#10191f'; g.lineWidth = 2; g.strokeRect(1, 1, 62, 62); g.strokeRect(1, 1, 31, 31);
+    g.fillStyle = '#3a5563'; for (const [px, py] of [[5, 5], [57, 5], [5, 57], [57, 57], [27, 27], [36, 36]]) g.fillRect(px, py, 2, 2);
+    g.fillStyle = 'rgba(80,200,160,.10)'; for (let i = 0; i < 7; i++) g.fillRect((i * 19) % 64, (i * 29) % 50, 2, 14);       // weed and rust runs
+  });
+  steel.repeat.set(6, 2.5);
+  // 11 wide, 4.6 high, 5.2 deep: the back wall is at z -8.2, the bars at z -3
+  const Y = -5.8, box = new THREE.Mesh(new THREE.BoxGeometry(11, 4.6, 5.2), new THREE.MeshBasicMaterial({ map: steel, side: THREE.BackSide, fog: false }));
+  box.position.set(x, Y + 2.3, -5.6); scene.add(box);
+  scene.add(B(11, 0.06, 5.2, 0x16232b, x, Y + 0.02, -5.6), B(2.6, 0.24, 1.0, 0x3a4a55, x - 3.9, Y + 0.5, -7.6), B(0.1, 0.5, 0.9, 0x2a3640, x - 5.0, Y + 0.25, -7.6), B(0.1, 0.5, 0.9, 0x2a3640, x - 2.8, Y + 0.25, -7.6));
+  // the window: open sea outside
+  const win = pool(scene, x + 3.0, Y + 2.6, -8.16, 1.0, 1.0, 0x35a0ff, 0.75, true); win.material.fog = false;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.1, 6, 18), new THREE.MeshLambertMaterial({ color: 0x4a5a66 })); ring.position.set(x + 3.0, Y + 2.6, -8.12); scene.add(ring);
+  // bars across the front
+  for (let dx = -5.4; dx <= 5.41; dx += 0.6) scene.add(B(0.08, 4.6, 0.08, 0x0c1216, x + dx, Y + 2.3, -3.05));
+  scene.add(B(11, 0.1, 0.1, 0x0c1216, x, Y + 3.6, -3.05), B(11, 0.1, 0.1, 0x0c1216, x, Y + 0.7, -3.05));
+  // the way out, in the end wall, behind a gate
+  scene.add(B(0.08, 3.2, 1.8, 0x04070a, x + 5.45, Y + 1.6, -5.6));
+  m.door = new THREE.Group();
+  for (let dz = -0.8; dz <= 0.81; dz += 0.32) m.door.add(B(0.07, 3.2, 0.07, 0x55656f, 0, 1.6, dz));
+  m.door.add(B(0.07, 0.1, 1.8, 0x55656f, 0, 2.8, 0), B(0.07, 0.1, 1.8, 0x55656f, 0, 0.6, 0));
+  m.door.position.set(x + 5.36, Y, -5.6); scene.add(m.door);
+  m.lamp = new THREE.PointLight(0x9fd8ff, 7, 14, 1.2); m.lamp.position.set(x, Y + 3.6, -5.0); scene.add(m.lamp);
+  // one scratch on the wall for every day
+  m.marks = [];
+  for (let i = 0; i < 120; i++) {
+    const grp = (i / 5) | 0, k = i % 5, gx = x - 2.4 + (grp % 6) * 0.62, gy = Y + 3.8 - ((grp / 6) | 0) * 0.42;
+    const b = k < 4 ? B(0.03, 0.26, 0.02, 0xd8e2e6, gx + k * 0.1, gy, -8.17, true) : B(0.03, 0.5, 0.02, 0xd8e2e6, gx + 0.15, gy, -8.165, true);
+    if (k === 4) b.rotation.z = 1.0;
+    b.visible = !!full; scene.add(b); m.marks.push(b);
+  }
+}
+// Beachside City a year later: the sea stands over the street, and a small boat carries the two of them
+function floodSet(x, m) {
+  const H = m.H = 2.5;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(260, 70), new THREE.MeshBasicMaterial({ color: 0x2f86bd, transparent: true, opacity: 0.9 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(x, H, -8); scene.add(sea);
+  m.boat = new THREE.Group();
+  m.boat.add(B(4.2, 0.3, 1.4, 0x8a5a2e, 0, 0.05, 0), B(4.4, 0.12, 0.12, 0x6b4a2a, 0, 0.26, 0.67), B(4.4, 0.12, 0.12, 0x6b4a2a, 0, 0.26, -0.67), B(0.5, 0.36, 1.1, 0x6b4a2a, 2.2, 0.12, 0), B(0.5, 0.36, 1.1, 0x6b4a2a, -2.2, 0.12, 0));
+  scene.add(m.boat);
+  m.drift = [[-5.5, -1.5, 0xa9793f], [4.8, 2.6, 0xd32f2f], [7.5, -2.4, 0xa9793f], [-8.5, 2.0, 0x7a8088]].map(([dx, z, c]) => { const b = B(0.8, 0.5, 0.8, c, x + dx, H, z); b.rotation.y = rand(0, 3); scene.add(b); return b; });
+  for (const q of m.cast[1].rig.tags.helmet || []) q.visible = false;
+}
+function floodTick(m, t) {
+  const x = m.def.x, H = m.H, bob = Math.sin(t * 1.6) * 0.06;
+  m.boat.position.set(x + 0.2 + t * 0.12, H + bob, 1.0); m.boat.rotation.z = Math.sin(t * 1.1) * 0.03;
+  m.cast.forEach((f, i) => { f.x = m.boat.position.x + (i ? 1.2 : -1.2); f.z = 1.0; f.y = H + 0.2 + bob; });
+  m.drift.forEach((b, i) => { b.position.y = H - 0.12 + Math.sin(t * 1.3 + i * 2) * 0.05; b.rotation.z = Math.sin(t + i) * 0.08; });
+}
+const FLOOD_CAST = [['hero', -0.75, 1.0, 1, 'idle'], ['nick', 0.75, 1.0, -1, 'idle']];
+Object.assign(CARDS, {
+  secPrison: { level: 4, x: 60, dur: 9.5, cues: [0, 4.6],
+    shots: [
+      { t: 3.4, cam: [1.2, -3.4, -0.6], cam2: [0.6, -3.5, -1.3], at: [0.2, -4.0, -7.0], fov: 46 },          // through the bars
+      { t: 99, cam: [4.6, -3.6, -3.5], cam2: [4.0, -3.5, -3.7], at: [-1.2, -3.3, -8.2], fov: 46 },          // the wall filling up with days
+    ],
+    cast: [['hero', -0.6, -6.6, 1, 'crouch', 0.5, { y: -5.8 }]],
+    setup(W, m) { prisonCell(m.def.x, m, false); sfx('clang'); },
+    act(m, t, dt) {
+      const x = m.def.x, [hero] = m.cast;
+      if (t > 3.4 && t < 7.4) { const k = kk(t, 3.4, 7.4) * 4, back = Math.floor(k) % 2; run(hero, x + (back ? 1.2 : -2.2), -6.8, x + (back ? -2.2 : 1.2), -6.8, k % 1, dt, 0.7); }      // pacing the cell
+      else { pose(hero, 'crouch', 0.5); if (t >= 7.4) hero.face = -1; }
+      hero.y = -5.8;
+      const days = kk(t, 2.2, 9.0);
+      m.marks.forEach((b, i) => { b.visible = i < days * days * m.marks.length; });
+      m.lamp.intensity = 4.5 + 2.5 * Math.sin(t * t * 0.55);                 // day and night, faster and faster
+      if (Math.random() < 0.25) part(x + 3.0 + rand(-0.7, 0.7), -4.0, -8.1, 0xcfeaff, 0, rand(0.5, 1.1), 0, 0.05, 0.9, true, 0);      // bubbles past the window
+      if (cue(m, t, 'drip', 5.0)) sfx('bubble');
+    } },
+  secNick: { level: 4, x: 60, dur: 8, cues: [0, 3.2],
+    shots: [
+      { t: 2.4, cam: [-2.4, -3.4, -0.6], cam2: [-1.8, -3.5, -1.2], at: [2.8, -4.0, -6.2], fov: 46 },        // through the bars, towards the gate
+      { t: 99, cam: [-4.8, -3.5, -3.6], cam2: [-4.2, -3.5, -3.9], at: [3.6, -4.0, -6.2], fov: 46 },         // inside, as he walks in
+    ],
+    cast: [['hero', -0.4, -6.8, 1, 'crouch', 0.5, { y: -5.8 }], ['nick', 6.3, -5.6, -1, 'idle', 0, { y: -5.8 }]],
+    setup(W, m) { prisonCell(m.def.x, m, true); for (const q of m.cast[1].rig.tags.helmet || []) q.visible = false; },
+    act(m, t, dt) {
+      const x = m.def.x, [hero, nick] = m.cast;
+      if (cue(m, t, 'lock', 1.3)) { sfx('clang'); G.shake = 0.3; }
+      if (cue(m, t, 'open', 2.0)) { sfx('chain'); flash(x + 5.2, -4.2, -5.6, 0xffe8b0, 3.5, { tex: 'soft', life: 0.5 }); }
+      m.door.position.y = -5.8 + kk(t, 2.0, 2.9) * 3.4;                       // the gate slides up
+      if (t < 2.8) { nick.x = x + 6.3; nick.z = -5.6; pose(nick, 'idle'); nick.face = -1; }
+      else if (t < 4.6) run(nick, x + 6.3, -5.6, x + 2.4, -6.2, kk(t, 2.8, 4.6), dt, 0.8);
+      else { pose(nick, 'idle'); nick.face = -1; }
+      if (t < 1.3) pose(hero, 'crouch', 0.5); else if (t < 5.4) { pose(hero, 'idle'); hero.face = 1; } else pose(hero, 'victory', kk(t, 5.4, 6.4) * 0.6);
+      hero.y = nick.y = -5.8;
+      m.lamp.intensity = 6 + kk(t, 2.0, 3.0) * 3;
+    } },
+  secFlood: { level: 4, x: 64, dur: 7.5, cues: [0, 3.4],
+    shots: [
+      { t: 3.6, cam: [0.8, 4.6, 7.6], cam2: [0.5, 5.6, 10.5], at: [0.5, 4.0, 1.0], fov: 40 },               // on the boat as they come up, pulling back
+      { t: 99, cam: [-7.5, 6.4, 10.5], cam2: [-6.0, 5.8, 9.5], at: [3.0, 2.6, -5.0], fov: 46 },              // the whole street, under water
+    ],
+    cast: FLOOD_CAST,
+    setup(W, m) { floodSet(m.def.x, m); sfx('splash'); },
+    act(m, t) { floodTick(m, t); const [hero, nick] = m.cast; pose(hero, 'idle'); hero.face = t > 1.4 && t < 2.6 ? -1 : 1; pose(nick, 'idle'); nick.face = -1; },
+  },
+  secYear: { level: 4, x: 64, dur: 6, cues: [0, 2.6],
+    shots: [{ t: 99, cam: [-1.2, 5.3, 12.4], cam2: [0, 5.0, 10.6], at: [0.6, 4.3, 1.0], fov: 36 }],
+    cast: FLOOD_CAST,
+    setup(W, m) { floodSet(m.def.x, m); },
+    act(m, t) { floodTick(m, t); const [hero, nick] = m.cast; if (t < 3.6) pose(hero, 'idle'); else pose(hero, 'crouch', 0.5); hero.face = 1; pose(nick, 'idle'); nick.face = -1; },
+  },
+  secEnd: { level: 4, x: 64, cam: [-7.5, 6.4, 10.5], at: [3.0, 2.6, -5.0], fov: 46, cast: FLOOD_CAST,
+    setup(W, m) { floodSet(m.def.x, m); },
+    tick(m) { floodTick(m, m.t); } },
+});
 
 // ---- the Rival: one regular enemy at a time who has beaten a hero, and comes back for more
 // save.rival = { type, v (which face), name, title, hero (who they beat), wins, scars }
@@ -4726,7 +4861,8 @@ if (q.has('unlock')) save.cleared = LEVELS.length;          // every stage open,
 if (STORY && q.has('route')) save.route = q.get('route').toUpperCase().split('').map((c) => (c === 'A' || c === 'B' ? c : null));      // testing: &route=AB-BA sets the outcomes so far
 if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length - 1);
 // testing shortcuts: ?level=3 starts on stage 3, &char=0..5 picks the fighter, &arena=5 skips to that fight (5 = final boss)
-if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });
+if (STORY && q.has('secret')) startSecret();                 // testing: plays the secret path's pictures straight away
+else if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });
 else if (q.has('select')) { buildSelect(); setMode('select'); }
 else if (q.has('level')) {
   loadLevel(clamp((+q.get('level') || 1) - 1, 0, LEVELS.length - 1));
