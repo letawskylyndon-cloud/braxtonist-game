@@ -83,7 +83,7 @@ const G = {
 };
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); } };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); }, tide: () => showCards('THE END', tideCards(), () => { buildTitle(); setMode('title'); }) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -127,8 +127,13 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 // (window.FISH_STORY) or by ?story in the address. got(i) is the outcome earned in stage i, '' if it has not been played.
 const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
 const got = (i) => (STORY && save.route[i]) || '';
+const fate = (i) => got(i) || 'B';                           // the same, for stage 6: an outcome that was never decided counts as the harder one
 // stage 6 and its bosses exist only in the story test build
-if (STORY) { LEVELS.push(STAGE6); for (const [key, c] of Object.entries(STAGE6_BOSSES)) BOSSES[key] = { ...BOSSES[c.base], ...c }; document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP"; }
+if (STORY) {
+  LEVELS.push(STAGE6);
+  for (const [key, c] of Object.entries(STAGE6_BOSSES)) { const b = BOSSES[c.base]; BOSSES[key] = { ...b, ...c, look: { ...b.look, scale: c.scale || b.look.scale } }; }
+  document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP";
+}
 // a trophy (TROPHIES in data.js) is held in every stage after the one whose harder outcome won it
 const prize = (id) => { const k = TROPHIES.findIndex((t) => t && t.id === id); return k < G.levelIdx && got(k) === 'B'; };
 const prizes = () => TROPHIES.filter((t) => t && prize(t.id));
@@ -920,7 +925,7 @@ function loadLevel(i) {
   for (const b of G.world.breakables) { const sh = new THREE.Mesh(CIRCLE, SHADOW); sh.rotation.x = -Math.PI / 2; sh.position.set(b.x + 0.2, 0.03, b.z); sh.scale.set(b.r * 1.3, b.r * 0.7, 1); scene.add(sh); }
   // three movable lights follow the camera and take on the nearest street lamps and neon signs
   G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
-  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.tsu = 0; G.tsuBack = 0;
+  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tsu = 0; G.tsuBack = 0;
   G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score;
   // one hero, or two side by side
   const picks = save.coop ? [G.charIdx, G.charIdx2 ?? (G.charIdx + 1) % CHARACTERS.length] : [G.charIdx];
@@ -1202,7 +1207,7 @@ function afterClear() {
   const L = G.level, n = G.levelIdx + 1, last = n === LEVELS.length, R = G.tale && G.tale.done && ROUTES[G.levelIdx][G.tale.done];
   // story test build: the closing pictures say what was earned, and the last stage ends on the ending put together from all five
   const fin = STORY && n === ROUTES.length;                  // the fifth stage: the ending is shown here, and stage 6 follows from it
-  const outro = fin ? endingCards() : R && R.outro ? L.outro.map((c, k) => ({ ...c, lines: R.outro[k] || c.lines })) : L.outro;
+  const outro = fin ? endingCards() : STORY && last ? tideCards() : R && R.outro ? L.outro.map((c, k) => ({ ...c, lines: R.outro[k] || c.lines })) : L.outro;
   showCards(fin ? 'YOUR ENDING' : !last ? 'STAGE CLEAR' : STORY ? 'THE END' : 'THE END?', outro, () => {
     if (n < LEVELS.length) {
       const N = LEVELS[n];
@@ -1314,7 +1319,7 @@ function kill(t, dirx) {
   setState(t, 'dead');
   t.kx = dirx * 6; t.vy = 6.5; t.y = Math.max(t.y, 0.01);
   if (t.boss) {
-    if (G.world.engine && G.arena && G.arena.type === 'boss') G.world.engine.on = 0;      // stage 6: the Tide Engine runs down
+    if (G.world.engine && t === G.boss && G.arena && G.arena.type === 'boss') G.world.engine.on = 0;      // stage 6: the Tide Engine runs down
     G.hitstop = 0.3; G.shake = 0.6; G.slowT = 1.1; G.white = 1; sfx('boom');
     burst(t.x, 1.5, t.z, 0xffe14a, 24, 7, 0.25, true);
     let next = 0.1, n = 0;
@@ -1375,6 +1380,7 @@ function hitBreakable(b, n) {
   G.world.breakables.splice(G.world.breakables.indexOf(b), 1);
   G.score += 50;
   if (b.crystal && G.tale) { G.tale.crystals++; banner('CRYSTAL PILE SMASHED', `${G.tale.crystals} / 3`, 2); sfx('coin'); }
+  if (b.core && G.race) raceCore(b);
   if (b.drop === 'gold') { for (let i = 0; i < 3; i++) dropPickup('gold', b.x + rand(-0.8, 0.8), b.z + rand(-0.3, 0.6)); return; }
   const r = Math.random();
   const kind = b.drop || (rare('feast') ? 'food' : r < 0.35 ? 'food' : r < 0.55 ? 'power' : r < 0.8 ? 'gold' : null);
@@ -3686,7 +3692,8 @@ function startArena(a) {
   a.waves = [[]];
   G.track = 'boss'; music('boss');
   if (a.type === 'boss' && L.finale) { startFinale(a); return; }
-  const type = a.type === 'mid' ? L.mid : L.boss;
+  if (a.type === 'boss' && G.tale && G.tale.race) { startRace(a); return; }      // stage 6 with Evil Shark locked up: no boss, a countdown
+  const type = (G.tale && G.tale.cast && G.tale.cast[a.type]) || (a.type === 'mid' ? L.mid : L.boss);
   const drop = a.type === 'boss' && BOSSES[type].dropIn;      // some bosses land from above
   const how = BOSSES[type].enter;                              // others wade out of the sea or jet in over it
   const mh = G.world.manhole;
@@ -3723,6 +3730,7 @@ function updateArenas(dt) {
     if (f && q.guest) dressGuest(f, q.guest);
   }
   if (G.finale && G.finale.ph !== 'done') return;
+  if (G.race && !updateRace(dt, a)) return;
   if (a.queue.length || foesAlive()) return;
   if (a.wave < a.waves.length - 1) { a.wave++; queueWave(a, a.waves[a.wave]); return; }
   // arena cleared
@@ -3758,9 +3766,19 @@ function storyLevel() {
   if (i === 3) note(2, 'B');
   if (i === 4) { note(1); note(3); }
   // who the earlier outcomes send into this stage, and into which fights
-  T.arrive = ARRIVALS.filter((ar) => ar.stage === i && ar.if[0] !== i && got(ar.if[0]) === ar.if[1]).map((ar) => ({ ...ar, at: ar.pick ? [pick(ar.fights)] : ar.fights }));
+  const six = i === ROUTES.length;                            // stage 6 is put together from all five outcomes
+  T.arrive = ARRIVALS.filter((ar) => ar.stage === i && ar.if[0] !== i && (six ? fate : got)(ar.if[0]) === ar.if[1]).map((ar) => ({ ...ar, at: ar.pick ? [pick(ar.fights)] : ar.fights }));
   for (const ar of T.arrive) if (ar.note) T.notes.push(ar.note);
   if (i === 3) { T.notes.push(['CLUE', ROUTES[3].clue]); addCrystals(); }
+  if (six) {
+    for (let k = 0; k < ROUTES.length; k++) T.notes.push(G.level.changes[k][fate(k)]);
+    T.cast = { mid: fate(0) === 'A' ? 'engineguard' : 'bigbomb' };          // Tri Bomb: caught, the engine has its own guard; escaped, he is the guard
+    G.level.hazards = fate(1) === 'A' ? [] : ['surge'];                      // Nick: spared, he has shut the valves
+    G.hzT = 20;                                                              // the first surge waits for the opening banners
+    G.world.engine.on = fate(3) === 'A' ? 0.5 : 1;                           // the crystals: smashed, the engine runs at half strength
+    T.race = fate(4) === 'A';                                                // Evil Shark: caught, the engine starts itself and is raced, not fought
+    T.bombT = 5;
+  }
 }
 
 function setOutcome(i, ab, wait = 0) {
@@ -3790,6 +3808,14 @@ function updateStory(dt) {
       const t = f.assistT <= 0 && nearestFoe(f);
       if (t) { f.assistT = 4; f.face = Math.sign(t.x - f.x) || 1; ASSIST[f.assist](f, t); }
     }
+  }
+  if (b && b.def.bigBomb && isTarget(b) && !b.entering && G.mode === 'play' && (T.bombT -= dt) <= 0) {
+    // stage 6, Tri Bomb as the mid boss: the bigger bomb he has been building, one for each hero, with a wide ring to get out of
+    const [every, r, dmg] = b.def.bigBomb;
+    T.bombT = every;
+    for (const q of G.players) if (isTarget(q)) strike({ x: q.x, z: q.z, r, delay: 1.6, dmg, hurts: 'player', kind: 'bomb', from: [b.x, b.y + 2.6, b.z], arc: 7 });
+    if (!T.bombSaid) { T.bombSaid = true; banner('THE BIG BOMB!', 'get out of the red ring', 1.8); }
+    sfx('warn');
   }
   if (i === 0 && b && T.bike && !b.runs && !T.done && b.def.look.kind === 'tribomb' && isTarget(b) && b.hp < b.maxHp * 0.22 && b.y <= 0 && (b.state === 'idle' || b.state === 'walk' || b.state === 'hurt')) startGetaway(b);
   if (T.gd) updateRescue(dt);
@@ -3894,6 +3920,12 @@ function storyBoss(a) {
     for (const q of left) { scene.remove(q.mesh); G.world.breakables.splice(G.world.breakables.indexOf(q), 1); }
     setOutcome(3, left.length ? 'B' : 'A', 2.8);
   }
+  if (i === ROUTES.length && G.boss) {
+    // stage 6: his final form is as strong as the engine he is wired into
+    const b = G.boss, k = G.level.bossHp[fate(3)];
+    b.hp = b.maxHp = Math.round(b.maxHp * k);
+    if (fate(3) === 'B') a.queue.push({ type: 'crystalbot', t: 3.5 });
+  }
 }
 
 // ---- stage 1: nearly beaten, Tri Bomb makes a run for his bike. Knock him down first and he is caught.
@@ -3928,7 +3960,7 @@ function startGetaway(b) {
 function storyDown(t) {
   const kind = t.def.look.kind, R = save.rival;
   if (t === G.boss && !t.yielded && !G.tale.done) {
-    if (kind === 'nick') { startYield(t); return true; }
+    if (kind === 'nick' && G.levelIdx === 1) { startYield(t); return true; }
     if (kind === 'golddevil' && G.levelIdx === 2) { startRescue(t); return true; }
   }
   if (t.rival && R && !R.scars) {
@@ -3943,7 +3975,7 @@ function storyDown(t) {
 }
 function storyKill(t) {
   const T = G.tale, kind = t.def.look.kind;
-  if (t === G.boss && !T.done) { if (kind === 'tribomb') setOutcome(0, 'A', 1.4); if (kind === 'nick') setOutcome(1, 'B', 1.4); }
+  if (t === G.boss && !T.done) { if (kind === 'tribomb' && G.levelIdx === 0) setOutcome(0, 'A', 1.4); if (kind === 'nick' && G.levelIdx === 1) setOutcome(1, 'B', 1.4); }
   if (t.rival) rivalEnd(t);
   if (t.isPlayer) rivalWin(t);
 }
@@ -4011,14 +4043,83 @@ function updateRescue(dt) {
 }
 
 // stage 4: three piles of tide crystals between the fights. Smash all three before the last fight.
+function crystalPile(x, z, hp, more = {}) {
+  const g = new THREE.Group();
+  for (const [r, h, px, pz, c] of [[0.3, 1.6, 0, 0, 0x5ad8ff], [0.22, 1.1, -0.5, 0.15, 0x9fe0ff], [0.24, 1.25, 0.46, -0.1, 0x35b8ff], [0.18, 0.75, 0.15, 0.42, 0x9fe0ff], [0.16, 0.6, -0.25, -0.4, 0x5ad8ff]]) g.add(P(0, r, h, c, px, h / 2, pz, 5, true));
+  g.position.set(x, 0, z); scene.add(g);
+  const b = { kind: 'crystal', x, z, hp, maxHp: hp, r: 0.8, drop: 'power', mesh: g, colors: [0x5ad8ff, 0x9fe0ff], shake: 0, ...more };
+  G.world.breakables.push(b);
+  return b;
+}
 function addCrystals() {
   const A = G.world.arenas;
-  for (const k of [0, 2, 4]) {
-    const x = (A[k].cx + A[k + 1].cx) / 2, z = -2.5, g = new THREE.Group();
-    for (const [r, h, px, pz, c] of [[0.3, 1.6, 0, 0, 0x5ad8ff], [0.22, 1.1, -0.5, 0.15, 0x9fe0ff], [0.24, 1.25, 0.46, -0.1, 0x35b8ff], [0.18, 0.75, 0.15, 0.42, 0x9fe0ff], [0.16, 0.6, -0.25, -0.4, 0x5ad8ff]]) g.add(P(0, r, h, c, px, h / 2, pz, 5, true));
-    g.position.set(x, 0, z); scene.add(g);
-    G.world.breakables.push({ kind: 'crystal', crystal: true, x, z, hp: 6, maxHp: 6, r: 0.8, drop: 'power', mesh: g, colors: [0x5ad8ff, 0x9fe0ff], shake: 0 });
+  for (const k of [0, 2, 4]) crystalPile((A[k].cx + A[k + 1].cx) / 2, -2.5, 6, { crystal: true });
+}
+
+// ---- stage 6, Evil Shark locked up: the Tide Engine starts itself. No boss: a power crystal stands in front of each of its
+// three cores, enemies keep coming, and a clock runs. Smash all three and it stops. Each time the clock runs out the hall
+// floods (a wave to jump) and the clock starts again, shorter.
+function startRace(a) {
+  const W = G.world, C = G.level.race, ab = fate(3);
+  const R = G.race = { t: C.time[ab], max: C.time[ab], left: 3, sec: -1, spawnT: 2.5, cap: C.cap[ab], done: false, endT: 0,
+    types: ab === 'B' ? [...G.level.mooks, 'crystalbot'] : G.level.mooks };
+  for (const c of W.engine.cores) {
+    for (const b of [...W.breakables]) if (Math.abs(b.x - c.x) < 2 && b.z < 0) { scene.remove(b.mesh); W.breakables.splice(W.breakables.indexOf(b), 1); }     // nothing in the way
+    const pile = crystalPile(c.x, -2.6, C.hp, { core: c });
+    pile.mesh.scale.setScalar(1.25);
+    c.feed = B(0.1, 0.06, 2.0, 0x5ad8ff, c.x, 0.06, -3.5, true); scene.add(c.feed);          // the cable from the crystal to its core
   }
+  G.boss = null;
+  $('boss').classList.remove('hide'); bossFace(coreIcon(), 'TIDE ENGINE');
+  banner('THE ENGINE IS STARTING!', 'smash its three power crystals', 3.2); sfx('warn'); G.shake = Math.max(G.shake, 0.4);
+  queueWave(a, [G.level.mooks[0], G.level.mooks[1]]);
+  storyGuests(a);
+}
+let CORE_ICON = null;
+function coreIcon() {
+  if (CORE_ICON) return CORE_ICON;
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const g = c.getContext('2d');
+  g.fillStyle = '#062430'; g.fillRect(0, 0, 48, 48);
+  g.fillStyle = '#35b8ff'; g.beginPath(); g.moveTo(24, 4); g.lineTo(38, 24); g.lineTo(24, 44); g.lineTo(10, 24); g.closePath(); g.fill();
+  g.fillStyle = '#9fe0ff'; g.beginPath(); g.moveTo(24, 4); g.lineTo(31, 24); g.lineTo(24, 44); g.lineTo(20, 24); g.closePath(); g.fill();
+  return (CORE_ICON = c.toDataURL());
+}
+function raceCore(b) {
+  const R = G.race, c = b.core;
+  R.left--; c.dead = true;
+  if (c.feed) { scene.remove(c.feed); c.feed = null; }
+  burst(c.x, c.y, c.z + 1.2, 0x9fe0ff, 22, 7, 0.22, true); flash(c.x, c.y, c.z + 1.2, 0xffffff, 3.2, { life: 0.2 }); G.shake = Math.max(G.shake, 0.5); sfx('boom');
+  if (R.left > 0) { banner(`CORE ${3 - R.left} OF 3 IS OUT`, `${R.left} to go`, 1.8); return; }
+  // all three: the engine runs down and everything it was powering drops
+  R.done = true; G.world.engine.on = 0;
+  G.arena.queue.length = 0;
+  for (const f of G.fighters) if (f.team === 'enemy' && f.alive && f.state !== 'dead') { f.hp = 0; f.fuse = undefined; f.move = null; setState(f, 'dead'); f.vy = 3; f.y = Math.max(f.y, 0.01); }
+  G.slowT = 1.1; G.white = 1; G.hitstop = 0.3;
+  banner('THE TIDE ENGINE STOPS!', '', 2.4);
+}
+// returns true once the race is over and the stage can end
+function updateRace(dt, a) {
+  const R = G.race, C = G.level.race;
+  if (R.done) { R.endT += dt; return R.endT > 2.2; }
+  if (!G.players.some(isTarget)) return false;
+  R.t -= dt;
+  R.spawnT -= dt;
+  if (R.spawnT <= 0 && a.queue.length + G.fighters.filter((f) => f.team === 'enemy' && f.alive).length < R.cap) { R.spawnT = 2.8; a.queue.push({ type: pick(R.types), t: a.qT }); }
+  const sec = Math.max(0, Math.ceil(R.t));
+  if (sec !== R.sec) {
+    R.sec = sec;
+    $('bossname').textContent = `TIDE ENGINE  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (sec === 30 || sec === 10) banner(`${sec} SECONDS!`, 'smash the power crystals', 1.4);
+    if (sec <= 10 && sec > 0) sfx('beep');
+  }
+  if (R.t <= 0) {
+    // too slow: the engine fires and the hall floods. It is not the end; the clock starts again, shorter.
+    banner('THE ENGINE FIRES!', 'JUMP THE WAVE, then keep smashing', 2.2); sfx('boom'); G.white = 0.7; G.shake = Math.max(G.shake, 0.8);
+    addWave(G.camX + 17, -1, 10, C.surge, 'all', 0x35c8ff);
+    R.t = R.max = C.again;
+  }
+  return false;
 }
 
 // stage 5: hit while he gloats beside the storm drain
@@ -4045,8 +4146,23 @@ Object.assign(CARDS, {
   tideIntro: { level: 5, x: 20, ...STILL, cast: [['hero', -2.6, 0.6, 1, 'idle'], [1, -4.2, -0.6, 1, 'idle'], ['crocbot', 2.6, -0.8, -1, 'idle'], ['sharkbot', 4.4, 0.8, -1, 'idle', 0, { v: 1 }]] },
   tideEnd: { level: 5, x: 130, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], [2, 4.7, 0.9, -1, 'victory', 0.6], ['tideshark', 1.0, -0.2, -1, 'down', 1]],
     setup(W) { W.engine.on = W.engine.k = 0; } },          // the engine has stopped: its cores are dark
+  tideEndA: { level: 5, x: 130, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], [2, 3.4, 0.8, -1, 'victory', 0.6]],
+    setup(W) { W.engine.on = W.engine.k = 0; for (const c of W.engine.cores) c.dead = true; } },      // the race was won: every core is out
+  epilogue: { level: 4, x: 42, ...STILL, cast: [] },      // who stands in it is decided by tideCards()
   endTally: { level: 0, x: 84, ...STILL, cast: [['hero', -0.4, 1.0, 1, 'victory', 0.6], [1, -2.2, 0, 1, 'victory', 0.5], [2, 1.4, 0, -1, 'victory', 0.6], [3, -3.8, 0.9, 1, 'idle'], [4, 3.0, 0.9, -1, 'idle'], [5, 4.6, -0.2, -1, 'idle']] },
 });
+// the pictures after stage 6: how the last fight ended, then the city, with everyone who was spared standing in it
+function tideCards() {
+  const r = ROUTES.map((_, i) => fate(i)), as = r.filter((x) => x === 'A').length;
+  const cast = [['hero', -1.4, 0.9, 1, 'victory', 0.6], [1, -3.0, -0.3, 1, 'victory', 0.5], [2, -4.6, 0.9, 1, 'idle']];
+  let x = 0.8;
+  [['tribomb', 'idle'], ['nick', 'idle'], ['golddevil', 'taunt']].forEach(([who, pose], k) => { if (r[k] === 'A') { cast.push([who, x, k % 2 ? 0.9 : -0.6, -1, pose, 0.5]); x += 2.3; } });
+  if (r[3] === 'A') cast.push(['crab', x > 3 ? 2.0 : 3.4, 2.3, -1, 'idle']);
+  CARDS.epilogue.cast = cast;
+  return [{ card: r[4] === 'A' ? 'tideEndA' : 'tideEnd', lines: [STAGE6.end[r[4]]] },
+    { card: 'epilogue', lines: [STAGE6.epilogue.find(([most]) => as <= most)[1], `YOUR STORY: ${r.join(' ')}`] },
+    { card: 'epilogue', big: true, lines: ['THE END'] }];
+}
 function endingCards() {
   const r = ROUTES.map((_, i) => got(i) || 'B'), key = r.join(''), as = r.filter((x) => x === 'A').length, R = save.rival;
   if (!save.ends.includes(key)) { save.ends.push(key); store(); }
@@ -4531,7 +4647,10 @@ function updateHazards(dt) {
   }
   if (G.tsu > 0) {
     G.tsu -= dt;
-    if (G.tsu <= 0) { banner('TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); G.shake = Math.max(G.shake, 0.3); addWave(G.camX + 17, -1, 9, 14, 'all', 0x2a8fd6); G.tsuBack = 3.2; }
+    if (G.tsu <= 0) {
+      const sewer = G.level.theme === 'sewer';             // in the tunnels it is a surge of sewer water
+      banner(sewer ? 'WATER SURGE!' : 'TSUNAMI!', 'JUMP!', 1.4); sfx('warn'); G.shake = Math.max(G.shake, 0.3); addWave(G.camX + 17, -1, 9, sewer ? 11 : 14, 'all', sewer ? 0x4fc79a : 0x2a8fd6); G.tsuBack = 3.2;
+    }
   }
   if (G.tsuBack > 0) { G.tsuBack -= dt; if (G.tsuBack <= 0) W.tideWant = 0; }
   if (!hz.length || !isTarget(p)) return;
@@ -4558,6 +4677,10 @@ function updateHazards(dt) {
   } else if (kind === 'tsunami') {
     // the sea drains away from the beach, then the wave comes through
     if (G.hzN % 2 === 0) { W.tideWant = 1; G.tsu = 1.9; banner('THE TIDE IS GOING OUT...', '', 1.5); sfx('warn'); G.hzT = 9; }
+  } else if (kind === 'surge') {
+    // stage 6 with the valves open: the pipes rumble, then a wave comes down the tunnel. Not during the countdown, which has its own.
+    if (G.race) { G.hzT = 4; return; }
+    G.tsu = 1.9; banner('THE PIPES ARE RUMBLING...', 'a surge is coming', 1.5); sfx('warn'); G.shake = Math.max(G.shake, 0.2); G.hzT = rand(13, 17);
   } else if (kind === 'laser') {
     // a shark sniper leans out of an upstairs window, takes aim, and fires down at the street
     const want = p.x + rand(-2, 2), sx = W.sniperAt ? W.sniperAt(want, 1.2) : want; if (W.sniperAt) G.sniperT = 2.7;
@@ -4719,6 +4842,10 @@ function updateHud() {
     const k = clamp(G.boss.hp / G.boss.maxHp, 0, 1);
     G.bossGhost = k >= G.bossGhost ? k : Math.max(k, G.bossGhost - 0.006);
     $('bossfill').style.width = k * 100 + '%'; $('bossghost').style.width = G.bossGhost * 100 + '%';
+  } else if (G.race) {
+    // the countdown: the bar is the time left, and behind it how many cores are still lit
+    const R = G.race;
+    $('bossfill').style.width = (R.done ? 0 : clamp(R.t / R.max, 0, 1)) * 100 + '%'; $('bossghost').style.width = (R.left / 3) * 100 + '%';
   }
   if (G.comboT > 0) G.comboT -= 1 / 60;
   const showCombo = G.comboT > 0 && G.combo >= 3 && G.mode === 'play';

@@ -184,11 +184,28 @@ export const STAGE6 = {
   hazards: [],
   intro: [{ card: 'tideIntro', lines: ['Under the city the TIDE ENGINE has started. The water is rising.', 'Follow the tunnels to the engine hall and shut it down.'] }],
   outro: [{ card: 'tideEnd', lines: ['The Tide Engine stops. The water goes down.'] }, { card: 'tideEnd', big: true, lines: ['THE END'] }],
+  // What each of the five outcomes changes here, said as a banner when the stage starts (one line per earlier stage).
+  changes: [
+    { A: ['TRI BOMB IS ON YOUR SIDE', 'he will help with the engine guard'], B: ['TRI BOMB IS WAITING', 'with a much bigger bomb'] },
+    { A: ['NICK SHUT THE VALVES', 'no water surges in the tunnels'], B: ['THE VALVES ARE WIDE OPEN', 'jump the water surges'] },
+    { A: ["GOLD DEVIL'S CREW IS WITH YOU", 'pirates fight on your side'], B: ['CASTAWAYS ARE IN THE TUNNELS', 'and Gold Devil is hunting you'] },
+    { A: ['THE ENGINE IS SHORT OF CRYSTALS', 'the last fight is easier'], B: ['THE ENGINE IS FULLY CHARGED', 'giant crabs and crystal crocs guard it'] },
+    { A: ['THE ENGINE STARTS BY ITSELF', 'smash its three power crystals in time'], B: ['EVIL SHARK IS PLUGGED INTO THE ENGINE', 'his final form is waiting'] },
+  ],
+  // The last fight. race: the countdown when Evil Shark was caught (seconds: [short of crystals, fully charged]), and what
+  // happens each time it runs out. boss: how much tougher or weaker his final form is, by the crystals outcome.
+  race: { time: { A: 80, B: 60 }, again: 25, hp: 8, cap: { A: 3, B: 4 }, surge: 26 },
+  bossHp: { A: 0.8, B: 1.15 },
+  // The words under the last pictures. end: by the Evil Shark outcome. epilogue: by how many A outcomes the run had.
+  end: { A: 'The last crystal breaks. The Tide Engine stops, and the water goes down.', B: 'Evil Shark is beaten for good. The Tide Engine stops, and the water goes down.' },
+  epilogue: [[1, 'The city is saved, but nobody is left to thank you.'], [4, 'The city is saved, and some old enemies help rebuild it.'], [5, 'The city is saved, and everyone you spared is there.']],
 };
 // its two bosses are bosses the game already has, renamed and recoloured (tint, lift as for STORY_FOES)
 export const STAGE6_BOSSES = {
   engineguard: { base: 'diver', name: 'THE ENGINE GUARD', enter: null, hp: 480, score: 5000, tint: 0xffb060, lift: 0x2a1404 },
   tideshark:   { base: 'evilshark', name: 'EVIL SHARK', enter: null, dropIn: true, flyoff: false, hp: 720, dmg: 18, score: 30000, tint: 0x70d0ff, lift: 0x083048 },
+  // the mid boss when Tri Bomb got away in stage 1. bigBomb: every few seconds one huge bomb comes down on each hero ([seconds apart, radius, damage])
+  bigbomb:     { base: 'tribomb', name: 'TRI BOMB', hp: 520, dmg: 15, score: 6000, scale: 1.6, bigBomb: [7, 2.5, 22], tint: 0xffc0a0, lift: 0x2a0c04 },
 };
 
 // ---- the branching story (test build only: see STORY in main.js)
@@ -269,6 +286,17 @@ export const ARRIVALS = [
   { if: [3, 'A'], stage: 4, fights: [3, 4], pick: true, ally: 'tinycrab', n: 3, say: ['THE CRABS REMEMBER', 'small again, and on your side'] },
   { if: [3, 'B'], stage: 3, fights: [5], foe: 'giantcrab', n: 2, say: ['THE CRYSTALS MAKE THEM HUGE', 'giant crabs!'] },
   { if: [3, 'B'], stage: 4, fights: [0, 1, 3, 4], foe: 'crystalbot', n: 1 },
+  // stage 6, the Tide Engine: every outcome sends someone. (Its opening banners are STAGE6.changes.)
+  { if: [0, 'A'], stage: 5, fights: [2], ally: 'tribomb', say: ['TRI BOMB SHOWS UP TO HELP', 'he brought his bombs'] },
+  { if: [1, 'A'], stage: 5, fights: [3], ally: 'nick', say: ['NICK SHOWS UP TO HELP', 'he switches the robots off'] },
+  { if: [1, 'B'], stage: 5, fights: [0, 3], foe: 'rogue', n: 1 },
+  { if: [2, 'A'], stage: 5, fights: [0, 1], ally: 'pirate', n: 2, say: ["GOLD DEVIL'S CREW JOINS IN", 'two pirates fight on your side'] },
+  { if: [2, 'A'], stage: 5, fights: [5], ally: 'golddevil', say: ['GOLD DEVIL JOINS THE FIGHT', 'he has a score to settle'] },
+  { if: [2, 'B'], stage: 5, fights: [0, 1], foe: 'castaway', n: 2 },
+  { if: [2, 'B'], stage: 5, fights: [1, 3], pick: true, guest: 'golddevil', say: ['GOLD DEVIL AMBUSHES YOU', 'he never forgave you'] },
+  { if: [3, 'A'], stage: 5, fights: [4, 5], ally: 'tinycrab', n: 3, say: ['THE CRABS REMEMBER', 'small again, and on your side'] },
+  { if: [3, 'B'], stage: 5, fights: [3, 4], foe: 'crystalbot', n: 1 },
+  { if: [3, 'B'], stage: 5, fights: [4], foe: 'giantcrab', n: 1, say: ['THE ENGINE HAS GUARDS', 'a giant crab!'] },
 ];
 
 // What the harder outcome (B) of each stage leaves in the heroes' hands, so that mercy is a real choice. One per stage;

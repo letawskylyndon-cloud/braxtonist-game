@@ -464,7 +464,8 @@ export function buildSewer(scene, W, level) {
     for (const r of rams) r.g.position.y = r.y + Math.sin(sp * 2.4 + r.ph) * r.amp;
     tide.offset.y = (sp * 1.6) % 1; tideMat.color.setHex(CYAN).multiplyScalar(0.3 + 0.7 * k);
     E.cores.forEach((c, i) => {
-      const p = k * (0.82 + 0.18 * Math.sin(t * 3 + i * 2.1));
+      const p = c.dead ? 0 : k * (0.82 + 0.18 * Math.sin(t * 3 + i * 2.1));      // a core whose power crystal was smashed stays dark
+      c.g.visible = !c.dead;
       c.g.rotation.y = sp * 0.9 + i * 2; c.g.position.y = c.y + Math.sin(sp * 1.3 + i * 2) * 0.1;
       c.ring.rotation.set(sp * 1.1 + i, sp * 0.7 + i * 2, 0);
       c.mat.emissiveIntensity = 0.12 + p; c.halo.material.opacity = 0.6 * p; c.bloom.material.opacity = 0.4 * p; c.floor.material.opacity = 0.36 * p; c.glass.opacity = 0.05 + 0.13 * p; c.light.power = 1.0 * p;
