@@ -52,6 +52,101 @@ export const CHARACTERS = [
   },
 ];
 
+// Story test build: eleven more heroes. Each one is locked until stage 6 is beaten with the hero named in `by`,
+// so the six starters open six more, and those open the last five. Their moves are in heroes.js under the same ids.
+export const NEW_HEROES = [
+  {
+    id: 'bto', name: 'BTO', real: 'Elliot', by: 'train', ring: 0x8ad23a,
+    desc: 'Green and yellow farm robot with round shields, back rockets and a combine harvester.',
+    moves: { combo: 'Shield Punches', heavy: 'Shield Clap', dash: 'Tractor Charge', air: 'Rocket Stomp' },
+    special: 'Oil Bottle', super: 'Combine Harvester',
+    hp: 130, speed: 4.4, power: 1.2, reach: 1.35, gain: 1, fly: false,
+    look: { kind: 'bto', skin: 0x2f8a2a, shirt: 0x2f8a2a, pants: 0x256e22, shoes: 0xf2c81c, fore: 0xf2c81c, fistColor: 0x2a2a2e, wide: 1.15 },
+  },
+  {
+    id: 'talenti', name: 'TALENTI', real: 'Cale', by: 'motion', ring: 0xf6d05a,
+    desc: 'Gold and white all-star athlete. Plays every sport at once, and wins.',
+    moves: { combo: 'Hockey Stick Swings', heavy: 'Slapshot', dash: 'Slide Tackle', air: 'Slam Dunk' },
+    special: 'Home Run', super: 'All-Star Barrage',
+    hp: 105, speed: 5.8, power: 1.0, reach: 1.65, gain: 1, fly: false,
+    look: { kind: 'talenti', skin: 0xd9a070, shirt: 0xf4f4f6, pants: 0xf4f4f6, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0xf4f4f6, weapon: true },
+  },
+  {
+    id: 'obsid', name: 'OBSIDHEIDEN', real: '', by: 'bubble', ring: 0x3aa0ff,
+    desc: 'Hulking monster of black rock with glowing blue cracks. Slow, and very hard to stop.',
+    moves: { combo: 'Rock Punches', heavy: 'Suplex', dash: 'Boulder Charge', air: 'Meteor Drop' },
+    special: 'Rock Spikes', super: 'Obsidian Boulder',
+    hp: 140, speed: 4.1, power: 1.3, reach: 1.4, gain: 1, fly: false,
+    look: { kind: 'obsid', skin: 0x17181c, shirt: 0x17181c, pants: 0x121316, shoes: 0x2a8cff, fore: 0x17181c, fistColor: 0x2a8cff, wide: 1.3, fist: 1.5, scale: 1.08 },
+  },
+  {
+    id: 'mite', name: 'GROWTHMITE', real: 'Luca', by: 'bto', ring: 0x5dff3a,
+    desc: 'Black and green armour with clawed gauntlets. Changes size, and changes yours.',
+    moves: { combo: 'Size Shift Strikes', heavy: 'Shrink Away', dash: 'Mite Dash', air: 'Giant Drop' },
+    special: 'Shrink Ray', super: 'Giant Stomps',
+    hp: 100, speed: 5.2, power: 1.0, reach: 1.4, gain: 1, fly: false,
+    look: { kind: 'mite', skin: 0x16181a, shirt: 0x16181a, pants: 0x16181a, shoes: 0x4fe02a, fore: 0x4fe02a, fistColor: 0x4fe02a, fist: 1.3 },
+  },
+  {
+    id: 'flexar', name: 'FLEXAR', real: 'Temi', by: 'hotscope', ring: 0xe8302a,
+    desc: 'Stretches and reshapes. Every punch and kick turns huge on the way in.',
+    moves: { combo: 'Giant Limb Strikes', heavy: 'Spring Uppercut', dash: 'Slingshot', air: 'Anvil Drop' },
+    special: 'Hammer Clap', super: 'Three-Headed Tank',
+    hp: 110, speed: 5.0, power: 1.1, reach: 1.5, gain: 1, fly: false,
+    look: { kind: 'flexar', skin: 0x1a1a1e, shirt: 0x1a1a1e, pants: 0x1a1a1e, shoes: 0xd8262a, fore: 0xd8262a, fistColor: 0xd8262a },
+  },
+  {
+    id: 'hotscope', name: 'HOTSCOPE', real: 'Riley', by: 'gundarax', ring: 0xff5a2a,
+    desc: 'White, red and black gunner. A burning pistol in each hand and a turret in the bag.',
+    moves: { combo: 'Pistol Whip, Twin Blast', heavy: 'Flame Sweep', dash: 'Slide and Shoot', air: 'Bullet Rain' },
+    special: 'Scorch Shot', super: 'Fire Turret',
+    hp: 100, speed: 5.2, power: 1.0, reach: 1.45, gain: 1, fly: false,
+    look: { kind: 'hotscope', skin: 0xd8262a, shirt: 0xf2f2f2, pants: 0x1c1c20, shoes: 0xd8262a, fore: 0xf2f2f2, fistColor: 0x1c1c20 },
+  },
+  {
+    id: 'shaq', name: 'SHAQ LIGHT', real: 'Ishaq', by: 'yann', ring: 0xa050ff,
+    desc: 'Flying knight in white and gold with a purple spiked staff. Calls down light.',
+    moves: { combo: 'Staff Swings', heavy: 'Light From Above', dash: 'Light Trail', air: 'Belly Flop' },
+    special: 'Chain Plasma', super: 'Cross of Light',
+    hp: 115, speed: 4.8, power: 1.1, reach: 1.75, gain: 1, fly: true,
+    look: { kind: 'shaq', skin: 0xf2f2f2, shirt: 0xf2f2f2, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xf2f2f2, fistColor: 0xe0a81c, weapon: true, armLen: 1.05 },
+  },
+  {
+    id: 'trix', name: 'TRIX PERFECTIONIST', real: 'Vince', by: 'unova', ring: 0x3a6aff,
+    desc: 'Flying blue and gold perfectionist. Breaks things so he can build them again, properly.',
+    moves: { combo: 'Roundhouse Kicks', heavy: 'Bubble Trap', dash: 'Perfect Line', air: 'Diving Roundhouse' },
+    special: 'Pen Throw', super: 'Demolish and Rebuild',
+    hp: 100, speed: 5.4, power: 1.0, reach: 1.45, gain: 1, fly: true,
+    look: { kind: 'trix', skin: 0xd9a070, shirt: 0x2a4fd8, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0x2a4fd8 },
+  },
+  {
+    id: 'punch', name: 'POWER PUNCH', real: 'Sonny', by: 'talenti', ring: 0x35e0ff,
+    desc: 'Masked boxer with huge cyan gloves. Fills the bar, then fills the screen.',
+    moves: { combo: 'Jab, Cross, Uppercut', heavy: 'Ear Bite', dash: 'Bob and Weave', air: 'Superman Punch' },
+    special: 'Diving Fists', super: 'Heavyweight',
+    hp: 115, speed: 5.2, power: 1.15, reach: 1.3, gain: 1, fly: false,
+    look: { kind: 'punch', skin: 0xd9a070, shirt: 0x1a1a1e, pants: 0x1a1a1e, shoes: 0x2a6ad8, fore: 0x1a1a1e, fistColor: 0x35e0ff, fist: 1.8 },
+  },
+  {
+    id: 'bubble', name: 'BUBBLE BOY', real: 'Briggs', by: 'fish', ring: 0x4fd8ff,
+    desc: 'Cyan and deep blue armour, a horned helmet and a spear. Everything ends in bubbles.',
+    moves: { combo: 'Spear Thrusts, Bubble Pop', heavy: 'Bubble Stream', dash: 'Bubble Surf', air: 'Bubble Ride' },
+    special: 'Float Bubble', super: 'Bubble Monster',
+    hp: 105, speed: 5.0, power: 1.0, reach: 1.8, gain: 1, fly: false,
+    look: { kind: 'bubble', skin: 0x1c3aa8, shirt: 0x35c8e8, pants: 0x1c3aa8, shoes: 0x35c8e8, fore: 0x35c8e8, fistColor: 0x1c3aa8, weapon: true },
+  },
+  {
+    id: 'unova', name: 'UNOVA', real: 'Anika', by: 'necro', ring: 0x4aff8a,
+    desc: 'Flying sorceress in bright green. Her spells do a bit of everything, all at once.',
+    moves: { combo: 'Wand Sparks', heavy: 'Lift and Strike', dash: 'Blink', air: 'Monster Ride' },
+    special: 'Green Decoy', super: 'Chaos Magic',
+    hp: 95, speed: 5.2, power: 1.0, reach: 1.4, gain: 1, fly: true,
+    look: { kind: 'unova', skin: 0xd9a070, shirt: 0x2fd84a, pants: 0x2fd84a, shoes: 0xc4c8d0, fore: 0x2fd84a, fistColor: 0xd9a070, weapon: true },
+  },
+];
+// what each pet costs in the pet shop (story test build). Freckles is free, and so is whichever pet was already picked.
+export const PET_PRICES = { cat: 0, milo: 20, ozzie: 30, sadie: 30, chip: 40, cats2: 45, marley: 50, fish3: 55, dogs3: 60, valcore: 80 };
+
 // Pets tag along with the hero. Freckles the cat lends a buff the player picks; every other pet has a `move` that it does whenever the
 // hero uses their super attack. The models and the moves themselves are in pets.js, under the same ids.
 export const PETS = [

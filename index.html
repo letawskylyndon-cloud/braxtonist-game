@@ -168,6 +168,26 @@
   #pgrid .tile { width: calc(var(--px) * 40); height: calc(var(--px) * 40); padding: 0; background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; box-shadow: 0 0 0 var(--px) #4a4f66; cursor: pointer; }
   #pgrid .tile.sel { box-shadow: 0 0 0 calc(var(--px) * 2) #ffe14a; transform: scale(1.08); }
   #pkeys { position: absolute; left: 3%; top: 44%; font-size: .62em; }
+  /* the pet shop (story test build): prices on the tiles, the purse, and the buy button */
+  #pgrid .tile { position: relative; }
+  #pgrid .tile b { position: absolute; left: 0; right: 0; bottom: 0; padding: .25em 0; font: inherit; font-size: .62em; color: #ffd23f; background: rgba(7, 7, 13, .82); text-shadow: .12em .12em 0 #000; }
+  #pgrid .tile.shut { filter: grayscale(.85) brightness(.6); }
+  #pgrid .tile.shut.sel { filter: grayscale(.4) brightness(.85); }
+  #pcoins { position: absolute; left: 3%; top: 54%; width: 46%; box-sizing: border-box; padding: .7em .9em; font-size: 1.05em; color: #ffd23f; text-align: left; background: rgba(7, 7, 13, .84); border: var(--px) solid #4a4f66; }
+  #pcoins ~ #pkeys { max-width: 48%; line-height: 1.7; text-align: left; }
+  #pcoins small { display: block; margin-top: .7em; font-size: .6em; line-height: 1.7; color: #d8dce6; }
+  #pbuy { align-self: flex-start; background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; pointer-events: auto; }
+  #pbuy.poor { background: linear-gradient(#4a4f66, #2a2d44); color: #b8bcc8; }
+  #coins { position: absolute; top: 9.6%; left: 0; right: 0; text-align: center; font-size: .72em; color: #ffd23f; }
+  #hud.cine #coins { opacity: .18; }
+  #clnew { margin-top: .6em; color: #ffe14a; line-height: 1.7; }
+  #clnew:empty { display: none; }
+  /* a hero who has not been unlocked yet */
+  #spanel.locked #cstats { display: none; }
+  #spanel.locked #cmoves { opacity: .3; }
+  #clock { color: #ffe14a; font-size: .85em; line-height: 1.8; }
+  #clock:empty { display: none; }
+  #cdots i.shut { background: #0c0d16; }
   #blist.hide { display: none; }
   #blist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
   #blist .row { pointer-events: auto; font: inherit; font-size: .78em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 11.5em 1fr; gap: .8em; align-items: center; padding: .65em .7em; white-space: nowrap; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
@@ -298,6 +318,7 @@
       <div class="face metal"><div id="pface" class="pic"></div><div id="lives" class="ink"></div></div>
     </div>
     <div id="score" class="ink"></div>
+    <div id="coins" class="ink hide"></div>
     <div id="info" class="ink"><span id="petpic"></span><span><span id="stage-name"></span><br><span class="small">PET: <span id="petbuff"></span></span></span></div>
     <div id="go" class="ink hide">GO &#9654;</div>
     <div id="intro" class="ink"><small id="intro-n"></small><b id="intro-name"></b></div>
@@ -309,6 +330,7 @@
       <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b><span>BEST COMBO</span><b id="clcombo"></b></div>
       <div class="rank"><span>RANK</span><b id="clrank"></b></div>
       <div id="clroute"></div>
+      <div id="clnew"></div>
       <div class="more pulse">PRESS A BUTTON / TAP TO CONTINUE</div>
     </div></div>
   </div>
@@ -327,6 +349,7 @@
     <div id="spanel" class="metal"><div class="panel">
       <div class="head"><div class="face metal"><div id="cface" class="pic"></div></div><div><div id="cname"></div><div class="small" id="creal"></div></div></div>
       <p id="cdesc"></p>
+      <div id="clock"></div>
       <div id="cstats"></div>
       <div id="cmoves"></div>
     </div></div>
@@ -342,13 +365,15 @@
   </div>
 
   <div id="pet" class="layer hide">
-    <div class="heading ink">CHOOSE YOUR PET</div>
+    <div class="heading ink" id="pethead">CHOOSE YOUR PET</div>
     <div id="pgrid"></div>
+    <div id="pcoins" class="ink hide"></div>
     <div class="small keysonly ink" id="pkeys">ARROWS CHOOSE A PET. SPECIAL CHANGES FRECKLES' BUFF.</div>
     <div id="ppanel" class="metal"><div class="panel">
       <div class="head"><div class="metal"><div id="ppic"></div></div><div><div id="petname"></div><div class="small" id="pkind"></div></div></div>
       <div id="pmove"></div>
       <div class="small" id="pnote"></div>
+      <button class="btn hide" id="pbuy"></button>
       <div id="blist"></div>
     </div></div>
     <div class="pick"><button class="btn" id="petback">&#9664; BACK</button><button class="btn pulse" data-act="start">NEXT &#9654;</button></div>

@@ -1,6 +1,6 @@
 // Lets the game run with no connection once it has been opened: every file is kept in the browser's cache.
 // When online the newest files are always fetched, so an update shows up the next time the game is opened.
-const CACHE = 'braxtonist-27';
+const CACHE = 'braxtonist-28';
 const FILES = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ const FILES = [
   'src/city.js',
   'src/data.js',
   'src/factory.js',
+  'src/heroes.js',
   'src/input.js',
   'src/kit.js',
   'src/main.js',

@@ -1,6 +1,7 @@
 // THE FISH FIGHT (the project is still called Braxtonist) - low-poly 3D beat 'em up. Game loop, combat, AI, bosses, hazards, HUD.
 import * as THREE from 'three';
-import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS, TROPHIES, STAGE6, STAGE6_BOSSES } from './data.js';
+import { CHARACTERS, ENEMIES, BOSSES, LEVELS, PETS, BUFFS, ROUTES, ENDINGS, RIVALS, STORY_FOES, STORY_ALLIES, ARRIVALS, TROPHIES, STAGE6, STAGE6_BOSSES, NEW_HEROES, PET_PRICES } from './data.js';
+import { initHeroes } from './heroes.js';
 import { makeRig, poseRig, setFlash, B, Ball, P, makeTrain } from './models.js';
 import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
@@ -120,7 +121,7 @@ function setMode(m) {
 // ---------------------------------------------------------------- saved progress, difficulty, hints
 // Kept in the browser's own storage. Where that is not allowed, progress simply lasts until the page is closed.
 const SAVE_KEY = 'braxtonist-save-1';
-const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0 };
+const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0, coins: 0, pets: null, heroes: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 // The branching story and the Rival are a test build: off in the main game, switched on by the story test page
@@ -130,6 +131,10 @@ const got = (i) => (STORY && save.route[i]) || '';
 const fate = (i) => got(i) || 'B';                           // the same, for stage 6: an outcome that was never decided counts as the harder one
 // stage 6 and its bosses exist only in the story test build
 if (STORY) {
+  CHARACTERS.push(...NEW_HEROES);                            // eleven more heroes, each unlocked by beating stage 6 with another
+  for (const c of NEW_HEROES) RING[c.id] = c.ring;
+  if (!Array.isArray(save.pets)) save.pets = [save.pet];     // the pet shop: whoever was already picked stays owned
+  if (!Array.isArray(save.heroes)) save.heroes = [];
   LEVELS.push(STAGE6);
   for (const [key, c] of Object.entries(STAGE6_BOSSES)) { const b = BOSSES[c.base]; BOSSES[key] = { ...b, ...c, look: { ...b.look, scale: c.scale || b.look.scale } }; }
   document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP";
@@ -213,7 +218,28 @@ function hint(key) {
 function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 
 // ---- choosing a pet (and, for the cat, her buff)
-function thePet() { return PETS.find((q) => q.id === save.pet) || PETS[0]; }
+// Story test build: pets are bought in the pet shop with the coins picked up while playing. Freckles is free, and whichever pet
+// was already picked before the shop opened stays owned. `G.petAt` is the pet being looked at; save.pet is the one coming along.
+const COIN = 5;                                              // what one gold pickup is worth
+const petOwned = (pet) => !STORY || G.allOpen || !PET_PRICES[pet.id] || (save.pets || []).includes(pet.id);
+function thePet() { const pet = PETS.find((q) => q.id === save.pet); return pet && petOwned(pet) ? pet : PETS[0]; }
+const shopPet = () => PETS.find((q) => q.id === G.petAt) || thePet();
+function lookAtPet(pet) { G.petAt = pet.id; if (petOwned(pet)) { save.pet = pet.id; store(); } sfx('ui'); showPet(); }
+function buyPet() {
+  const pet = shopPet(), cost = PET_PRICES[pet.id];
+  if (petOwned(pet)) return false;
+  if (save.coins < cost) { sfx('warn'); $('pbuy').textContent = `NEED ${cost - save.coins} MORE COINS`; return true; }
+  save.coins -= cost; save.pets.push(pet.id); save.pet = pet.id; store();
+  sfx('coin'); sfx('super'); showPet();
+  return true;
+}
+// a hero is open if it is one of the first six, or stage 6 has been beaten with the hero that unlocks it
+const heroOpen = (c) => !c.by || G.allOpen || save.heroes.includes(c.id);
+function unlockHeroes() {
+  const ids = G.players.map((q) => q.def.id), fresh = NEW_HEROES.filter((c) => ids.includes(c.by) && !save.heroes.includes(c.id));
+  for (const c of fresh) save.heroes.push(c.id);
+  return fresh;
+}
 // a pet's picture: the photo if it has one, otherwise a snapshot of its model
 function petPic(pet) {
   if (pet.img) return pet.img;
@@ -221,25 +247,36 @@ function petPic(pet) {
   return snapshot(renderer, 'pet:' + pet.id, s.object, s.at, s.from, 0x4a5a8a);
 }
 function showPet() {
-  const pet = thePet();
+  const pet = shopPet(), mine = petOwned(pet), cost = PET_PRICES[pet.id];
   $('ppic').style.backgroundImage = `url(${petPic(pet)})`; $('petname').textContent = pet.name; $('pkind').textContent = pet.kind;
   $('pmove').textContent = pet.move ? 'WITH YOUR SUPER: ' + pet.move : ''; $('pnote').textContent = pet.note;
   $('blist').classList.toggle('hide', pet.id !== 'cat');
   [...$('blist').children].forEach((el, i) => el.classList.toggle('sel', BUFFS[i].id === save.buff));
-  [...$('pgrid').children].forEach((el, i) => el.classList.toggle('sel', PETS[i].id === pet.id));
+  [...$('pgrid').children].forEach((el, i) => {
+    const q = PETS[i], own = petOwned(q);
+    el.classList.toggle('sel', q.id === pet.id); el.classList.toggle('shut', !own);
+    el.innerHTML = own ? '' : `<b>${PET_PRICES[q.id]}</b>`;
+  });
+  $('pbuy').classList.toggle('hide', mine); $('pbuy').classList.toggle('poor', !mine && save.coins < cost);
+  if (!mine) $('pbuy').textContent = `BUY FOR ${cost} COINS`;
+  $('pethead').textContent = STORY ? 'PET SHOP' : 'CHOOSE YOUR PET';
+  if (STORY) $('pkeys').innerHTML = "ARROWS CHOOSE A PET. ATTACK BUYS IT.<br>SPECIAL CHANGES FRECKLES' BUFF.";
+  $('pcoins').classList.toggle('hide', !STORY);
+  if (STORY) $('pcoins').innerHTML = `COINS: ${save.coins}<small>PICK UP GOLD WHILE YOU PLAY.<br>EACH PIECE IS WORTH ${COIN} COINS.<br>COMING WITH YOU: ${thePet().name}</small>`;
 }
 function openPet() {
   if (!$('pgrid').children.length) PETS.forEach((pet) => {
     const el = document.createElement('button'); el.className = 'tile'; el.style.backgroundImage = `url(${petPic(pet)})`;
-    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') { save.pet = pet.id; store(); sfx('ui'); showPet(); } });
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') lookAtPet(pet); });
     $('pgrid').append(el);
   });
+  G.petAt = thePet().id;
   showPet(); setMode('pet');
 }
 function stepPet(dx, dy) {
-  const n = PETS.length, cols = 5, i = PETS.indexOf(thePet());
+  const n = PETS.length, cols = 5, i = PETS.indexOf(shopPet());
   const to = dy ? (i + dy * cols + n) % n : Math.floor(i / cols) * cols + ((i % cols) + dx + cols) % cols;
-  save.pet = PETS[Math.min(n - 1, to)].id; store(); sfx('ui'); showPet();
+  lookAtPet(PETS[Math.min(n - 1, to)]);
 }
 function stepBuff(dir) { const at = BUFFS.findIndex((q) => q.id === save.buff); save.buff = BUFFS[(at + dir + BUFFS.length) % BUFFS.length].id; store(); sfx('ui'); showPet(); }
 
@@ -312,7 +349,9 @@ function wireMenus() {
   $('streset').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
-    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0, secret: false }); store();
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0, secret: false, coins: 0, pets: null, heroes: [], pet: 'cat' }); store();
+    if (!heroOpen(CHARACTERS[G.charIdx])) G.charIdx = 0;
+    G.charIdx2 = undefined;
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));
@@ -323,6 +362,7 @@ function wireMenus() {
     $('blist').append(el);
   });
   $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); });
+  $('pbuy').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') buyPet(); });
   $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
@@ -376,29 +416,32 @@ function buildSelect() {
   const d = new THREE.DirectionalLight(0xffffff, 2.0); d.position.set(-4, 9, 8); scene.add(d);
   setShadowDir([-3, 12, 5]);
   const floorT = mkTex('sel-floor', 64, 64, (g) => { g.fillStyle = '#17122e'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#231b46'; g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64); g.fillStyle = '#1c1638'; g.fillRect(8, 8, 48, 48); });
-  floorT.repeat.set(24, 9);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 18), new THREE.MeshLambertMaterial({ map: floorT })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const more = (CHARACTERS.length - 6) * GAP, wide = 48 + more;          // the room is longer when there are more than six heroes
+  floorT.repeat.set(wide / 2, 9);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(wide, 18), new THREE.MeshLambertMaterial({ map: floorT })); floor.rotation.x = -Math.PI / 2; floor.position.x = more / 2; scene.add(floor);
   const wallT = mkTex('sel-wall', 64, 128, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#07050f'); gr.addColorStop(0.7, '#1c1440'); gr.addColorStop(1, '#3a1f6a'); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
     g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 6, 128);
   });
-  wallT.repeat.set(10, 1);
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(48, 13), new THREE.MeshBasicMaterial({ map: wallT, fog: false })); wall.position.set(0, 6.5, -5.2); scene.add(wall);
-  scene.add(B(48, 0.1, 0.16, 0xff3df2, 0, 0.05, -5.0, true), B(48, 0.1, 0.16, 0x35e0ff, 0, 0.05, 4.2, true));
+  wallT.repeat.set(wide / 4.8, 1);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(wide, 13), new THREE.MeshBasicMaterial({ map: wallT, fog: false })); wall.position.set(more / 2, 6.5, -5.2); scene.add(wall);
+  scene.add(B(wide, 0.1, 0.16, 0xff3df2, more / 2, 0.05, -5.0, true), B(wide, 0.1, 0.16, 0x35e0ff, more / 2, 0.05, 4.2, true));
   const peds = CHARACTERS.map((c, i) => {
-    const x = (i - 2.5) * GAP, col = RING[c.id];
+    const x = (i - 2.5) * GAP, open = heroOpen(c), col = open ? RING[c.id] : 0x4a4f66;
     scene.add(P(0.7, 0.8, 0.3, 0x2a2740, x, 0.15, 0, 8), P(0.56, 0.56, 0.02, 0x15131f, x, 0.305, 0, 8));
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.06, 16), new THREE.MeshBasicMaterial({ color: col })); ring.position.set(x, 0.29, 0); scene.add(ring);
     const lit = pool(scene, x, 0.02, 0.6, 1.5, 1.7, col, 0.2);
     const f = extra({ ...c }, x, 0, 1, 'idle', 0, { yaw: -Math.PI / 2 + 0.5 });
     f.fwd = 0;
-    return { f, ring: ring.material, lit: lit.material, col: new THREE.Color(col), x };
+    if (!open) tintRig(f.rig, 0x10121c);                                 // not unlocked yet: a dark shape on its pedestal
+    return { f, ring: ring.material, lit: lit.material, col: new THREE.Color(col), x, open };
   });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 1.25, 7, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   beam.renderOrder = 5; scene.add(beam);
   const halo = pool(scene, 0, 2.2, -5.1, 4.2, 3.4, 0xffffff, 0.4, true);
-  G.menu = { kind: 'select', t: 0, selT: 0, peds, beam, halo };
+  G.menu = { kind: 'select', t: 0, selT: 0, peds, beam, halo, camX: null };
   G.pickP = 0;
+  if (G.fresh) { G.charIdx = CHARACTERS.findIndex((c) => c.id === G.fresh); G.fresh = null; }      // straight to the hero that was just unlocked
   showSelect();
 }
 
@@ -410,16 +453,20 @@ function showSelect() {
   $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
   $('coopkeys').classList.toggle('hide', !save.coop);
   $('stage').style.setProperty('--hero', css(col));
+  const open = heroOpen(c), by = CHARACTERS.find((q) => q.id === c.by);
+  $('spanel').classList.toggle('locked', !open);
   $('cname').textContent = c.name;
-  $('creal').textContent = c.real;
+  $('creal').textContent = open ? c.real : 'LOCKED';
   $('cdesc').textContent = c.desc;
+  $('clock').innerHTML = open ? '' : `LOCKED. BEAT STAGE 6 AS<br>${by.name}${heroOpen(by) ? '' : ' (ALSO LOCKED)'} TO UNLOCK.`;
   $('cface').style.backgroundImage = `url(${portrait(renderer, c.look, col)})`;
+  $('cface').style.filter = open ? '' : 'brightness(.12)';
   const pips = (v) => `<div class="pips">${[1, 2, 3, 4, 5].map((i) => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</div>`;
   const rate = (v, lo, hi) => clamp(Math.round(1 + ((v - lo) / (hi - lo)) * 4), 1, 5);
   $('cstats').innerHTML = `<span>HEALTH</span>${pips(rate(c.hp, 95, 135))}<span>SPEED</span>${pips(rate(c.speed, 4.2, 6.6))}<span>POWER</span>${pips(rate(c.power, 0.9, 1.3))}<span>REACH</span>${pips(rate(c.reach, 1.3, 1.75))}`;
   const mv = c.moves;
   $('cmoves').innerHTML = [['COMBO', mv.combo], ['HEAVY', mv.heavy], ['DASH', mv.dash], ['AIR', mv.air], ['SPECIAL', c.special], ['SUPER', c.super]].map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('') + (c.fly ? '<em>CAN FLY: HOLD JUMP</em>' : '');
-  $('cdots').innerHTML = CHARACTERS.map((_, i) => `<i${i === G.charIdx ? ' class="on"' : ''}></i>`).join('');
+  $('cdots').innerHTML = CHARACTERS.map((q, i) => `<i class="${i === picking() ? 'on' : heroOpen(q) ? '' : 'shut'}"></i>`).join('');
   if (G.menu && G.menu.kind === 'select') G.menu.selT = 0;
 }
 
@@ -870,12 +917,15 @@ function updateMenu(dt) {
       const f = q.f, sel = i === picking(), taken = save.coop && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
       f.fwd += ((sel || taken ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
       f.z = f.fwd * 1.5; f.y = 0.3 * (1 - f.fwd) + Math.sin(f.fwd * Math.PI) * 0.3;
-      f.pose = sel && f.fwd > 0.9 ? pose : 'idle'; f.st = sel ? p : 0; f.bladeOn = sel && pose !== 'idle';
+      f.pose = sel && q.open && f.fwd > 0.9 ? pose : 'idle'; f.st = sel && q.open ? p : 0; f.bladeOn = sel && q.open && pose !== 'idle';
       const k = sel ? 1 : 0.3;
       q.ring.color.copy(q.col).multiplyScalar(k + (sel ? Math.sin(m.t * 6) * 0.15 : 0)); q.lit.opacity = sel ? 0.5 : 0.14;
       if (sel) { m.beam.position.set(q.x, 3.5, f.z); m.beam.material.color.copy(q.col); m.halo.position.x = q.x; m.halo.material.color.copy(q.col); }
     });
-    camera.fov = 38; camera.position.set(2.75, 2.5, 14.0); camera.lookAt(2.75, 1.2, 0.4);
+    // with more than six heroes the camera slides along the row to keep the chosen one in view
+    const last = m.peds[m.peds.length - 1].x, want = clamp(m.peds[picking()].x + 1.0, 2.75, Math.max(2.75, last - 1.35));
+    m.camX = m.camX === null ? want : m.camX + (want - m.camX) * Math.min(1, dt * 6);
+    camera.fov = 38; camera.position.set(m.camX, 2.5, 14.0); camera.lookAt(m.camX, 1.2, 0.4);
   } else {
     const d = m.def;
     camera.setViewOffset(RW, RH, 0, Math.round(RH * 0.065), RW, RH);          // centre the picture between the two strips
@@ -926,7 +976,7 @@ function loadLevel(i) {
   // three movable lights follow the camera and take on the nearest street lamps and neon signs
   G.lamps = G.world.lights.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; }) : [];
   G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tsu = 0; G.tsuBack = 0;
-  G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score;
+  G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score; G.coinsGot = 0;
   // one hero, or two side by side
   const picks = save.coop ? [G.charIdx, G.charIdx2 ?? (G.charIdx + 1) % CHARACTERS.length] : [G.charIdx];
   input.coop = picks.length > 1;
@@ -1194,6 +1244,15 @@ function levelComplete() {
   const won = G.tale && G.tale.done === 'B' && TROPHIES[G.levelIdx];
   $('clroute').textContent = G.tale && G.tale.done ? ROUTES[G.levelIdx][G.tale.done].name + (won ? `. TROPHY: ${won.name} (${won.note})` : '') : '';
   save.cleared = Math.max(save.cleared, G.levelIdx + 1);                      // the next stage is unlocked for good
+  $('clnew').innerHTML = '';
+  if (STORY) {
+    // coins for the pet shop, and beating stage 6 opens the hero that this one unlocks
+    const bonus = { S: 20, A: 15, B: 10, C: 5 }[rank];
+    save.coins += bonus;
+    const fresh = G.levelIdx === LEVELS.length - 1 ? unlockHeroes() : [];
+    $('clnew').innerHTML = `COINS: +${G.coinsGot} PICKED UP, +${bonus} FOR RANK ${rank}` + fresh.map((c) => `<br>NEW HERO UNLOCKED: ${c.name}`).join('');
+    if (fresh.length) G.fresh = fresh[0].id;
+  }
   const best = (save.best[save.diff] ||= {}), old = best[G.levelIdx];
   if (!old || RANKS.indexOf(rank) > RANKS.indexOf(old)) best[G.levelIdx] = rank;
   const top = (save.top[save.diff] ||= {}), was = top[G.levelIdx], pts = G.score - G.levelStartScore;
@@ -1299,10 +1358,16 @@ function nearestFoe(f) {
   let best = null, bd = 1e9;
   for (const t of G.fighters) {
     if (t.team === f.team || !isTarget(t) || t.entering) continue;
-    const d = Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;
+    const d = Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5 - (t.taunt ? 60 : 0);      // a decoy draws them before anyone else
     if (d < bd) { bd = d; best = t; }
   }
   return best;
+}
+// takes a regular enemy out of the fight with no body left behind (shrunk to nothing, turned into a frog): it still counts as beaten
+function vanish(t, dirx = 1) {
+  if (!t.alive) return;
+  kill(t, dirx);
+  removeFighter(t);
 }
 
 function kill(t, dirx) {
@@ -1311,6 +1376,7 @@ function kill(t, dirx) {
   if (t.team === 'enemy') {
     G.score += t.def.score || 0;
     if (!t.boss && Math.random() < (rare('feast') ? 0.4 : prize('gold') ? 0.2 : 0.1)) dropPickup('food', t.x, t.z);
+    else if (STORY && !t.boss && !t.gold && Math.random() < 0.14) dropPickup('gold', t.x, t.z);      // story test build: now and then they drop a coin for the pet shop
     if (!t.boss && G.tale && prize('bombs')) G.tale.booms.push({ x: t.x, z: t.z, t: 0.22 });      // the bomb bag: it goes off where they fell
     if (t.gold) { for (let i = 0; i < 3; i++) dropPickup('gold', t.x + rand(-0.9, 0.9), t.z + rand(-0.4, 0.6)); dropPickup('food', t.x, t.z + 0.8); burst(t.x, 1.2, t.z, 0xffc533, 16, 6, 0.16, true); }
   }
@@ -1551,7 +1617,6 @@ function decal(x, z, size, life = 5, color = 0x000000) {
 
 // what breakable props may use when they are damaged or wrecked
 const Pets = initPets({ G, scene, VIEW, damage, isTarget, flash, part, burst, groundRing, dust, sfx });
-
 // ---------------------------------------------------------------- luck
 // Every time a stage starts, a luck number from 1 to 100 is rolled. Most numbers do nothing; some make one rare thing happen
 // in that stage. The ones a player has seen are remembered (save.rare) and counted on the stage screen. `&luck=40` forces a number.
@@ -1794,6 +1859,7 @@ function updateShots(dt) {
         if (Math.abs(t.x - s.x) > s.r + t.radius || Math.abs(t.z - s.z) > (s.rz ?? s.r) + 0.55) continue;
         if (s.y < t.y - 0.2 || s.y > t.y + 2 * t.scale) continue;
         s.hit.add(t);
+        if (s.onHit && s.onHit(t, s)) { dead = true; break; }             // a hero's shot that does something of its own to whoever it reaches
         if (s.explode) { explosion(s.x, s.z, s.explode, s.dmg, who, s.color); dead = true; break; }
         if (s.trap && t.isPlayer) {
           // the hero is caught inside and carried up; the bubble itself becomes the one around them
@@ -1816,6 +1882,7 @@ function updateShots(dt) {
     }
     if (dead && s.kept) { G.shots.splice(i, 1); continue; }
     if (dead) {
+      if (s.onEnd) s.onEnd(s);
       if (s.splat) burst(s.x, s.y, s.z, s.splat, 9, 4, 0.1, false);
       if (s.splash) splash(s.x, s.y, s.z, 10); else { burst(s.x, s.y, s.z, s.color || 0xffffff, 4, 3, 0.12, true); flash(s.x, s.y, s.z, s.color || 0xffffff, 0.8, { tex: 'soft', life: 0.12 }); }
       scene.remove(s.mesh); G.shots.splice(i, 1); continue;
@@ -1916,7 +1983,7 @@ function updateStrikes(dt) {
     if (!s.done && s.kind === 'geyser' && Math.random() < 0.5) part(s.x + rand(-0.8, 0.8), 0.05, s.z + rand(-0.5, 0.5), 0xbfe9ff, 0, rand(0.5, 1.5), 0, 0.07, 0.35, true, 0);   // bubbling up before it blows
     if (!s.done && s.t >= s.delay) {
       s.done = true;
-      const col = { fire: 0xff8822, bottle: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, keg: 0xffaa22, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
+      const col = s.hue || { fire: 0xff8822, bottle: 0xff8822, bomb: 0xffaa22, missile: 0xff5522, keg: 0xffaa22, slam: 0xc9b89a, beam: s.beam || 0x35e0ff, laser: 0xff2a2a, tentacle: 0x9a6ad0, steam: 0xffffff, geyser: 0x9fe0ff }[s.kind];
       if (s.kind === 'geyser') geyser(s.x, s.z);
       if (s.kind === 'bottle') { for (let k = 0; k < 7; k++) part(s.x, 0.3, s.z, 0x6fd07a, rand(-5, 5), rand(2, 6), rand(-3, 3), 0.07, 0.6, false); flash(s.x, 0.7, s.z, 0xff8822, s.r * 1.5, { tex: 'soft', life: 0.22, grow: 0.8 }); decal(s.x, s.z, s.r * 1.5, 5); sfx('break'); }
       if (s.kind === 'keg') { flash(s.x, 0.9, s.z, 0xff8822, s.r * 1.6, { tex: 'soft', life: 0.26, grow: 0.9 }); flash(s.x, 0.9, s.z, 0xffffff, s.r * 1.1, { life: 0.16 }); decal(s.x, s.z, s.r * 1.6, 5); for (let k = 0; k < 6; k++) part(s.x, 0.4, s.z, 0x8a5a2e, rand(-5, 5), rand(3, 8), rand(-3, 3), rand(0.12, 0.22), 0.8); }
@@ -2007,7 +2074,7 @@ function updatePickups(dt) {
     if (k.t > 0.4 && isTarget(p) && Math.hypot(p.x - k.x, p.z - k.z) < 0.9 && p.y < 1) {
       if (k.kind === 'food') p.hp = Math.min(p.maxHp, p.hp + 30);
       else if (k.kind === 'power') addPower(35);
-      else if (k.kind === 'gold') G.score += 500;
+      else if (k.kind === 'gold') { G.score += 500; if (STORY) { save.coins += COIN; G.coinsGot += COIN; store(); } }
       else { G.score += 1000; levelComplete(); }
       sfx('pick');
       burst(k.x, 0.8, k.z, 0xffffff, 6, 3, 0.12, true);
@@ -2188,6 +2255,14 @@ const SUPER = {
     });
   },
 };
+
+// the eleven story-build heroes keep their moves in heroes.js; they are added to the same four tables as the first six
+const LIVE = {};
+{
+  const H = initHeroes({ G, scene, VIEW, rand, clamp, lerp, pick, part, burst, flash, groundRing, slash, steam, dust, splash, decal, geyser, fx, shoot, strike, addWave, explosion, hurtArea,
+    areaHit, meleeHit, damage, setState, act, isTarget, addPower, foeAhead, hitBreakable, spawnFighter, removeFighter, tintRig, vanish, sfx, banner });
+  Object.assign(COMBOS, H.COMBOS); Object.assign(MOVES, H.MOVES); Object.assign(SPECIAL, H.SPECIAL); Object.assign(SUPER, H.SUPER); Object.assign(LIVE, H.LIVE);
+}
 
 function updatePlayer(p, dt) {
   const c = p.def, input = p.ctl;         // this player's own controls
@@ -4709,6 +4784,7 @@ function poseOf(f) {
 
 function syncFighter(f) {
   const r = f.rig.root;
+  if (f.isPlayer && LIVE[f.def.id]) LIVE[f.def.id](f, f.rig.tags);           // a hero whose body changes with its moves (grows, stretches, hides inside something)
   const rise = f.state === 'rise' ? -1.9 * (1 - f.st / f.dur) : 0;
   r.position.set(f.x, f.y + rise - (f.sink || 0), f.z);
   r.rotation.y = f.yaw ?? (f.face > 0 ? 0 : Math.PI);
@@ -4832,6 +4908,7 @@ function updateHud() {
   if (G.mode === 'play') document.body.dataset.power = max ? 'max' : '';
   if (HUD.lives !== G.lives) { HUD.lives = G.lives; $('lives').textContent = `x${G.lives}`; }
   if (HUD.score !== G.score) { HUD.score = G.score; $('score').innerHTML = `<small>SCORE</small>${String(G.score).padStart(6, '0')}`; }
+  if (STORY && HUD.coins !== save.coins) { HUD.coins = save.coins; $('coins').classList.remove('hide'); $('coins').textContent = `COINS ${save.coins}`; }
   const F = G.finale;
   if (F && $('boss').classList.contains('waves')) {
     // the robot's bar is five segments, one for each wave, emptying from the right
@@ -4878,6 +4955,7 @@ function frame(now) {
       if (side) { if (G.pickP) G.charIdx2 = (G.charIdx2 + side + n) % n; else G.charIdx = (G.charIdx + side + n) % n; sfx('ui'); showSelect(); }
       if (input.pressed('special')) toggleCoop();
       if (input.pressed('pause') && G.pickP) { G.pickP = 0; sfx('ui'); showSelect(); }
+      else if (input.any() && !heroOpen(CHARACTERS[picking()])) { sfx('warn'); $('clock').classList.remove('pulse'); void $('clock').offsetWidth; $('clock').classList.add('pulse'); }      // locked: nothing happens
       else if (input.any()) {
         sfx('pick');
         if (save.coop && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
@@ -4888,9 +4966,9 @@ function frame(now) {
     case 'pet': {
       const dx = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), dy = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
       if (dx || dy) stepPet(dx, dx ? 0 : dy);
-      if (input.pressed('special')) { if (thePet().id === 'cat') stepBuff(1); }
+      if (input.pressed('special')) { if (shopPet().id === 'cat') stepBuff(1); }
       else if (input.pressed('pause')) { sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); }
-      else if (input.any()) { sfx('pick'); openSetup(); }
+      else if (input.any()) { if (input.pressed('start') || !buyPet()) { sfx('pick'); openSetup(); } }      // on a pet that is not owned yet, attack buys it; start moves on
       break;
     }
     case 'setup': {
@@ -4988,7 +5066,7 @@ if ('serviceWorker' in navigator && window.top === window.self && document.query
 buildTitle();
 setMode('title');
 const q = new URLSearchParams(location.search);
-if (q.has('unlock')) save.cleared = LEVELS.length;          // every stage open, for this visit only
+if (q.has('unlock')) { save.cleared = LEVELS.length; G.allOpen = true; }          // every stage, hero and pet open, for this visit only
 if (STORY && q.has('route')) save.route = q.get('route').toUpperCase().split('').map((c) => (c === 'A' || c === 'B' ? c : null));      // testing: &route=AB-BA sets the outcomes so far
 if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length - 1);
 // testing shortcuts: ?level=3 starts on stage 3, &char=0..5 picks the fighter, &arena=5 skips to that fight (5 = final boss)
