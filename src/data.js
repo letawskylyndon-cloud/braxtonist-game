@@ -182,7 +182,7 @@ export const STAGE6 = {
   mooks: ['crocbot', 'sharkbot'], mid: 'engineguard', boss: 'tideshark',
   breakables: ['crate', 'pipes', 'barrel'],
   hazards: [],
-  intro: [{ card: 'tideIntro', lines: ['Under the city the TIDE ENGINE is running. The water is still rising.', 'Follow the tunnels to the engine hall and shut it down.'] }],
+  intro: [{ card: 'tideIntro', lines: ['Under the city the TIDE ENGINE has started. The water is rising.', 'Follow the tunnels to the engine hall and shut it down.'] }],
   outro: [{ card: 'tideEnd', lines: ['The Tide Engine stops. The water goes down.'] }, { card: 'tideEnd', big: true, lines: ['THE END'] }],
 };
 // its two bosses are bosses the game already has, renamed and recoloured (tint, lift as for STORY_FOES)

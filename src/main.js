@@ -128,7 +128,7 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
 const got = (i) => (STORY && save.route[i]) || '';
 // stage 6 and its bosses exist only in the story test build
-if (STORY) { LEVELS.push(STAGE6); for (const [key, c] of Object.entries(STAGE6_BOSSES)) BOSSES[key] = { ...BOSSES[c.base], ...c }; }
+if (STORY) { LEVELS.push(STAGE6); for (const [key, c] of Object.entries(STAGE6_BOSSES)) BOSSES[key] = { ...BOSSES[c.base], ...c }; document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP"; }
 // a trophy (TROPHIES in data.js) is held in every stage after the one whose harder outcome won it
 const prize = (id) => { const k = TROPHIES.findIndex((t) => t && t.id === id); return k < G.levelIdx && got(k) === 'B'; };
 const prizes = () => TROPHIES.filter((t) => t && prize(t.id));
@@ -830,7 +830,9 @@ function openCard() {
   m.cast = def.cast.map(([who, dx, z, face, pose, p, o = {}]) => {
     const base = who === 'hero' ? CHARACTERS[G.charIdx] : who === 'fish' ? CHARACTERS[0] : typeof who === 'number' ? CHARACTERS[(G.charIdx + who) % CHARACTERS.length] : BOSSES[who] || ENEMIES[who];
     const look = base.variants ? { ...base.look, ...(base.looks ? base.looks[o.v || 0] : null), v: o.v || 0 } : base.look;
-    return extra({ ...base, look, boss: !!BOSSES[who] }, def.x + dx, z, face, pose, p, o);
+    const f = extra({ ...base, look, boss: !!BOSSES[who] }, def.x + dx, z, face, pose, p, o);
+    if (base.tint) tintRig(f.rig, base.tint, base.lift);
+    return f;
   });
   G.camX = W.camX = W.heroX = def.x;
   if (def.setup) def.setup(W, m);
@@ -1312,6 +1314,7 @@ function kill(t, dirx) {
   setState(t, 'dead');
   t.kx = dirx * 6; t.vy = 6.5; t.y = Math.max(t.y, 0.01);
   if (t.boss) {
+    if (G.world.engine && G.arena && G.arena.type === 'boss') G.world.engine.on = 0;      // stage 6: the Tide Engine runs down
     G.hitstop = 0.3; G.shake = 0.6; G.slowT = 1.1; G.white = 1; sfx('boom');
     burst(t.x, 1.5, t.z, 0xffe14a, 24, 7, 0.25, true);
     let next = 0.1, n = 0;
@@ -4040,7 +4043,8 @@ Object.assign(CARDS, {
   endCrabB: { level: 3, x: 20, ...STILL, cast: [['crab', -1.6, 0.6, 1, 'taunt', 0.5], ['crab', 0.8, -0.8, -1, 'taunt', 0.6, { v: 2 }], ['crabSpit', 2.8, 1.0, -1, 'windup', 0.6, { v: 1 }], ['crab', 4.6, -0.4, -1, 'taunt', 0.4, { v: 1 }]] },
   endSharkA: { level: 4, x: 30, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], ['evilshark', 1.0, 0, -1, 'down', 1], [2, 3.4, 0.6, -1, 'victory', 0.6]] },
   tideIntro: { level: 5, x: 20, ...STILL, cast: [['hero', -2.6, 0.6, 1, 'idle'], [1, -4.2, -0.6, 1, 'idle'], ['crocbot', 2.6, -0.8, -1, 'idle'], ['sharkbot', 4.4, 0.8, -1, 'idle', 0, { v: 1 }]] },
-  tideEnd: { level: 5, x: 130, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], [2, 3.2, 0.8, -1, 'victory', 0.6], ['tideshark', 0.8, 0, -1, 'down', 1]] },
+  tideEnd: { level: 5, x: 130, ...STILL, cast: [['hero', -2.4, 0.6, 1, 'victory', 0.6], [1, -3.8, -0.8, 1, 'victory', 0.5], [2, 4.7, 0.9, -1, 'victory', 0.6], ['tideshark', 1.0, -0.2, -1, 'down', 1]],
+    setup(W) { W.engine.on = W.engine.k = 0; } },          // the engine has stopped: its cores are dark
   endTally: { level: 0, x: 84, ...STILL, cast: [['hero', -0.4, 1.0, 1, 'victory', 0.6], [1, -2.2, 0, 1, 'victory', 0.5], [2, 1.4, 0, -1, 'victory', 0.6], [3, -3.8, 0.9, 1, 'idle'], [4, 3.0, 0.9, -1, 'idle'], [5, 4.6, -0.2, -1, 'idle']] },
 });
 function endingCards() {

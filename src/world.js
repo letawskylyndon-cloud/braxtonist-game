@@ -7,6 +7,7 @@ import { buildFactory, FACTORY_BREAK } from './factory.js';
 import { buildShip, SHIP_BREAK } from './ship.js';
 import { buildBeach, BEACH_BREAK } from './beach.js';
 import { buildSeafront, SEAFRONT_BREAK } from './seafront.js';
+import { buildSewer, SEWER_BREAK } from './sewer.js';
 
 const FLOORS = {
   asphalt: (g, w, h) => { speckle(g, w, h, '#34343f'); g.fillStyle = '#c9b037'; g.fillRect(8, 30, 28, 3); },
@@ -53,7 +54,7 @@ const BREAK = {
 };
 const CAR_COLORS = [0xd32f2f, 0x1976d2, 0xf9a825, 0x7b1fa2, 0x2e7d32];
 
-Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK, SEAFRONT_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
+Object.assign(BREAK, CITY_BREAK, FACTORY_BREAK, SHIP_BREAK, BEACH_BREAK, SEAFRONT_BREAK, SEWER_BREAK);   // cars, hydrants, trees and trash cans are built to the full standard
 
 function makeBreakable(kind, x, z) {
   const def = BREAK[kind];
@@ -77,6 +78,8 @@ const THEMES = {
   beach: buildBeach,
 
   seafront: buildSeafront,
+
+  sewer: buildSewer,
 };
 
 function makeSpawner(scene, x, W) {
