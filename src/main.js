@@ -124,12 +124,13 @@ const SAVE_KEY = 'braxtonist-save-1';
 const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0, coins: 0, pets: null, heroes: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
-// The branching story and the Rival are a test build: off in the main game, switched on by the story test page
-// (window.FISH_STORY) or by ?story in the address. got(i) is the outcome earned in stage i, '' if it has not been played.
-const STORY = !!window.FISH_STORY || new URLSearchParams(location.search).has('story');
+// The branching story, the Rival, stage 6, the eleven extra heroes, coins and the pet shop are all part of the game.
+// `?classic` in the address switches them off (five stages, six heroes, free pets); that is only there for testing.
+// got(i) is the outcome earned in stage i, '' if it has not been played.
+const STORY = !new URLSearchParams(location.search).has('classic');
 const got = (i) => (STORY && save.route[i]) || '';
 const fate = (i) => got(i) || 'B';                           // the same, for stage 6: an outcome that was never decided counts as the harder one
-// stage 6 and its bosses exist only in the story test build
+// stage 6, its bosses and the eleven extra heroes are added here
 if (STORY) {
   CHARACTERS.push(...NEW_HEROES);                            // eleven more heroes, each unlocked by beating stage 6 with another
   for (const c of NEW_HEROES) RING[c.id] = c.ring;
@@ -186,7 +187,23 @@ function stepOpt(i, dir) {
   save.opt[O.key] = O.vals[O.bar ? clamp(at + dir, 0, n - 1) : (at + dir + n) % n];
   store(); applyOpts(); showOpts(); sfx('ui');
 }
-function openOpts(back) { G.optBack = back; G.optIdx = 0; G.optT = 0.3; showOpts(); setMode('settings'); }
+function openOpts(back) { G.optBack = back; G.optIdx = 0; G.optT = 0.3; $('ocodein').value = ''; $('ocodemsg').textContent = ''; showOpts(); setMode('settings'); }
+// ---- codes: typed into the box at the bottom of the settings screen. Capitals and spaces do not matter.
+const CODES = {
+  braxton() {                                                // every stage, every hero and every pet, kept in the save data
+    save.cleared = LEVELS.length;
+    save.heroes = NEW_HEROES.map((c) => c.id);
+    save.pets = PETS.map((q) => q.id);
+    return 'EVERYTHING UNLOCKED!';
+  },
+};
+function tryCode(done) {
+  const el = $('ocodein'), word = el.value.replace(/\s+/g, '').toLowerCase(), code = CODES[word];
+  if (!code) { if (done && word) { $('ocodemsg').textContent = 'NO SUCH CODE'; sfx('warn'); } else if (!done) $('ocodemsg').textContent = ''; return; }
+  $('ocodemsg').textContent = code(); store(); el.value = ''; el.blur();
+  sfx('coin'); sfx('super');
+  if (G.menu && G.menu.kind === 'select') { buildSelect(); showSetup(); }      // the screens behind this one show what just opened
+}
 const RANKS = 'CBAS';
 
 // A tip shown the first time each enemy attack turns up, then never again.
@@ -218,7 +235,7 @@ function hint(key) {
 function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 
 // ---- choosing a pet (and, for the cat, her buff)
-// Story test build: pets are bought in the pet shop with the coins picked up while playing. Freckles is free, and whichever pet
+// Pets are bought in the pet shop with the coins picked up while playing. Freckles is free, and whichever pet
 // was already picked before the shop opened stays owned. `G.petAt` is the pet being looked at; save.pet is the one coming along.
 const COIN = 5;                                              // what one gold pickup is worth
 const petOwned = (pet) => !STORY || G.allOpen || !PET_PRICES[pet.id] || (save.pets || []).includes(pet.id);
@@ -291,7 +308,7 @@ function showSetup() {
   document.querySelectorAll('[data-diff]').forEach((el) => el.classList.toggle('on', el.dataset.diff === save.diff));
   $('ddesc').textContent = rules().note;
   $('strare').innerHTML = `EVERY STAGE ROLLS A LUCK NUMBER.<br>SOME NUMBERS MAKE SOMETHING RARE HAPPEN.<br>RARE EVENTS SEEN: <b>${save.rare.length} / ${RARE.length}</b>`
-    + (STORY ? `<br><br>STORY TEST BUILD<br>ENDINGS SEEN: <b>${save.ends.length} / ${2 ** ROUTES.length}</b><br>RIVAL: <b>${save.rival ? rname(save.rival) : 'NONE'}</b>${save.secret ? '<br>SECRET PATH: <b>FOUND</b>' : ''}` : '');
+    + (STORY ? `<br><br>ENDINGS SEEN: <b>${save.ends.length} / ${2 ** ROUTES.length}</b><br>RIVAL: <b>${save.rival ? rname(save.rival) : 'NONE'}</b>${save.secret ? '<br>SECRET PATH: <b>FOUND</b>' : ''}` : '');
   const rec = (save.top[save.diff] || {})[G.stageIdx];
   $('stbest').textContent = rec ? `BEST SCORE ${String(rec.score).padStart(6, '0')}   BEST TIME ${Math.floor(rec.time / 60)}:${String(rec.time % 60).padStart(2, '0')}` : 'NOT BEATEN ON THIS DIFFICULTY YET';
 }
@@ -344,14 +361,20 @@ function wireMenus() {
     $('olist').append(el);
   });
   $('oback').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'settings') { sfx('ui'); G.optBack(); } });
+  // the code box: checked as it is typed, and again when Enter (or Done on a phone's keyboard) is pressed
+  $('ocodein').addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('ocodein').addEventListener('input', () => tryCode(false));
+  $('ocodein').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') $('ocodein').blur(); });      // leaving the box checks it
+  $('ocodein').addEventListener('change', () => tryCode(true));
   $('stopts').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); openOpts(() => setMode('setup')); });
   // erase saved progress: asks once more before it does it
   $('streset').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (!G.resetArmed) { G.resetArmed = true; $('streset').textContent = 'TAP AGAIN TO ERASE'; sfx('warn'); return; }
-    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0, secret: false, coins: 0, pets: null, heroes: [], pet: 'cat' }); store();
+    Object.assign(save, { cleared: 0, best: {}, top: {}, hints: [], helped: false, rare: [], route: [], ends: [], rival: null, beaten: 0, secret: false, coins: 0, pets: ['cat'], heroes: [], pet: 'cat' }); store();
     if (!heroOpen(CHARACTERS[G.charIdx])) G.charIdx = 0;
     G.charIdx2 = undefined;
+    if (G.menu && G.menu.kind === 'select') buildSelect();               // the hero room behind the screen shows the locks again
     G.stageIdx = 0; sfx('break'); showSetup();
   });
   document.querySelectorAll('[data-ov]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'over' && G.overT <= 0) overDo(el.dataset.ov); }));

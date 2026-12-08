@@ -52,7 +52,7 @@ export const CHARACTERS = [
   },
 ];
 
-// Story test build: eleven more heroes. Each one is locked until stage 6 is beaten with the hero named in `by`,
+// Eleven more heroes. Each one is locked until stage 6 is beaten with the hero named in `by`,
 // so the six starters open six more, and those open the last five. Their moves are in heroes.js under the same ids.
 export const NEW_HEROES = [
   {
@@ -144,7 +144,7 @@ export const NEW_HEROES = [
     look: { kind: 'unova', skin: 0xd9a070, shirt: 0x2fd84a, pants: 0x2fd84a, shoes: 0xc4c8d0, fore: 0x2fd84a, fistColor: 0xd9a070, weapon: true },
   },
 ];
-// what each pet costs in the pet shop (story test build). Freckles is free, and so is whichever pet was already picked.
+// what each pet costs in the pet shop. Freckles is free, and so is whichever pet was already picked.
 export const PET_PRICES = { cat: 0, milo: 20, ozzie: 30, sadie: 30, chip: 40, cats2: 45, marley: 50, fish3: 55, dogs3: 60, valcore: 80 };
 
 // Pets tag along with the hero. Freckles the cat lends a buff the player picks; every other pet has a `move` that it does whenever the
@@ -270,7 +270,7 @@ export const LEVELS = [
   },
 ];
 
-// ---- stage 6 (story test build only: main.js adds it to LEVELS when the story is on, so the main game still has five)
+// ---- stage 6 (main.js adds it to LEVELS; with ?classic in the address it is left out)
 // This is the plain stage. What the five outcomes change in it comes later (see the stage 6 plan).
 export const STAGE6 = {
   name: 'THE TIDE ENGINE', theme: 'sewer', track: 'factory',
@@ -303,7 +303,7 @@ export const STAGE6_BOSSES = {
   bigbomb:     { base: 'tribomb', name: 'TRI BOMB', hp: 520, dmg: 15, score: 6000, scale: 1.6, bigBomb: [7, 2.5, 22], tint: 0xffc0a0, lift: 0x2a0c04 },
 };
 
-// ---- the branching story (test build only: see STORY in main.js)
+// ---- the branching story (see STORY in main.js)
 // Every stage has two outcomes, earned by how it is played. A is the harder or kinder one, B is what happens otherwise.
 //   clue: shown once in the stage, so outcome A can be found without being told
 //   name, sub: the banner when the outcome is decided      outro: the caption of each closing picture of that stage

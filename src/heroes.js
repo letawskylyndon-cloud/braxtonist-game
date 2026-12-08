@@ -1,4 +1,4 @@
-// The eleven heroes of the story test build: their basic attacks, extra moves, specials and supers.
+// The eleven unlockable heroes: their basic attacks, extra moves, specials and supers.
 // main.js lends its helpers through `api` and adds what comes back to its own tables (COMBOS, MOVES, SPECIAL, SUPER), so these
 // heroes are driven by exactly the same code as the first six. LIVE holds a small function per hero that runs every frame for
 // bodies that change with their moves: growing, stretching, or hiding inside something else.

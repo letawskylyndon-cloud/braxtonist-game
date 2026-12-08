@@ -73,6 +73,7 @@ export function initInput(onFirstGesture) {
   // which player and action each key went down as, so it comes up as the same one even if the screen changed meanwhile
   const downAs = new Map();
   addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'INPUT') return;          // typing in the code box is not playing
     const split = input.coop && document.body.dataset.mode === 'play';
     const who = split && CO2[e.code] ? 1 : 0;
     const a = split ? CO1[e.code] || CO2[e.code] || (SHARED.includes(KEYS[e.code]) ? KEYS[e.code] : null) : KEYS[e.code];

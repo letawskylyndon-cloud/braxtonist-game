@@ -231,7 +231,13 @@
   #streset { position: absolute; left: 3%; bottom: 4.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
   #hud.cine .plate, #hud.cine #score { opacity: .18; }
   .plate, #score { transition: opacity .4s; }
-  #olist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); margin-bottom: 1em; min-width: 46cqw; }
+  #olist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); margin-bottom: calc(var(--px) * 2); min-width: 46cqw; }
+  /* the code box under the settings */
+  #ocode { display: grid; grid-template-columns: auto 15em 1fr; gap: 1em; align-items: center; text-align: left; font-size: .8em; padding: .45em .8em; margin-bottom: 1em; background: #1c1f30; border: var(--px) solid #07070d; }
+  #ocodein { pointer-events: auto; font: inherit; color: #fff; text-transform: uppercase; padding: .45em .6em; min-width: 0; background: #07070d; border: var(--px) solid #3a3f58; border-radius: 0; outline: none; user-select: text; -webkit-user-select: text; }
+  #ocodein:focus { border-color: #ffe14a; }
+  #ocodein::placeholder { color: #6a7088; }
+  #ocodemsg { color: #ffe14a; font-weight: 700; text-align: right; }
   .orow { pointer-events: auto; font: inherit; font-size: .8em; color: #fff; text-shadow: .12em .12em 0 #000; display: grid; grid-template-columns: 1fr 14em; gap: 1em; align-items: center; text-align: left; padding: .6em .8em; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
   .orow.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
   .orow b { color: #ffe14a; font-weight: 700; display: flex; gap: var(--px); justify-content: flex-end; }
@@ -431,6 +437,7 @@
 
   <div id="settings" class="layer screen hide"><div class="metal"><div class="panel"><h2>SETTINGS</h2>
     <div id="olist"></div>
+    <label id="ocode"><span>CODE</span><input id="ocodein" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="TYPE A CODE"><b id="ocodemsg"></b></label>
     <button class="btn" id="oback">DONE</button>
   </div></div></div>
 
