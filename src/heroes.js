@@ -124,15 +124,21 @@ export function initHeroes(api) {
     setState(p, 'super', 1.9);
     p.pose = 'charge'; p.invuln = 2.3;
     const head = combineHeader(), cd = new Map();
+    let grind = false;
     scene.add(head);
     p.actTick = (dt) => {
-      p.vx = p.face * 11;
+      p.vx = p.face * (grind ? 1.2 : 11);                     // it slows right down while it is chewing on a boss
+      grind = false;
       const hx = clamp(p.x + p.face * 1.7, G.camX - VIEW - 0.4, G.camX + VIEW + 0.4);
       head.position.set(hx, 0, 0.2); head.rotation.y = p.face > 0 ? 0 : Math.PI;
       head.userData.reel.rotation.z -= dt * 14;
       for (let i = 0; i < 2; i++) part(hx + rand(-0.4, 0.8) * p.face, rand(0.6, 1.6), rand(-2, 2.4), Math.random() < 0.7 ? 0xf2d27a : 0xc9a040, -p.face * rand(1, 5), rand(2, 6), rand(-1, 1), 0.07, 0.5, false);
       if (Math.random() < 0.4) dust(p.x - p.face, p.z, 1);
-      for (const t of foes()) if (Math.abs(t.x - hx) < 1.4 + t.radius && (cd.get(t) || 0) < G.time) { cd.set(t, G.time + 0.36); hit(p, t, 16, { down: true, knock: 3, launch: 9, dir: p.face, gain: 0 }); shake(0.2); }
+      for (const t of foes()) {
+        if (Math.abs(t.x - hx) >= 1.4 + t.radius) continue;
+        if (!soft(t)) grind = true; else t.x = clamp(t.x + p.face * 9 * dt, G.minX + 0.6, G.maxX - 0.6);      // regular enemies are swept along in the reel
+        if ((cd.get(t) || 0) < G.time) { cd.set(t, G.time + 0.36); hit(p, t, soft(t) ? 12 : 18, { down: true, knock: 3, launch: 9, dir: p.face, gain: 0 }); shake(0.2); }
+      }
       for (const b of [...G.world.breakables]) if (Math.abs(b.x - hx) < 1.6) hitBreakable(b, 9);
     };
     p.actEnd = () => { scene.remove(head); burst(head.position.x, 1, 0.2, YEL, 10, 5, 0.16); };
@@ -189,7 +195,7 @@ export function initHeroes(api) {
       next += 0.16;
       const list = foes(), t = list.length ? list[n % list.length] : null, k = n++ % 4;
       const x = t ? t.x + rand(-0.5, 0.5) : G.camX + rand(-VIEW + 1, VIEW - 1), z = t ? t.z + rand(-0.3, 0.3) : rand(G.world.zMin + 0.5, G.world.zMax - 0.5);
-      strike({ x, z, r: 1.5, delay: 0.5, dmg: 24 * p.def.power, hurts: 'enemy', kind: 'toss', prop: BALLS[k](), from: [p.x + p.face * 0.4, p.y + 2.4, p.z], arc: 4.5, hue: [0xe8782a, 0xffffff, 0xc98a4a, 0xdff4ff][k], color: 0xf6d05a });
+      strike({ x, z, r: 1.5, delay: 0.5, dmg: (t && t.boss ? 9 : 12) * p.def.power, hurts: 'enemy', kind: 'toss', prop: BALLS[k](), from: [p.x + p.face * 0.4, p.y + 2.4, p.z], arc: 4.5, hue: [0xe8782a, 0xffffff, 0xc98a4a, 0xdff4ff][k], color: 0xf6d05a });
       sfx('swing');
     };
   };
@@ -292,13 +298,15 @@ export function initHeroes(api) {
     air: { pose: 'airdive', vx: 0, vy: -16, area: 1.9, dmg: 10, knock: 5, size: 1.9, land: (p) => { areaHit(p, 3.0, { dmg: 17 * p.def.power, knock: 7, down: true }); groundRing(p.x, p.z, LIME, 5, 0.45); dust(p.x, p.z, 9); decal(p.x, p.z, 2.4, 5); shake(0.4); sfx('boom'); p.landT = 0.3; } },
     // shrinks to almost nothing and zips straight through them
     run: { dur: 0.4, pose: 'dash', lunge: 20, lungeFor: 0.26, sweep: [0, 0.28], dmg: 11, knock: 1, stun: 0.7, invuln: 0.34, size: 0.3, tick: (p) => { if (p.st < 0.28) part(p.x, p.y + 0.4, p.z, LIME, 0, rand(0, 2), 0, 0.08, 0.25, true, 0); } },
-    // shrinks one enemy until there is nothing left of them (a boss just takes the hit)
+    // shrinks one enemy until there is nothing left of them. It is a finisher: it only works on a regular enemy that is down
+    // to half health or less. A healthier one is hurt and left small and weak (as the Shrink Ray does); a boss just takes the hit.
     heavy: { dur: 0.9, hit: 0.3, pose: 'special', lunge: 0, fx: (p) => {
       const t = foeAhead(p, 3.6, 1.3);
       flash(p.x + p.face * 1.1, p.y + 1.4, p.z, LIME, 1.4, { tex: 'ring', life: 0.25, grow: 1.6 }); sfx('special');
       if (!t) return;
       bolt([p.x + p.face * 0.9, p.y + 1.4, p.z], [t.x, t.y + 1.0 * t.scale, t.z], LIME, 0.14, 0.2);
       if (!soft(t)) { hit(p, t, 22, { dir: p.face, knock: 2 }); return; }
+      if (t.hp > t.maxHp * 0.5) { if (hit(p, t, 20, { dir: p.face, knock: 2, stun: 0.7 }) && t.alive && t.state !== 'dead') shrink(t); return; }
       const s0 = t.rig.root.scale.x;
       t.safe = true; setState(t, 'hurt', 1.2); addPower(8);
       prop(new THREE.Group(), 0.6, (s) => { const k = Math.max(0.02, 1 - s / 0.58); t.rig.root.scale.setScalar(s0 * k); t.vx = t.vz = t.kx = 0; if (Math.random() < 0.5) part(t.x + rand(-0.4, 0.4), t.y + rand(0, 1.2) * k, t.z, LIME, 0, rand(1, 3), 0, 0.06, 0.3, true, 0); },
@@ -480,7 +488,7 @@ export function initHeroes(api) {
     // both guns pour out flame in a wide sweep
     heavy: { dur: 0.82, hits: [0.18, 0.28, 0.38, 0.48, 0.58, 0.68], pose: 'special', lunge: 0, fx: (p) => {
       const last = p.hitI >= 6;
-      for (const t of foes()) { const dx = (t.x - p.x) * p.face; if (dx > 0 && dx < 3.9 && Math.abs(t.z - p.z) < 1.3) hit(p, t, last ? 8 : 5, { knock: last ? 7 : 1, down: last, stun: 0.35, dir: p.face }); }
+      for (const t of foes()) { const dx = (t.x - p.x) * p.face; if (dx > 0 && dx < 3.9 && Math.abs(t.z - p.z) < 1.3) hit(p, t, last ? 7 : 4, { knock: last ? 7 : 1, down: last, stun: 0.35, dir: p.face }); }
       for (const b of [...G.world.breakables]) { const dx = (b.x - p.x) * p.face; if (dx > 0 && dx < 3.9 && Math.abs(b.z - p.z) < 1.3) hitBreakable(b, 1); }
       for (let i = 0; i < 3; i++) flame(p.x + p.face * (1.1 + i), p.y + 1.25, p.z + rand(-0.5, 0.5), p.face * 8, 3);
       sfx('fwoosh');
@@ -510,19 +518,19 @@ export function initHeroes(api) {
       let side = 0.2, sky = 0.35, n = 0;
       tur.position.set(x, 0, z);
       groundRing(x, z, FIRE, 3, 0.4); dust(x, z, 6); sfx('clang');
-      prop(tur, 6.5, (t, dt) => {
+      prop(tur, 5.0, (t, dt) => {
         side -= dt; sky -= dt;
         head.rotation.y += dt * 3;
         if (side <= 0) {
           side = 0.3;
           const dir = n++ % 2 ? -1 : 1;
-          shoot({ x: x + dir * 0.9, y: 1.0, z, vx: dir * 16, team: 'player', ally: true, from: p, dmg: 9 * p.def.power, r: 0.4, pierce: 4, knock: 3, color: FIRE, size: [0.8, 0.16, 0.16], trail: 0xffd23f, life: 1.2 });
+          shoot({ x: x + dir * 0.9, y: 1.0, z, vx: dir * 16, team: 'player', ally: true, from: p, dmg: 7 * p.def.power, r: 0.4, pierce: 4, knock: 3, color: FIRE, size: [0.8, 0.16, 0.16], trail: 0xffd23f, life: 1.2 });
           flash(x + dir * 0.9, 1.0, z, FIRE, 1.0, { life: 0.08 }); sfx('gun');
         }
         if (sky <= 0) {
           sky = 0.5;
           const list = foes(), f = list.length ? pick(list) : null;
-          strike({ x: f ? f.x : G.camX + rand(-VIEW, VIEW), z: f ? f.z : rand(G.world.zMin, G.world.zMax), r: 1.3, delay: 0.45, dur: 0.6, dmg: 16 * p.def.power, burn: 3, hurts: 'enemy', kind: 'fire' });
+          strike({ x: f ? f.x : G.camX + rand(-VIEW, VIEW), z: f ? f.z : rand(G.world.zMin, G.world.zMax), r: 1.3, delay: 0.45, dur: 0.6, dmg: 10 * p.def.power, burn: 3, hurts: 'enemy', kind: 'fire' });
           flash(x, 2.0, z, 0xffd23f, 1.2, { life: 0.1 }); part(x, 1.9, z, FIRE, 0, 16, 0, 0.16, 0.3, true, 0);
         }
       }, () => { burst(x, 0.8, z, 0x9aa0a8, 10, 5, 0.16); steam(x, 1, z, 5); sfx('break'); });
@@ -547,7 +555,7 @@ export function initHeroes(api) {
       const x = p.x, z = p.z, m = B(0.75, 0.05, 0.7, WHITE, x, 0.07, z, true), cd = new Map();
       prop(m, 1.7, (t) => {
         m.scale.z = 0.7 * (1 - t / 1.8); m.scale.y = 0.05 + Math.abs(Math.sin(t * 20)) * 0.04;
-        for (const f of foes()) if (f.y < 0.6 && Math.abs(f.x - x) < 0.5 + f.radius && Math.abs(f.z - z) < 0.75 && (cd.get(f) || 0) < G.time) { cd.set(f, G.time + 0.45); hit(p, f, 4, { stun: 0.25, knock: 0.5, gain: 0.6 }); }
+        for (const f of foes()) if (f.y < 0.6 && Math.abs(f.x - x) < 0.5 + f.radius && Math.abs(f.z - z) < 0.75 && (cd.get(f) || 0) < G.time) { cd.set(f, G.time + 0.6); hit(p, f, 3, { stun: 0.25, knock: 0.5, gain: 0.6 }); }
         if (Math.random() < 0.08) part(x + rand(-0.3, 0.3), 0.1, z + rand(-0.3, 0.3), 0xe0c8ff, 0, rand(1, 2.5), 0, 0.06, 0.4, true, 0);
       });
     } },
@@ -588,15 +596,15 @@ export function initHeroes(api) {
         cross.position.set(x, t < 0.35 ? 13 * (1 - (t / 0.35) ** 2) : Math.sin(t * 3) * 0.08, z);
         cross.scale.setScalar(t > 5.2 ? Math.max(0.05, (5.6 - t) / 0.4) : 1);
         if (t < 0.35) return;
-        if (!landed) { landed = true; groundRing(x, z, PUR, 7, 0.6); dust(x, z, 12); decal(x, z, 2.6, 6); shake(0.55); sfx('boom'); for (const f of foes()) if (Math.hypot(f.x - x, f.z - z) < 2.4 + f.radius) hit(p, f, 30, { down: true, knock: 8, launch: 7, gain: 0 }); }
-        for (const f of foes()) if (Math.hypot(f.x - x, f.z - z) < 1.3 + f.radius && (cd.get(f) || 0) < G.time) { cd.set(f, G.time + 0.7); hit(p, f, 22, { down: true, knock: 7, gain: 0 }); }
+        if (!landed) { landed = true; groundRing(x, z, PUR, 7, 0.6); dust(x, z, 12); decal(x, z, 2.6, 6); shake(0.55); sfx('boom'); for (const f of foes()) if (Math.hypot(f.x - x, f.z - z) < 2.4 + f.radius) hit(p, f, 28, { down: true, knock: 8, launch: 7, gain: 0 }); }
+        for (const f of foes()) if (Math.hypot(f.x - x, f.z - z) < 1.3 + f.radius && (cd.get(f) || 0) < G.time) { cd.set(f, G.time + 0.9); hit(p, f, 11, { down: true, knock: 7, gain: 0 }); }
         ray -= dt;
         if (ray > 0) return;
         ray = 0.26;
         const a = rand(0, Math.PI * 2), dx = Math.cos(a), dz = Math.sin(a) * 0.55, L = 13, n = Math.hypot(dx, dz), ux = dx / n, uz = dz / n;
         bolt([x, 1.4, z], [x + ux * L, 1.4, z + uz * L], Math.random() < 0.5 ? WHITE : 0xe0c8ff, 0.22, 0.16);
         flash(x, 3.1, z, WHITE, 2.2, { life: 0.1 });
-        for (const f of foes()) { const rx = f.x - x, rz = f.z - z, along = rx * ux + rz * uz; if (along > 0.5 && along < L && Math.abs(rx * uz - rz * ux) < 0.7 + f.radius) hit(p, f, 11, { knock: 3, stun: 0.4, dir: Math.sign(ux) || 1, gain: 0 }); }
+        for (const f of foes()) { const rx = f.x - x, rz = f.z - z, along = rx * ux + rz * uz; if (along > 0.5 && along < L && Math.abs(rx * uz - rz * ux) < 0.7 + f.radius) hit(p, f, 9, { knock: 3, stun: 0.4, dir: Math.sign(ux) || 1, gain: 0 }); }
       }, () => { burst(x, 2, z, PUR, 14, 6, 0.16, true); flash(x, 2.4, z, WHITE, 4, { tex: 'ring', life: 0.3, grow: 2 }); });
     });
   };
@@ -647,7 +655,7 @@ export function initHeroes(api) {
   SPECIAL.trix = (p) => {
     act(p, 'special', 0.36, 0.13, () => {
       const pen = () => { const g = new THREE.Group(); g.add(B(0.7, 0.07, 0.07, TBLUE, 0, 0, 0, true), B(0.14, 0.05, 0.05, 0xf6d05a, 0.42, 0, 0, true), B(0.12, 0.09, 0.09, 0xf2f2f2, -0.36, 0, 0, true)); if (p.face < 0) g.rotation.y = Math.PI; return g; };
-      const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.35, z: p.z, vx: p.face * 23, team: 'player', dmg: 15, r: 0.36, pierce: 2, knock: 3, build: pen, color: TBLUE, trail: 0x9fc0ff, life: 0.8 });
+      const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.35, z: p.z, vx: p.face * 23, team: 'player', dmg: 21, r: 0.36, pierce: 2, knock: 3, build: pen, color: TBLUE, trail: 0x9fc0ff, life: 0.8 });
       s.from = p; flash(p.x + p.face * 0.9, p.y + 1.35, p.z, TBLUE, 0.9, { life: 0.08 }); sfx('swing');
     });
   };
@@ -675,7 +683,8 @@ export function initHeroes(api) {
         }
         if (t >= 1.75 && !hit2) {
           hit2 = true;                                              // back together, exactly as it was
-          hurtArea({ x, hw: HW * 0.6, z0: -9, z1: 9, dmg: 22 * p.def.power, hurts: 'enemy', down: true });
+          for (const f of foes()) if (!f.boss && f.state === 'down' && Math.abs(f.x - x) < HW) setState(f, 'hurt', 0.2);      // whoever the fall flattened is caught by the second hit too
+          hurtArea({ x, hw: HW, z0: -9, z1: 9, dmg: 30 * p.def.power, hurts: 'enemy', down: true });
           flash(x, 1.6, z, 0xffffff, 6, { tex: 'ring', life: 0.3, grow: 1.6 }); flash(x, 1.6, z, 0xf6d05a, 4, { life: 0.2 });
           banner('PERFECT.', '', 0.9); shake(0.3); sfx('pick'); sfx('clang');
         }
@@ -787,7 +796,7 @@ export function initHeroes(api) {
   }
   SPECIAL.bubble = (p) => {
     act(p, 'special', 0.45, 0.16, () => {
-      const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.2, z: p.z, vx: p.face * 8.5, team: 'player', dmg: 18, r: 0.55, knock: 3, life: 1.7, color: PALE,
+      const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.2, z: p.z, vx: p.face * 8.5, team: 'player', dmg: 24, r: 0.55, knock: 3, life: 1.7, color: PALE,
         build: () => glass(0.5, 0x9fe0ff, 0.5), onHit: (t) => { if (!soft(t)) return false; floatAway(p, t); return true; }, onEnd: (q) => { splash(q.x, q.y, q.z, 8); } });
       s.from = p; bubbles(p.x + p.face * 0.9, p.y + 1.2, p.z, 4); sfx('bubble');
     });
@@ -817,7 +826,7 @@ export function initHeroes(api) {
       mon.position.set(x, 2.3 + Math.sin(p.st * 9) * 0.2, 0.2); mon.scale.set(1 + Math.sin(p.st * 11) * 0.05, 1 - Math.sin(p.st * 11) * 0.05, 1);
       bubbles(x - dir * 2, rand(0.5, 3.5), rand(-2, 2), 2, 2); shake(0.12);
       if (Math.random() < 0.3) splash(x + rand(-1, 1), 0.2, rand(-2, 2), 3);
-      for (const t of foes()) if (!seen.has(t) && Math.abs(t.x - x) < 2.4 + t.radius) { seen.add(t); hit(p, t, 50, { down: true, knock: 10, launch: 9, dir, gain: 0 }); }
+      for (const t of foes()) if (!seen.has(t) && Math.abs(t.x - x) < 2.4 + t.radius) { seen.add(t); hit(p, t, 62, { down: true, knock: 10, launch: 9, dir, gain: 0 }); }
       for (const b of [...G.world.breakables]) if (Math.abs(b.x - x) < 2.4) hitBreakable(b, 9);
     };
     p.actEnd = () => { scene.remove(mon); p.hidden = false; splash(p.x, 1, p.z, 10); };
@@ -828,7 +837,7 @@ export function initHeroes(api) {
   const MINT = 0x4aff8a, MAG = 0xe83aa8;
   const sparkle = (x, y, z, c = MINT, n = 6) => { for (let i = 0; i < n; i++) part(x + rand(-0.4, 0.4), y + rand(-0.4, 0.4), z + rand(-0.2, 0.2), i % 3 ? c : 0xffffff, rand(-1.5, 1.5), rand(0, 2.5), 0, 0.07, rand(0.25, 0.5), true, 0); };
   const spark = (p, big) => {
-    const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.35, z: p.z, vx: p.face * 15, team: 'player', dmg: (big ? 15 : 8) * p.def.power, r: big ? 0.5 : 0.38, pierce: big ? 1 : 0, down: big, knock: big ? 7 : 1.5, color: MINT, size: [big ? 0.5 : 0.32], ball: true, trail: 0xbfffd0, life: big ? 0.38 : 0.33 });
+    const s = shoot({ x: p.x + p.face * 0.9, y: p.y + 1.35, z: p.z, vx: p.face * 15, team: 'player', dmg: (big ? 17 : 9) * p.def.power, gain: 0.5, r: big ? 0.5 : 0.38, pierce: big ? 1 : 0, down: big, knock: big ? 7 : 1.5, color: MINT, size: [big ? 0.5 : 0.32], ball: true, trail: 0xbfffd0, life: big ? 0.38 : 0.33 });
     s.from = p; flash(p.x + p.face * 0.9, p.y + 1.35, p.z, MINT, big ? 1.4 : 0.9, { life: 0.1 }); sfx('zap');
   };
   COMBOS.unova = [

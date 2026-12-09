@@ -106,6 +106,7 @@ That writes `TheFishFight.apk` in the project folder, leaving out the home-scree
 
 ## What's in
 
+- **Hero balance:** the 17 heroes were tuned against each other so that none is far ahead or behind. Each hero's health, speed, strength and reach are in `src/data.js`; the damage of each attack is in `COMBOS`, `MOVES`, `SPECIAL` and `SUPER` (`src/main.js` for the first six heroes, `src/heroes.js` for the other eleven). The aim: a hero clears a small crowd in about 8 to 12 seconds and a boss of 340 health in about 22 to 30, and a super does roughly 60 to 200 to a boss and 200 to 450 across a crowd. Some supers hit a boss for less than a regular enemy (Gundarax, Talenti), GrowthMite's Shrink Away only removes an enemy who is at half health or less, The Fish's Tidal Wave rolls out both ways, and Yannekinesis's shield hurts anyone standing next to it. These numbers came from a script playing each hero, not from people playing, so treat them as a starting point.
 - **17 fighters:** The Fish, Necro, T-Train, Gundarax, Motion Man and Yannekinesis from the start, and eleven more to unlock (BTO, Talenti, Obsidheiden, GrowthMite, Flexar, Hotscope, Shaq Light, Trix Perfectionist, Power Punch, Bubble Boy, Unova), each with a special and a super.
 - **6 stages:** Neon Retro City, Factory, Pirate Ship, Beach, Beachside City, The Tide Engine. Each has 4 enemy spawners, a mid boss and a final boss.
 - **Breakables and dangers** per stage (falling fire, steam pipes, kraken tentacles, broken rails, tsunami, boat propellers, window lasers).

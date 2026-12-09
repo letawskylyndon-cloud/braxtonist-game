@@ -7,7 +7,7 @@ export const CHARACTERS = [
     desc: 'Fast brawler in gold and teal armour. Punches, kicks and throws water.',
     moves: { combo: 'Jab, Cross, Spin Kick', heavy: 'Geyser Uppercut', dash: 'Water Slide', air: 'Splash Dive' },
     special: 'Water Throw', super: 'Tidal Wave',
-    hp: 110, speed: 5.4, power: 1.0, reach: 1.3, gain: 1, fly: false,
+    hp: 110, speed: 5.4, power: 1.1, reach: 1.3, gain: 1, fly: false,
     look: { kind: 'fish', skin: 0xd9a070, shirt: 0x22242a, pants: 0x1c1d22, shoes: 0x15161a, fore: 0x35d8d0, fistColor: 0x15161a },
   },
   {
@@ -15,7 +15,7 @@ export const CHARACTERS = [
     desc: 'Skull sorcerer with a staff who raises skeletons from the ground to fight.',
     moves: { combo: 'Staff Smash, Sweep, Claw', heavy: 'Bone Spike Spin', dash: 'Ghost Claw Lunge', air: 'Staff Slam' },
     special: 'Raise Skeleton', super: 'Bone Army',
-    hp: 95, speed: 4.6, power: 1.05, reach: 1.75, gain: 1, fly: false,
+    hp: 105, speed: 4.9, power: 1.05, reach: 1.75, gain: 1, fly: false,
     look: { kind: 'necro', skin: 0xd8d4c4, shirt: 0x9b3fe0, pants: 0x8a34cc, shoes: 0x7a2cb8, fore: 0x9b3fe0, fist: 1.15, fistColor: 0xe0a81c, armLen: 1.1, weapon: true },
   },
   {
@@ -31,7 +31,7 @@ export const CHARACTERS = [
     desc: 'Flying white battle suit with beam swords and exploding lasers.',
     moves: { combo: 'Beam Slashes, Cross Slash', heavy: 'Twin Sword Launch', dash: 'Jet Stab', air: 'Sword Dive' },
     special: 'Exploding Lasers', super: 'Laser Barrage',
-    hp: 105, speed: 4.8, power: 1.15, reach: 1.7, gain: 1, fly: true,
+    hp: 105, speed: 4.8, power: 1.1, reach: 1.7, gain: 1, fly: true,
     look: { kind: 'gundarax', skin: 0xf2f2f2, shirt: 0xf2f2f2, pants: 0xf2f2f2, shoes: 0xd02a2a, fore: 0xf2f2f2, fistColor: 0x2a4fd8, weapon: true },
   },
   {
@@ -39,7 +39,7 @@ export const CHARACTERS = [
     desc: 'The more he runs and dances, the more energy he has to shoot lasers.',
     moves: { combo: 'Machete, Rifle Butt, Spin', heavy: 'Rifle Burst', dash: 'Blitz', air: 'Machete Spin' },
     special: 'Motion Laser', super: 'Mega Laser',
-    hp: 95, speed: 6.6, power: 0.9, reach: 1.6, gain: 0.5, fly: false,
+    hp: 100, speed: 6.6, power: 0.95, reach: 1.6, gain: 0.5, fly: false,
     look: { kind: 'motion', skin: 0xffffff, shirt: 0x22cc2a, pants: 0x22cc2a, shoes: 0xffffff, fore: 0xffffff, fistColor: 0xffffff, weapon: true },
   },
   {
@@ -47,7 +47,7 @@ export const CHARACTERS = [
     desc: 'Flies, throws gravity balls, and heals inside a giant gravity shield.',
     moves: { combo: 'Push, Backhand, Slam', heavy: 'Gravity Throw', dash: 'Gravity Pull', air: 'Gravity Drop' },
     special: 'Gravity Ball', super: 'Giant Heal Shield',
-    hp: 100, speed: 5.0, power: 0.95, reach: 1.3, gain: 1, fly: true,
+    hp: 100, speed: 5.0, power: 1.0, reach: 1.3, gain: 1, fly: true,
     look: { kind: 'yann', skin: 0x1c1c20, shirt: 0x1c1c20, pants: 0x1c1c20, shoes: 0xf0b800, fore: 0xf0b800, fistColor: 0x1c1c20 },
   },
 ];
@@ -76,7 +76,7 @@ export const NEW_HEROES = [
     desc: 'Hulking monster of black rock with glowing blue cracks. Slow, and very hard to stop.',
     moves: { combo: 'Rock Punches', heavy: 'Suplex', dash: 'Boulder Charge', air: 'Meteor Drop' },
     special: 'Rock Spikes', super: 'Obsidian Boulder',
-    hp: 140, speed: 4.1, power: 1.3, reach: 1.4, gain: 1, fly: false,
+    hp: 140, speed: 4.1, power: 1.25, reach: 1.4, gain: 1, fly: false,
     look: { kind: 'obsid', skin: 0x17181c, shirt: 0x17181c, pants: 0x121316, shoes: 0x2a8cff, fore: 0x17181c, fistColor: 0x2a8cff, wide: 1.3, fist: 1.5, scale: 1.08 },
   },
   {
@@ -108,7 +108,7 @@ export const NEW_HEROES = [
     desc: 'Flying knight in white and gold with a purple spiked staff. Calls down light.',
     moves: { combo: 'Staff Swings', heavy: 'Light From Above', dash: 'Light Trail', air: 'Belly Flop' },
     special: 'Chain Plasma', super: 'Cross of Light',
-    hp: 115, speed: 4.8, power: 1.1, reach: 1.75, gain: 1, fly: true,
+    hp: 110, speed: 4.8, power: 1.0, reach: 1.75, gain: 1, fly: true,
     look: { kind: 'shaq', skin: 0xf2f2f2, shirt: 0xf2f2f2, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xf2f2f2, fistColor: 0xe0a81c, weapon: true, armLen: 1.05 },
   },
   {
@@ -116,7 +116,7 @@ export const NEW_HEROES = [
     desc: 'Flying blue and gold perfectionist. Breaks things so he can build them again, properly.',
     moves: { combo: 'Roundhouse Kicks', heavy: 'Bubble Trap', dash: 'Perfect Line', air: 'Diving Roundhouse' },
     special: 'Pen Throw', super: 'Demolish and Rebuild',
-    hp: 100, speed: 5.4, power: 1.0, reach: 1.45, gain: 1, fly: true,
+    hp: 105, speed: 5.4, power: 1.0, reach: 1.45, gain: 1, fly: true,
     look: { kind: 'trix', skin: 0xd9a070, shirt: 0x2a4fd8, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0x2a4fd8 },
   },
   {
@@ -140,7 +140,7 @@ export const NEW_HEROES = [
     desc: 'Flying sorceress in bright green. Her spells do a bit of everything, all at once.',
     moves: { combo: 'Wand Sparks', heavy: 'Lift and Strike', dash: 'Blink', air: 'Monster Ride' },
     special: 'Green Decoy', super: 'Chaos Magic',
-    hp: 95, speed: 5.2, power: 1.0, reach: 1.4, gain: 1, fly: true,
+    hp: 100, speed: 5.2, power: 1.0, reach: 1.4, gain: 1, fly: true,
     look: { kind: 'unova', skin: 0xd9a070, shirt: 0x2fd84a, pants: 0x2fd84a, shoes: 0xc4c8d0, fore: 0x2fd84a, fistColor: 0xd9a070, weapon: true },
   },
 ];

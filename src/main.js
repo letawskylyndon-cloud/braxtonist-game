@@ -1055,15 +1055,15 @@ const COMBOS = {
   ],
   // The Fish: quick jab, heavier cross, then a spinning kick that flicks water
   fish: [
-    { dur: 0.2, hit: 0.07, dmg: 7, knock: 1.2, pose: 'atk1' },
-    { dur: 0.27, hit: 0.1, dmg: 9, knock: 2, pose: 'atk2' },
-    { dur: 0.52, hit: 0.2, dmg: 16, knock: 8, down: true, pose: 'atk3', fx: (p) => { for (let i = 0; i < 10; i++) part(p.x + p.face * rand(0.6, 1.4), p.y + rand(1.0, 1.5), p.z + rand(-0.3, 0.3), 0xbfe9ff, p.face * rand(2, 6), rand(1, 4), rand(-2, 2), 0.09, 0.45, true); } },
+    { dur: 0.2, hit: 0.07, dmg: 8, knock: 1.2, pose: 'atk1' },
+    { dur: 0.27, hit: 0.1, dmg: 10, knock: 2, pose: 'atk2' },
+    { dur: 0.5, hit: 0.2, dmg: 18, knock: 8, down: true, pose: 'atk3', reach: 0.3, fx: (p) => { for (let i = 0; i < 10; i++) part(p.x + p.face * rand(0.6, 1.4), p.y + rand(1.0, 1.5), p.z + rand(-0.3, 0.3), 0xbfe9ff, p.face * rand(2, 6), rand(1, 4), rand(-2, 2), 0.09, 0.45, true); } },
   ],
   // Necro: overhead staff smash, sweeping swing, then a claw swipe that leaves green ghost trails
   necro: [
-    { dur: 0.32, hit: 0.14, dmg: 10, knock: 2, pose: 'atk1', fx: (p) => slash(p, 0x7dff6b, 2.4, -0.9) },
-    { dur: 0.3, hit: 0.13, dmg: 10, knock: 2.5, pose: 'atk2', fx: (p) => slash(p, 0x7dff6b, 2.4, 0.15) },
-    { dur: 0.5, hit: 0.21, dmg: 17, knock: 8, down: true, pose: 'atk3', fx: (p) => { for (let i = 0; i < 3; i++) slash(p, 0x7dff6b, 1.5 + i * 0.5, -0.55 + i * 0.3, 0.2 + i * 0.06); } },
+    { dur: 0.3, hit: 0.13, dmg: 11, knock: 2, pose: 'atk1', fx: (p) => slash(p, 0x7dff6b, 2.4, -0.9) },
+    { dur: 0.28, hit: 0.12, dmg: 11, knock: 2.5, pose: 'atk2', fx: (p) => slash(p, 0x7dff6b, 2.4, 0.15) },
+    { dur: 0.5, hit: 0.21, dmg: 18, knock: 8, down: true, pose: 'atk3', fx: (p) => { for (let i = 0; i < 3; i++) slash(p, 0x7dff6b, 1.5 + i * 0.5, -0.55 + i * 0.3, 0.2 + i * 0.06); } },
   ],
   // T-Train: two heavy piston hooks with a puff of steam, then a shoulder barge like a train buffer
   train: [
@@ -1085,9 +1085,9 @@ const COMBOS = {
   ],
   // Yannekinesis: a gravity push from the palm, a floating backhand, then a slam that drags the enemy down
   yann: [
-    { dur: 0.26, hit: 0.11, dmg: 8, knock: 4.5, pose: 'atk1', reach: 0.8, fx: (p) => { flash(p.x + p.face * 1.4, p.y + 1.3, p.z, 0xc060ff, 0.9, { tex: 'ring', life: 0.26, grow: 2.4 }); flash(p.x + p.face * 1.0, p.y + 1.3, p.z, 0xc060ff, 1.2, { tex: 'soft', life: 0.16 }); } },
-    { dur: 0.28, hit: 0.12, dmg: 9, knock: 2.5, pose: 'atk2', fx: (p) => slash(p, 0xc060ff, 2.2, 0.25) },
-    { dur: 0.52, hit: 0.24, dmg: 16, knock: 3, down: true, pose: 'atk3', reach: 0.9, fx: (p) => {
+    { dur: 0.26, hit: 0.11, dmg: 9, knock: 3, pose: 'atk1', reach: 0.8, fx: (p) => { flash(p.x + p.face * 1.4, p.y + 1.3, p.z, 0xc060ff, 0.9, { tex: 'ring', life: 0.26, grow: 2.4 }); flash(p.x + p.face * 1.0, p.y + 1.3, p.z, 0xc060ff, 1.2, { tex: 'soft', life: 0.16 }); } },
+    { dur: 0.28, hit: 0.12, dmg: 10, knock: 2.5, pose: 'atk2', reach: 0.4, fx: (p) => slash(p, 0xc060ff, 2.2, 0.25) },
+    { dur: 0.5, hit: 0.22, dmg: 18, knock: 3, down: true, pose: 'atk3', reach: 0.9, fx: (p) => {
       const x = p.x + p.face * 1.4;
       groundRing(x, p.z, 0xc060ff, 3.2, 0.4);
       for (let i = 0; i < 12; i++) part(x + rand(-1, 1), rand(1.6, 3.2), p.z + rand(-0.6, 0.6), 0xd9a0ff, 0, -10, 0, 0.07, 0.28, true, 0);
@@ -1889,7 +1889,7 @@ function updateShots(dt) {
           if (t.state !== 'held' && t.state !== 'down' && t.state !== 'dead' && !(t.invuln > 0)) { setState(t, 'held'); t.hold = { kind: 'bubble', t: 1.4, mesh: s.mesh }; s.kept = true; sfx('special'); banner('BUBBLED!', 'mash a button', 1.1); }
           dead = true; break;
         }
-        if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun, by: s.from }) && s.team === 'player' && !s.ally) addPower(s.dmg * 0.25);
+        if (damage(t, s.dmg, Math.sign(s.vx) || 1, { down: s.down, knock: s.knock, stun: s.stun, by: s.from }) && s.team === 'player' && !s.ally) addPower(s.dmg * (s.gain ?? 0.25));
         if (s.implode) flash(t.x, t.y + 1.1 * t.scale, t.z, s.color, 2.6, { tex: 'ring', life: 0.3, grow: -0.85 });
         if (s.pierce-- <= 0) { dead = true; break; }
       }
@@ -2130,7 +2130,8 @@ function act(p, state, dur, at, fn, pose) {
 function raiseSkeleton(x, z, life) {
   const allies = G.fighters.filter((f) => f.ally && f.alive);
   if (allies.length >= 6) removeFighter(allies[0]);
-  const s = spawnFighter({ ...ENEMIES.skeleton }, 'player', clamp(x, G.minX + 0.5, G.maxX - 0.5), clamp(z, G.world.zMin, G.world.zMax));
+  // Necro's own skeletons are quicker and hit harder than the wild ones
+  const s = spawnFighter({ ...ENEMIES.skeleton, speed: 4.6, dmg: 11 }, 'player', clamp(x, G.minX + 0.5, G.maxX - 0.5), clamp(z, G.world.zMin, G.world.zMax));
   s.ally = true; s.lifeT = life;
   setState(s, 'rise', 0.6);
   burst(s.x, 0.2, s.z, 0x7dff6b, 8, 3, 0.16, true);
@@ -2156,7 +2157,7 @@ const SPECIAL = {
   // The Fish winds up with a growing ball of water in the hand, then hurls it
   fish(p) {
     act(p, 'special', 0.5, 0.2, () => {
-      shoot({ x: p.x + p.face * 0.8, y: p.y + 1.25, z: p.z, vx: p.face * 14, team: 'player', dmg: 18, r: 0.45, color: 0x4fc3ff, size: [0.62, 0.62, 0.62], ball: true, down: true, knock: 6, trail: 0xbfe9ff, splash: true });
+      shoot({ x: p.x + p.face * 0.8, y: p.y + 1.25, z: p.z, vx: p.face * 14, team: 'player', dmg: 26, r: 0.5, pierce: 1, color: 0x4fc3ff, size: [0.62, 0.62, 0.62], ball: true, down: true, knock: 6, trail: 0xbfe9ff, splash: true });
       sfx('shoot');
     });
     const ball = Ball(0.5, 0x7fd8ff, 0, 0, 0, true);
@@ -2170,7 +2171,7 @@ const SPECIAL = {
     p.actEnd = () => scene.remove(ball);
   },
   // Necro plants the staff and a skeleton climbs out of the ground
-  necro(p) { act(p, 'special', 0.55, 0.25, () => { raiseSkeleton(p.x + p.face * 1.6, p.z + rand(-0.8, 0.8), 14); sfx('special'); }); },
+  necro(p) { act(p, 'special', 0.55, 0.25, () => { raiseSkeleton(p.x + p.face * 1.6, p.z + rand(-0.8, 0.8), 18); sfx('special'); }); },
   // T-Train bends forward and the launcher on the back fires over the shoulder
   train(p) {
     act(p, 'special', 0.5, 0.2, () => {
@@ -2193,7 +2194,7 @@ const SPECIAL = {
   // Yannekinesis flicks a gravity ball out of the gauntlet; it holds whatever it hits
   yann(p) {
     act(p, 'special', 0.4, 0.14, () => {
-      shoot({ x: p.x + p.face * 0.8, y: p.y + 1.4, z: p.z, vx: p.face * 11, team: 'player', dmg: 11, r: 0.5, pierce: 3, stun: 1.6, color: 0xc060ff, size: [0.6, 0.6, 0.6], ball: true, trail: 0xe0a0ff, implode: true });
+      shoot({ x: p.x + p.face * 0.8, y: p.y + 1.4, z: p.z, vx: p.face * 11, team: 'player', dmg: 14, r: 0.5, pierce: 3, stun: 1.6, color: 0xc060ff, size: [0.6, 0.6, 0.6], ball: true, trail: 0xe0a0ff, implode: true });
       flash(p.x + p.face * 0.9, p.y + 1.4, p.z, 0xc060ff, 1.1, { tex: 'ring', life: 0.2, grow: 1.5 });
       sfx('shoot');
     });
@@ -2208,7 +2209,8 @@ const SUPER = {
       G.shake = 0.4; sfx('boom');
       groundRing(p.x + p.face * 0.6, p.z, 0x7fd8ff, 4, 0.5);
       splash(p.x + p.face * 0.6, 0.3, p.z, 18);
-      addWave(p.x + p.face, p.face, 15, 45, 'enemy');
+      addWave(p.x + p.face, p.face, 15, 70, 'enemy');
+      addWave(p.x - p.face, -p.face, 15, 70, 'enemy');        // and one rolls out behind The Fish too
     });
   },
   // Necro raises both claws and five skeletons break out around them
@@ -2231,7 +2233,7 @@ const SUPER = {
       train.position.set(p.x, 0, p.z); train.rotation.y = p.face > 0 ? 0 : Math.PI;
       if (Math.random() < 0.7) steam(p.x + p.face * 0.9, 3.0, p.z, 1);
       if (Math.random() < 0.5) dust(p.x - p.face * 1.2, p.z, 1);
-      for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && !hit.has(t) && Math.abs(t.x - p.x) < 1.8 + t.radius && Math.abs(t.z - p.z) < 1.2) { hit.add(t); damage(t, 55, p.face, { down: true, knock: 11 }); G.shake = 0.2; }
+      for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && !hit.has(t) && Math.abs(t.x - p.x) < 1.8 + t.radius && Math.abs(t.z - p.z) < 1.2) { hit.add(t); damage(t, 70, p.face, { down: true, knock: 11 }); G.shake = 0.2; }
       for (const b of [...G.world.breakables]) if (Math.abs(b.x - p.x) < 1.8 && Math.abs(b.z - p.z) < 1.3) hitBreakable(b, 9);
     };
     p.actEnd = () => { scene.remove(train); p.hidden = false; p.rig.root.visible = true; };
@@ -2242,7 +2244,7 @@ const SUPER = {
       const foes = G.fighters.filter((f) => f.team === 'enemy' && isTarget(f));
       for (let i = 0; i < 9; i++) {
         const t = foes.length ? foes[i % foes.length] : null;
-        strike({ x: t ? t.x + rand(-0.6, 0.6) : p.x + p.face * rand(2, 9), z: t ? t.z + rand(-0.4, 0.4) : rand(-3, 3), r: 1.5, delay: 0.3 + i * 0.1, dmg: 30, hurts: 'enemy', kind: 'beam', color: 0x35e0ff });
+        strike({ x: t ? t.x + rand(-0.6, 0.6) : p.x + p.face * rand(2, 9), z: t ? t.z + rand(-0.4, 0.4) : rand(-3, 3), r: 1.5, delay: 0.3 + i * 0.1, dmg: t && t.boss ? 16 : 21, hurts: 'enemy', kind: 'beam', color: 0x35e0ff });
       }
     });
   },
@@ -2294,7 +2296,10 @@ function updatePlayer(p, dt) {
     p.shieldT -= dt;
     p.shield.rotation.y += dt * 2; p.shield.rotation.x = Math.sin(G.time * 1.7) * 0.15;
     p.shieldWave -= dt;
-    if (p.shieldWave <= 0) { p.shieldWave = 0.5; groundRing(p.x, p.z, 0x5dff7a, 3.4, 0.6); }
+    if (p.shieldWave <= 0) {                // every gravity wave off the dome hurts whoever is standing near it, bosses too
+      p.shieldWave = 0.5; groundRing(p.x, p.z, 0x5dff7a, 3.4, 0.6);
+      for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && Math.hypot(t.x - p.x, t.z - p.z) < 2.4 + t.radius) damage(t, 8, Math.sign(t.x - p.x) || 1, { knock: 3 });
+    }
     if (p.shieldT <= 0) p.shield.visible = false;
     else for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && !t.boss && Math.hypot(t.x - p.x, t.z - p.z) < 1.5 && t.state !== 'down') damage(t, 6, Math.sign(t.x - p.x) || 1, { down: true, knock: 6 });
   }
