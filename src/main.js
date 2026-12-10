@@ -4560,7 +4560,8 @@ function startFinale(a) {
   const R = makeSharkRobot();
   scene.add(R.root, R.beam, R.pool, R.shadow);
   G.finale = {
-    ph: 'arrive', t: 0, wave: got(3) === 'A' ? 1 : 0, R, cx: a.cx,       // story test build: with the crystals smashed it has one wave fewer in it hx: a.cx + 1, x: a.cx + 16, y: 9, z: -58, yaw: -Math.PI / 2 - 0.3, pitch: 0, roll: 0,
+    // story: with the crystals smashed it has one wave fewer in it
+    ph: 'arrive', t: 0, wave: got(3) === 'A' ? 1 : 0, R, cx: a.cx, hx: a.cx + 1, x: a.cx + 16, y: 9, z: -58, yaw: -Math.PI / 2 - 0.3, pitch: 0, roll: 0,
     ax: G.player.x, az: G.player.z, shots: 0, list: [], total: 1, potT: 9, fxT: 0, landed: false, pilot: null, gone: false,
     light: { x: a.cx, y: 2.6, z: 1.5, color: 0xfff2c0, power: 0 },
   };
