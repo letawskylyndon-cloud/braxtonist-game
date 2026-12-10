@@ -13,14 +13,16 @@ export function initHeroes(api) {
   // ---------------------------------------------------------------- shared helpers
   const shake = (v) => { G.shake = Math.max(G.shake, v); };
   const foes = () => G.fighters.filter((t) => t.team === 'enemy' && isTarget(t) && !t.entering);
-  // a regular enemy that can be picked up, carried off or removed (never a boss, the rival, or anyone the story is using)
-  const soft = (t) => !t.boss && !t.rival && !t.yielding && !t.script && !t.safe && !t.catchable && t.fuse === undefined && !t.def.reboard && !t.def.flyoff;
+  // a regular enemy that can be picked up, carried off or removed (never a boss, the rival, anyone the story is using, or another hero in a versus fight)
+  const soft = (t) => !t.boss && !t.isPlayer && !t.rival && !t.yielding && !t.script && !t.safe && !t.catchable && t.fuse === undefined && !t.def.reboard && !t.def.flyoff;
   // one hit from hero p on enemy t, scaled by the hero's power
   const hit = (p, t, dmg, o = {}) => {
     if (!damage(t, dmg * p.def.power, o.dir ?? (Math.sign(t.x - p.x) || p.face), { ...o, by: p })) return false;
     addPower(o.gain ?? dmg * 0.3);
     return true;
   };
+  // something the hero rides in, carries or wears during a move: it goes into the scene and stays on the hero's own floor
+  const ride = (p, m) => { scene.add(m); scene.ride(p, m); return m; };
   const later = (sec, fn) => { let done = false; G.emitters.push({ life: sec + 0.05, tick() { if (!done && this.life <= 0.05) { done = true; fn(); } } }); };
   // something that stays in the scene for a while: tick(t, dt) every frame, then it is taken away and `end` runs
   function prop(mesh, life, tick, end) {
@@ -125,7 +127,7 @@ export function initHeroes(api) {
     p.pose = 'charge'; p.invuln = 2.3;
     const head = combineHeader(), cd = new Map();
     let grind = false;
-    scene.add(head);
+    ride(p, head);
     p.actTick = (dt) => {
       p.vx = p.face * (grind ? 1.2 : 11);                     // it slows right down while it is chewing on a boss
       grind = false;
@@ -260,7 +262,7 @@ export function initHeroes(api) {
     const ball = new THREE.Group(), R = 1.25, cd = new Map();
     ball.add(Ball(R, ROCK));
     for (let i = 0; i < 9; i++) { const c = B(0.08, rand(0.6, 1.2), 0.08, BLUE, 0, 0, 0, true); c.position.setFromSphericalCoords(R * 0.98, rand(0.3, 2.8), rand(0, 6.28)); c.lookAt(0, 0, 0); c.rotateX(rand(0, 3)); ball.add(c); }
-    scene.add(ball);
+    ride(p, ball);
     let dx = p.face, dz = 0;
     p.actTick = (dt) => {
       const ix = p.ctl.x, iz = p.ctl.y;
@@ -290,6 +292,7 @@ export function initHeroes(api) {
     flash(t.x, t.y + 1.1 * t.scale, t.z, LIME, 3, { tex: 'ring', life: 0.35, grow: -0.85 });
     for (let i = 0; i < 8; i++) part(t.x + rand(-0.6, 0.6), t.y + rand(0.3, 1.8), t.z, LIME, 0, rand(-3, -1), 0, 0.07, 0.4, true, 0);
     if (t.boss) { t.def.dmg *= 0.75; later(8, () => { t.def.dmg /= 0.75; t.shrunk = false; }); return; }      // a boss only loses some bite for a while
+    if (t.isPlayer) { t.def.power *= 0.75; later(8, () => { t.def.power /= 0.75; t.shrunk = false; }); return; }      // versus: so does another hero
     t.scale *= 0.55; t.rig.root.scale.multiplyScalar(0.55); t.radius *= 0.55;
     t.def.dmg *= 0.5; if (t.def.speed) t.def.speed *= 0.75; t.hp = Math.ceil(t.hp * 0.75);
   }
@@ -370,7 +373,7 @@ export function initHeroes(api) {
     // turns into a giant anvil and falls
     air: { pose: 'airdive', vx: 0, vy: -21,
       tick: (p) => {
-        if (!p.ride) { p.ride = anvil(); scene.add(p.ride); p.rideHid = true; p.hidden = true; p.invuln = Math.max(p.invuln, 0.6); sfx('clang'); }
+        if (!p.ride) { p.ride = ride(p, anvil()); p.rideHid = true; p.hidden = true; p.invuln = Math.max(p.invuln, 0.6); sfx('clang'); }
         p.ride.position.set(p.x, p.y, p.z);
       },
       land: (p) => {
@@ -409,7 +412,7 @@ export function initHeroes(api) {
       flash(p.x + p.face * L, p.y + 1.35, p.z, GOLD, 3.4, { life: 0.18 }); flash(p.x + p.face * L, p.y + 1.35, p.z, 0xffffff, 2.4, { tex: 'ring', life: 0.25, grow: 2 });
       shake(0.4); sfx('clang'); sfx('boom');
     });
-    scene.add(arms); place();
+    ride(p, arms); place();
     p.actTick = place;
     p.actEnd = () => scene.remove(arms);
   };
@@ -429,7 +432,7 @@ export function initHeroes(api) {
       top.add(g);
       return { g, arm, end, a0: (j * Math.PI * 2) / 3 };
     });
-    tank.add(top); tank.position.set(p.x, 0, p.z); scene.add(tank);
+    tank.add(top); tank.position.set(p.x, 0, p.z); ride(p, tank);
     burst(p.x, 1, p.z, RED, 12, 5, 0.16); sfx('clang');
     p.actTick = (dt) => {
       top.rotation.y += dt * 2.3;
@@ -767,7 +770,7 @@ export function initHeroes(api) {
   MOVES.bubble = {
     // rides a bubble down; it pops when it lands
     air: { pose: 'air', vx: 3, vy: -8,
-      tick: (p) => { if (!p.ride) { p.ride = glass(0.85, 0x7fd8ff, 0.45); scene.add(p.ride); sfx('bubble'); } p.vy = Math.max(p.vy, -9); p.ride.position.set(p.x, p.y - 0.55, p.z); if (Math.random() < 0.3) bubbles(p.x, p.y, p.z, 1); },
+      tick: (p) => { if (!p.ride) { p.ride = ride(p, glass(0.85, 0x7fd8ff, 0.45)); sfx('bubble'); } p.vy = Math.max(p.vy, -9); p.ride.position.set(p.x, p.y - 0.55, p.z); if (Math.random() < 0.3) bubbles(p.x, p.y, p.z, 1); },
       land: (p) => { areaHit(p, 2.6, { dmg: 16 * p.def.power, knock: 6, down: true }); splash(p.x, 0.4, p.z, 16); bubbles(p.x, 0.6, p.z, 8, 3); groundRing(p.x, p.z, PALE, 4.4, 0.4); sfx('splash'); shake(0.25); } },
     // surfs forward on a rolling bubble
     run: { dur: 0.58, pose: 'dash', lunge: 11, lungeFor: 0.42, sweep: [0.05, 0.44], dmg: 12, knock: 6, down: true, tick: (p) => { if (p.st < 0.42) { bubbles(p.x - p.face * 0.4, 0.4, p.z, 1); if (Math.random() < 0.4) part(p.x - p.face * 0.3, 0.1, p.z + rand(-0.3, 0.3), PALE, -p.face * rand(1, 3), rand(1, 3), 0, 0.08, 0.3, true); } } },
@@ -820,7 +823,7 @@ export function initHeroes(api) {
     p.pose = 'charge'; p.invuln = 2.7; p.hidden = true;
     const mon = bubbleMonster(), dir = p.face, seen = new Set(), x0 = G.camX - dir * (VIEW + 3.5), x1 = G.camX + dir * (VIEW + 3.5);
     mon.rotation.y = dir > 0 ? 0 : Math.PI;
-    scene.add(mon);
+    ride(p, mon);
     p.actTick = () => {
       const k = clamp(p.st / 2.2, 0, 1), x = lerp(x0, x1, k);
       mon.position.set(x, 2.3 + Math.sin(p.st * 9) * 0.2, 0.2); mon.scale.set(1 + Math.sin(p.st * 11) * 0.05, 1 - Math.sin(p.st * 11) * 0.05, 1);
@@ -859,7 +862,7 @@ export function initHeroes(api) {
   MOVES.unova = {
     // rides a magenta monster down out of the sky
     air: { pose: 'air', vx: 2, vy: -14,
-      tick: (p) => { if (!p.ride) { p.ride = fuzzball(); scene.add(p.ride); sparkle(p.x, p.y, p.z, MAG, 8); sfx('special'); } p.ride.position.set(p.x, p.y - 1.5, p.z); p.ride.rotation.y = p.face > 0 ? 0 : Math.PI; },
+      tick: (p) => { if (!p.ride) { p.ride = ride(p, fuzzball()); sparkle(p.x, p.y, p.z, MAG, 8); sfx('special'); } p.ride.position.set(p.x, p.y - 1.5, p.z); p.ride.rotation.y = p.face > 0 ? 0 : Math.PI; },
       land: (p) => {
         areaHit(p, 2.8, { dmg: 17 * p.def.power, knock: 7, down: true });
         groundRing(p.x, p.z, MAG, 4.8, 0.45); dust(p.x, p.z, 8); shake(0.4); sfx('boom');

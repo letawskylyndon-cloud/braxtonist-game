@@ -45,6 +45,21 @@
   #p2 .tagline .small { white-space: nowrap; }
   #p2name { color: var(--hero2, #fff); text-shadow: .12em .12em 0 #000, -.08em -.08em 0 #000, .08em -.08em 0 #000, -.08em .08em 0 #000; }
   .plate.down { filter: grayscale(1) brightness(.6); }
+  /* versus: player 1's plate moves to the top left and player 2's to the top right, each with its own power bar */
+  #pw2wrap { display: none; width: 78%; align-self: flex-end; }
+  #pw2 { height: calc(var(--px) * 5); background: #0a1428; }
+  #pw2 > i { background: linear-gradient(#bff3ff, #35c8ff 35%, #1a6fe0); }
+  #pw2.max > i { background: linear-gradient(#fff, var(--hero2) 45%, #fff); animation: flick .18s steps(2) infinite; }
+  body[data-vs] #pw2wrap { display: block; }
+  body[data-vs] #me { left: 2%; right: auto; flex-direction: row-reverse; text-align: left; }
+  body[data-vs] #me .bar > i, body[data-vs] #me .bar > u { inset: 0 auto 0 0; }
+  body[data-vs] #me .tagline { flex-direction: row-reverse; }
+  body[data-vs] #pwwrap { align-self: flex-start; }
+  body[data-vs] #p2 { top: 3%; bottom: auto; width: 39%; }
+  body[data-vs] #p2 .face > .pic { width: calc(var(--px) * 40); height: calc(var(--px) * 40); }
+  body[data-vs] #score, body[data-vs] #coins, body[data-vs] #info, body[data-vs] #lives { display: none; }
+  #vsbtn { position: absolute; left: 44%; top: 12%; font-size: .8em; background: linear-gradient(#ff5a5a, #c01818 55%, #6a0c0c); }
+  #vsbtn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
   #coopbtn { position: absolute; left: 30%; top: 12%; font-size: .8em; background: linear-gradient(#4a4f66, #2a2d44); }
   #coopbtn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
   #coopkeys { position: absolute; left: 3%; top: 19%; line-height: 1.8; }
@@ -329,6 +344,7 @@
     <div id="p2" class="plate hide">
       <div class="col">
         <div class="metal"><div class="bar"><u id="hp2ghost"></u><i id="hp2fill"></i><s></s></div></div>
+        <div class="metal" id="pw2wrap"><div class="bar" id="pw2"><i id="pw2fill"></i></div></div>
         <div class="tagline"><span class="small">PLAYER 2</span><span class="name" id="p2name"></span></div>
       </div>
       <div class="face metal"><div id="p2face" class="pic"></div></div>
@@ -370,6 +386,7 @@
     <div class="heading ink" id="selhead">CHOOSE YOUR HERO</div>
     <button class="btn keysonly" id="coopbtn">1 PLAYER</button>
     <button class="btn" id="netbtn">PLAY ONLINE</button>
+    <button class="btn" id="vsbtn">VERSUS</button>
     <div class="small ink hide" id="coopkeys">P1: WASD MOVE, F HIT, G JUMP, R SPECIAL, T SUPER<br>P2: ARROWS MOVE, K HIT, L JUMP, I SPECIAL, O SUPER<br>OR A CONTROLLER EACH</div>
     <div id="spanel" class="metal"><div class="panel">
       <div class="head"><div class="face metal"><div id="cface" class="pic"></div></div><div><div id="cname"></div><div class="small" id="creal"></div></div></div>

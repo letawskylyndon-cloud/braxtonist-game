@@ -7,6 +7,7 @@ import { makeSharkRobot, SIZE as ROBOT } from './robot.js';
 import { paintLogo, portrait, snapshot } from './ui.js';
 import { initPets, petPose } from './pets.js';
 import { buildWorld } from './world.js';
+import { buildRing } from './ring.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
@@ -70,7 +71,7 @@ const CAST = new THREE.MeshBasicMaterial({
   color: 0x05030c, transparent: true, opacity: 0.42, depthWrite: false, fog: false,
   stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp,
 });
-const castM = new THREE.Matrix4();
+const castM = new THREE.Matrix4(), castUp = new THREE.Matrix4();
 function setShadowDir([x, y, z]) {
   const h = 0.035, kx = -x / y, kz = -z / y;      // the light shines from (x, y, z) toward the ground
   castM.set(1, -kx, 0, kx * h, 0, 0, 0, h, 0, -kz, 1, kz * h, 0, 0, 0, 1);
@@ -82,10 +83,70 @@ const G = {
   fighters: [], shots: [], strikes: [], waves: [], parts: [], pickups: [], emitters: [], rides: [], lamps: [], cine: null, clearZoom: 0, slowT: 0, white: 0,
   world: null, level: null, player: null, camX: 8, arenaIdx: 0, arena: null, boss: null, finale: null,
   minX: 0, maxX: 0, hzT: 5, hzN: 0, bannerT: 0, clearT: 0, menu: null, story: null, levelStartScore: 0,
+  vs: null, side: 0, lift: 0,
 };
+
+// ---------------------------------------------------------------- versus: whose side, and whose floor
+// Every move in the game was written for one team of heroes against 'enemy' fighters on a floor at height 0.
+// A versus fight keeps all of that code as it is, by running each piece of it from its owner's point of view:
+//   G.side  whose code is running. A fighter's `team` reads 'player' if it is on that side and 'enemy' if not, and
+//           G.power is that side's own super meter.
+//   G.lift  the height of the floor that code stands on (0, or the top of a platform). A fighter's `y` reads as the
+//           height above that floor, and every effect the code makes is raised by it.
+// Shots, strikes, waves and timed effects remember the side and floor they were made on and run there later.
+{
+  let power = 0;
+  Object.defineProperty(G, 'power', {
+    get: () => (G.vs ? (G.players[G.side] ? G.players[G.side].power : 0) : power),
+    set: (v) => { if (!G.vs) power = v; else if (G.players[G.side]) G.players[G.side].power = v; },
+  });
+}
+const stamp = (o) => { if (G.vs) { o.fs = G.side; o.fl = G.lift; } return o; };       // made here...
+const enter = (o) => { if (G.vs) { G.side = o.fs ?? 0; G.lift = o.fl ?? 0; } };      // ...and run from here
+const standOn = (f) => { if (G.vs) { G.side = f.side; G.lift = f.base; } };            // a fighter's own side and floor
+const leave = () => { G.side = 0; G.lift = 0; };
+const VS_HURT = 0.5;            // heroes hit far harder than the crooks they were built to fight: against each other, every hit is halved
+// a fighter in a versus fight: on one side or the other, and standing at its own height
+function vsFighter(f, team) {
+  let alt = G.lift;             // its true height above the arena floor
+  f.side = team === 'player' ? G.side : 1 - G.side;
+  f.base = G.lift;              // the height of the floor it is standing on, or falling towards
+  f.power = 0;
+  Object.defineProperty(f, 'y', { get: () => alt - G.lift, set: (v) => { alt = v + G.lift; } });
+  Object.defineProperty(f, 'team', { get: () => (f.side === G.side ? 'player' : 'enemy'), set() {} });
+  f.alt = () => alt;
+}
+// the floor under a point: the highest platform top at or just above its height, or the arena floor
+function floorAt(x, z, alt) {
+  let h = 0;
+  for (const pl of G.world.platforms) if (pl.y > h && alt >= pl.y - 0.06 && Math.abs(x - pl.x) <= pl.hw && Math.abs(z - pl.z) <= pl.hd) h = pl.y;
+  return h;
+}
+// a fighter steps off a platform, drops through one, or rises past one: its floor changes and its true height does not
+function vsFloor(f, dt) {
+  if (f.dropT > 0) f.dropT -= dt;
+  const alt = f.alt(), fl = f.dropT > 0 ? 0 : floorAt(f.x, f.z, alt);
+  if (fl !== f.base) { f.base = fl; G.lift = fl; }
+}
+// a list of timed effects that remembers where each one was made
+const emitList = () => { const a = []; a.push = (...es) => Array.prototype.push.apply(a, es.map(stamp)); return a; };
+function runEmitters(dt) {
+  for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; enter(e); e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+  if (G.vs) leave();
+}
+// hero moves put their own props into the scene through this, so that on a platform they are raised with the hero
+const lifted = {
+  add(...ms) { for (const m of ms) { if (G.vs) { const h = new THREE.Group(); h.position.y = G.lift; h.add(m); m.userData.holder = h; scene.add(h); } else scene.add(m); } },
+  remove(...ms) { for (const m of ms) { const h = m.userData.holder; if (h) { scene.remove(h); h.remove(m); m.userData.holder = null; } else scene.remove(m); } },
+  // something a hero rides in or carries during a move follows them if they leave a platform, or land on one, part-way through
+  ride(p, m) { if (G.vs) (p.rides ||= new Set()).add(m); },
+};
+function vsRides(p) {
+  if (p.rides) for (const m of p.rides) { const h = m.userData.holder; if (h) h.position.y = p.base; else p.rides.delete(m); }
+}
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); }, tide: () => showCards('THE END', tideCards(), () => { buildTitle(); setMode('title'); }) };      // handles for the test scripts
+G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), state: (...a) => setState(...a), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); }, tide: () => showCards('THE END', tideCards(), () => { buildTitle(); setMode('title'); }) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -237,6 +298,10 @@ function hint(key) {
 function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 // two heroes: two players on this device, or a friend playing online as player 2
 const duo = () => save.coop || net.p2;
+// versus (the heroes fight each other on the rooftop ring) is switched on from the hero screen; both players pick there too
+function toggleVs() { G.vsOn = !G.vsOn; G.pickP = 0; sfx('ui'); showSelect(); }
+const KEYS_HINT = $('coopkeys').innerHTML;
+const two = () => duo() || !!G.vsOn;
 
 // ---- online play (see net.js). The host's game carries on as it always does, with the friend as player 2;
 // the friend's device only shows the host's game and sends its button presses.
@@ -400,6 +465,7 @@ function showPause() {
 function pauseDo(k) {
   sfx('ui');
   if (k === 'resume') setMode('play');
+  else if (k === 'restart' && G.vs) loadVersus();
   else if (k === 'restart') { G.score = G.levelStartScore; G.lives = startLives(); G.power = 0; loadLevel(G.levelIdx); }
   else if (k === 'help') showHelp(() => setMode('pause'));
   else if (k === 'settings') openOpts(() => setMode('pause'));
@@ -448,6 +514,7 @@ function wireMenus() {
   $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); });
   $('pbuy').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') buyPet(); });
   $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
+  $('vsbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleVs(); });
   // online play: the button on the hero screen, the panel's buttons and its room code box
   $('netbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') openNet(); });
   document.querySelectorAll('[data-net]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); netDo(el.dataset.net); }));
@@ -470,8 +537,9 @@ function clearScene() { while (scene.children.length) scene.remove(scene.childre
 function emptyStage() {
   clearScene();
   if (camera.view) camera.clearViewOffset();
-  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
+  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
   G.player = null; G.players = []; G.finale = null; G.arena = null; G.boss = null; G.cine = null; G.world = null; G.lamps = []; G.shake = 0;
+  G.vs = null; leave(); delete document.body.dataset.vs;
 }
 // a stage's scenery with nobody in it
 function stageSet(i) {
@@ -539,10 +607,13 @@ function buildSelect() {
 const picking = () => (G.pickP ? G.charIdx2 : G.charIdx);
 function showSelect() {
   const c = CHARACTERS[picking()], col = RING[c.id];
-  $('selhead').textContent = duo() ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
+  $('selhead').textContent = G.vsOn ? `VERSUS: PLAYER ${G.pickP ? 2 : 1}'S HERO` : duo() ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
   $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
-  $('coopbtn').classList.toggle('hide', net.p2);                       // the second player is the friend online
-  $('coopkeys').classList.toggle('hide', !save.coop || net.p2);
+  $('coopbtn').classList.toggle('hide', net.p2 || !!G.vsOn);           // the second player is the friend online; a versus fight is always two
+  $('vsbtn').textContent = G.vsOn ? 'VERSUS: ON' : 'VERSUS'; $('vsbtn').classList.toggle('on', !!G.vsOn);
+  $('coopkeys').classList.toggle('hide', !(save.coop || G.vsOn) || net.p2);
+  // on a touch screen there is one set of buttons: until the computer opponent is in, player 2 needs a controller
+  $('coopkeys').innerHTML = G.vsOn && matchMedia('(pointer: coarse)').matches ? 'PLAYER 2 NEEDS A CONTROLLER FOR NOW:<br>WITHOUT ONE THEY JUST STAND THERE.' : KEYS_HINT;
   $('netbtn').textContent = net.p2 ? 'ONLINE: 2 PLAYERS' : net.role === 'host' && net.state === 'waiting' ? `ROOM ${net.code}: WAITING` : 'PLAY ONLINE';
   $('netbtn').classList.toggle('on', net.p2);
   $('stage').style.setProperty('--hero', css(col));
@@ -1007,7 +1078,7 @@ function updateMenu(dt) {
     let t = m.selT % SHOW_T, pose = 'idle', p = 0;
     for (const [n, d] of SHOW) { if (t < d) { pose = n; p = t / d; break; } t -= d; }
     m.peds.forEach((q, i) => {
-      const f = q.f, sel = i === picking(), taken = duo() && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
+      const f = q.f, sel = i === picking(), taken = two() && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
       f.fwd += ((sel || taken ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
       f.z = f.fwd * 1.5; f.y = 0.3 * (1 - f.fwd) + Math.sin(f.fwd * Math.PI) * 0.3;
       f.pose = sel && q.open && f.fwd > 0.9 ? pose : 'idle'; f.st = sel && q.open ? p : 0; f.bladeOn = sel && q.open && pose !== 'idle';
@@ -1050,7 +1121,7 @@ function updateMenu(dt) {
   camera.updateProjectionMatrix();
   if (W) { W.camX = G.camX; W.update(dt); updateLamps(); }
   updateParts(dt);
-  for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+  runEmitters(dt);
   for (const f of G.fighters) { f.anim += dt; syncFighter(f); }
 }
 
@@ -1058,9 +1129,9 @@ function updateMenu(dt) {
 function loadLevel(i) {
   clearScene();
   if (camera.view) camera.clearViewOffset();
-  G.menu = null;
+  G.menu = null; G.vs = null; leave(); delete document.body.dataset.vs;
   G.levelIdx = i; G.level = LEVELS[i];
-  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = []; G.rides = [];
+  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
   G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious');
   G.world = buildWorld(scene, G.level);
   setShadowDir(G.world.sunOff); CAST.opacity = 0.42;
@@ -1180,10 +1251,10 @@ function boneSpikes(x, z, r, n) {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, m = P(0.01, 0.13, 1.2, 0xe8e4d0, x + Math.cos(a) * r, -0.7, z + Math.sin(a) * r * 0.75, 4);
     m.rotation.z = -Math.cos(a) * 0.35; m.rotation.x = Math.sin(a) * 0.35;
-    scene.add(m); spikes.push(m);
+    lifted.add(m); spikes.push(m);
   }
   let t = 0;
-  G.emitters.push({ life: 0.7, tick(dt) { t += dt; const y = t < 0.12 ? -0.7 + (t / 0.12) * 1.2 : t < 0.45 ? 0.5 : 0.5 - ((t - 0.45) / 0.25) * 1.4; for (const m of spikes) m.position.y = y; if (t >= 0.69) for (const m of spikes) scene.remove(m); } });
+  G.emitters.push({ life: 0.7, tick(dt) { t += dt; const y = t < 0.12 ? -0.7 + (t / 0.12) * 1.2 : t < 0.45 ? 0.5 : 0.5 - ((t - 0.45) / 0.25) * 1.4; for (const m of spikes) m.position.y = y; if (t >= 0.69) for (const m of spikes) lifted.remove(m); } });
 }
 
 // nearest enemy in front of the hero
@@ -1193,6 +1264,7 @@ function foeAhead(p, range, zr = 1.4) {
     if (t.team !== 'enemy' || !isTarget(t) || t.entering) continue;
     const dx = (t.x - p.x) * p.face;
     if (dx < 0.2 || dx > range || Math.abs(t.z - p.z) > zr) continue;
+    if (G.vs && Math.abs(t.y - p.y) > 1.7) continue;                  // versus: not someone on another floor
     if (dx < bd) { bd = dx; best = t; }
   }
   return best;
@@ -1381,6 +1453,7 @@ function spawnFighter(def, team, x, z) {
     alive: true, hitDone: false, scale, radius: 0.32 * scale * (def.look.wide || 1), boss: !!def.boss,
     anim: rand(0, 10), zOff: rand(-0.3, 0.3), groundT: 0, pose: 'idle', stagger: 0,
   };
+  if (G.vs) vsFighter(f, team);
   scene.add(rig.root); scene.add(shadow);
   f.casts = rig.meshes.filter((m) => m.castShadow).map((src) => {
     const sm = new THREE.Mesh(src.geometry, CAST);
@@ -1446,7 +1519,7 @@ function setState(f, s, dur = 0) {
 
 const isTarget = (f) => f.alive && !f.safe && f.state !== 'dead' && f.state !== 'flyoff' && (f.state !== 'reboard' || f.catchable) && f.state !== 'rise';
 const foesAlive = () => G.fighters.some((f) => f.team === 'enemy' && f.alive);
-const addPower = (v) => { G.power = clamp(G.power + v * (v > 0 && buff('lucky') ? 1.25 : 1) * (v > 0 && prize('core') ? 1.4 : 1), 0, 100); };
+const addPower = (v) => { G.power = clamp(G.power + v * (G.vs ? 1 : (v > 0 && buff('lucky') ? 1.25 : 1) * (v > 0 && prize('core') ? 1.4 : 1)), 0, 100); };
 
 function nearestFoe(f) {
   let best = null, bd = 1e9;
@@ -1461,13 +1534,13 @@ function nearestFoe(f) {
 function vanish(t, dirx = 1) {
   if (!t.alive) return;
   kill(t, dirx);
-  removeFighter(t);
+  if (!t.isPlayer) removeFighter(t);
 }
 
 function kill(t, dirx) {
   t.hp = 0; t.move = null;
   if (G.tale) storyKill(t);
-  if (t.team === 'enemy') {
+  if (t.team === 'enemy' && !G.vs) {
     G.score += t.def.score || 0;
     if (!t.boss && Math.random() < (rare('feast') ? 0.4 : prize('gold') ? 0.2 : 0.1)) dropPickup('food', t.x, t.z);
     else if (STORY && !t.boss && !t.gold && Math.random() < 0.14) dropPickup('gold', t.x, t.z);      // story test build: now and then they drop a coin for the pet shop
@@ -1478,6 +1551,7 @@ function kill(t, dirx) {
   if (t.def.reboard) { setState(t, 'reboard'); t.vx = t.vz = t.kx = 0; return; }
   setState(t, 'dead');
   t.kx = dirx * 6; t.vy = 6.5; t.y = Math.max(t.y, 0.01);
+  if (G.vs && t.isPlayer) { banner('K.O.!', '', 1.2); G.slowT = 0.5; G.shake = Math.max(G.shake, 0.4); sfx('boom'); }
   if (t.boss) {
     if (G.world.engine && t === G.boss && G.arena && G.arena.type === 'boss') G.world.engine.on = 0;      // stage 6: the Tide Engine runs down
     G.hitstop = 0.3; G.shake = 0.6; G.slowT = 1.1; G.white = 1; sfx('boom');
@@ -1497,6 +1571,14 @@ function kill(t, dirx) {
 
 const METAL = ['robot', 'gorilla', 'croc', 'crocboss', 'shark', 'nick', 'prober'];        // these ring when hit
 function damage(t, dmg, dirx, o = {}) {
+  if (!G.vs) return hurt(t, dmg, dirx, o);
+  // versus: what happens to whoever is hit (thrown up off the floor, laid out on it) happens on their own floor
+  if (t.y < -1.2) return false;          // nothing done up on a platform reaches whoever is standing on the roof under it
+  const lift = G.lift;
+  G.lift = t.base;
+  try { return hurt(t, dmg * (t.isPlayer ? VS_HURT : 1), dirx, o); } finally { G.lift = lift; }
+}
+function hurt(t, dmg, dirx, o) {
   if (!isTarget(t) || t.invuln > 0) return false;
   if (t.state === 'down' && t.y <= 0) return false;
   if (t.state === 'held') return false;                 // being held is the attack: nobody else gets a free hit
@@ -1505,14 +1587,14 @@ function damage(t, dmg, dirx, o = {}) {
     if (t.catchable) { sharkCaught(t); return true; }
     if (t.isPlayer) G.tale.by = o.by || null;
   }
-  if (t.isPlayer) dmg *= rules().hurt * (buff('fur') ? 0.88 : 1);
+  if (t.isPlayer && !G.vs) dmg *= rules().hurt * (buff('fur') ? 0.88 : 1);
   if (t.fuse !== undefined) { o = { ...o, down: true, knock: 9, launch: 7 }; dmg = Math.min(dmg, t.hp - 1); }      // it is going to blow anyway: knock it clear
   t.hp -= dmg; t.flashT = 0.1;
   if (t.isPlayer) { G.hits++; G.comboT = 0; } else if (t.team === 'enemy') { G.combo = (G.comboT > 0 ? G.combo : 0) + 1; G.comboT = 2.2; G.comboMax = Math.max(G.comboMax, G.combo); if (!t.boss) showFoeBar(t); }
   spark(t.x, t.y + 1.1 * t.scale, t.z, dmg >= 14 || !!o.down, t.team === 'player' ? 0xff6a4a : 0xffe14a);
   t.hurtPose = Math.random() < 0.5 ? 'hurt' : 'hurt2';
   if (t.def.look.kind === 'robot') for (let i = 0; i < 5; i++) part(t.x, t.y + rand(0.8, 1.5), t.z, i % 2 ? 0xffe14a : 0x9fe0ff, rand(-5, 5), rand(1, 6), rand(-3, 3), 0.06, 0.35, true);
-  if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); addPower(4); sfx('hurt'); } else sfx(METAL.includes(t.def.look.kind) ? 'clang' : 'hit');
+  if (t.isPlayer) { G.shake = Math.max(G.shake, 0.18); const s = G.side; if (G.vs) G.side = t.side; addPower(4); G.side = s; sfx('hurt'); }       // being hit fills the meter of whoever was hit else sfx(METAL.includes(t.def.look.kind) ? 'clang' : 'hit');
   if (t.hp <= 0 && G.tale && storyDown(t)) return true;                        // story test build: some do not simply fall over
   if (t.hp <= 0 && willBlow(t)) { t.hp = 1; lightFuse(t); return true; }       // the finishing blow sets it off instead
   if (t.hp <= 0) { kill(t, dirx); return true; }
@@ -1583,7 +1665,7 @@ function meleeHit(a, o) {
 function areaHit(a, r, o) {
   let any = false; o.by = a;
   for (const t of G.fighters) {
-    if (t.team === a.team || !isTarget(t) || Math.hypot(t.x - a.x, t.z - a.z) > r + t.radius || Math.abs(t.y - a.y) > 2.2) continue;
+    if (t.team === a.team || !isTarget(t) || Math.hypot(t.x - a.x, t.z - a.z) > r + t.radius || Math.abs(t.y - a.y) > (G.vs ? 1.6 : 2.2)) continue;      // (versus: a slam on the roof does not reach the platform over it)
     if (o.seen) { if (o.seen.has(t)) continue; o.seen.add(t); }
     if (damage(t, o.dmg, Math.sign(t.x - a.x) || a.face, o)) { any = true; if (a.isPlayer) addPower(o.dmg * 0.45 * a.def.gain); }
   }
@@ -1599,13 +1681,13 @@ function areaHit(a, r, o) {
 function burst(x, y, z, color, n = 6, speed = 4, size = 0.15, glow = false, grav = 1) {
   for (let i = 0; i < n; i++) {
     if (G.parts.length > 220) { const o = G.parts.shift(); scene.remove(o.mesh); }
-    const mesh = B(size, size, size, color, x, y, z, glow);
+    const mesh = B(size, size, size, color, x, y + G.lift, z, glow);
     scene.add(mesh);
-    G.parts.push({ mesh, vx: rand(-1, 1) * speed, vy: rand(0.2, 1) * speed, vz: rand(-1, 1) * speed * 0.6, life: rand(0.3, 0.6), max: 0.6, grav, size });
+    G.parts.push({ mesh, vx: rand(-1, 1) * speed, vy: rand(0.2, 1) * speed, vz: rand(-1, 1) * speed * 0.6, life: rand(0.3, 0.6), max: 0.6, grav, size, floor: G.lift });
   }
 }
 
-function fx(mesh, life) { scene.add(mesh); G.parts.push({ mesh, vx: 0, vy: 0, vz: 0, life, max: life, grav: 0, size: 0, fixed: true }); }
+function fx(mesh, life) { mesh.position.y += G.lift; scene.add(mesh); G.parts.push({ mesh, vx: 0, vy: 0, vz: 0, life, max: life, grav: 0, size: 0, fixed: true }); }
 
 // ---- painted effect sprites
 function canvasTex(draw) {
@@ -1651,7 +1733,7 @@ const roomForFx = () => { if (G.parts.length > (opt().gfx === 'low' ? 110 : 260)
 function flash(x, y, z, color, size, o = {}) {
   roomForFx();
   const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX[o.tex || 'star'], color, transparent: true, depthWrite: false, fog: false, blending: o.solid ? THREE.NormalBlending : THREE.AdditiveBlending, rotation: o.rot ?? rand(0, 6) }));
-  m.position.set(x, y, z); m.scale.set(size, size, 1);
+  m.position.set(x, y + G.lift, z); m.scale.set(size, size, 1);
   scene.add(m);
   const life = o.life || 0.16;
   G.parts.push({ mesh: m, sheet: true, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life, max: life, size, grow: o.grow ?? 1.2, op: o.op ?? 1, flip: o.flip || 1 });
@@ -1661,7 +1743,7 @@ function flash(x, y, z, color, size, o = {}) {
 function groundRing(x, z, color, size, life = 0.4) {
   roomForFx();
   const m = flatMesh(TEX.ring, color, 0.3);
-  m.position.set(x, 0.06, z);
+  m.position.set(x, 0.06 + G.lift, z);
   scene.add(m);
   G.parts.push({ mesh: m, sheet: true, vx: 0, vy: 0, vz: 0, life, max: life, size: 0.3, grow: size / 0.3, op: 1 });
 }
@@ -1669,9 +1751,9 @@ function groundRing(x, z, color, size, life = 0.4) {
 // one small chunk with its own velocity
 function part(x, y, z, color, vx, vy, vz, size = 0.12, life = 0.6, glow = false, grav = 1) {
   roomForFx();
-  const mesh = B(size, size, size, color, x, y, z, glow);
+  const mesh = B(size, size, size, color, x, y + G.lift, z, glow);
   scene.add(mesh);
-  G.parts.push({ mesh, vx, vy, vz, life, max: life, grav, size });
+  G.parts.push({ mesh, vx, vy, vz, life, max: life, grav, size, floor: G.lift });
 }
 
 function dust(x, z, n = 4) {
@@ -1704,7 +1786,7 @@ function steam(x, y, z, n = 4) {
 function decal(x, z, size, life = 5, color = 0x000000) {
   roomForFx();
   const m = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: TEX.soft, color, transparent: true, depthWrite: false, fog: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.04, z); m.renderOrder = 1;
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.04 + G.lift, z); m.renderOrder = 1;
   scene.add(m);
   G.parts.push({ mesh: m, sheet: true, vx: 0, vy: 0, vz: 0, life, max: life, size, grow: 0, op: 0.75 });
 }
@@ -1850,7 +1932,8 @@ function updateParts(dt) {
     }
     p.vy -= GRAV * 0.6 * p.grav * dt;
     p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
-    if (p.mesh.position.y < 0.05 && p.grav > 0) { p.mesh.position.y = 0.05; p.vy *= -0.3; p.vx *= 0.6; }
+    const floor = (p.floor || 0) + 0.05;
+    if (p.mesh.position.y < floor && p.grav > 0) { p.mesh.position.y = floor; p.vy *= -0.3; p.vx *= 0.6; }
     p.mesh.scale.setScalar(p.size * Math.min(1, p.life / 0.25));
   }
 }
@@ -1869,7 +1952,7 @@ function explosion(x, z, r, dmg, hurts, color = 0xff8822) {
 
 function hurtArea(s) {
   for (const f of G.fighters) {
-    if (!isTarget(f) || f.y > 1.6) continue;
+    if (!isTarget(f) || f.y > 1.6 || f.y < -1.2) continue;      // (lower than that: versus, on the floor under this platform)
     if (s.hurts === 'player' && f.team !== 'player') continue;
     if (s.hurts === 'enemy' && f.team !== 'enemy') continue;
     const dx = f.x - s.x;
@@ -1916,9 +1999,9 @@ const SHOTS = {
 function shoot(o) {
   const s = { vy: 0, vz: 0, r: 0.3, life: 3, grav: 0, pierce: 0, knock: 2, hit: new Set(), ...o };
   s.mesh = o.build ? o.build() : o.ball ? Ball(o.size[0] / 2, o.color, s.x, s.y, s.z, true) : B(...(o.size || [0.3, 0.3, 0.3]), o.color || 0xffffff, s.x, s.y, s.z, true);
-  s.mesh.position.set(s.x, s.y, s.z);
+  s.mesh.position.set(s.x, s.y + G.lift, s.z);
   scene.add(s.mesh);
-  G.shots.push(s);
+  G.shots.push(stamp(s));
   return s;
 }
 
@@ -1935,9 +2018,11 @@ function enemyShoot(f, kind, dmg, vz = 0) {
 function updateShots(dt) {
   for (let i = G.shots.length - 1; i >= 0; i--) {
     const s = G.shots[i];
+    enter(s);
     s.life -= dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     if (s.grav) s.vy -= GRAV * s.grav * dt;
+    if (G.vs && s.grav) { const fl = floorAt(s.x, s.z, s.y + G.lift); if (fl !== G.lift) { s.y += G.lift - fl; s.fl = G.lift = fl; } }      // thrown past the edge of a platform, or up onto one
     if (s.bounce && (s.z < G.world.zMin + 0.15 && s.vz < 0 || s.z > G.world.zMax - 0.15 && s.vz > 0)) {
       s.bounce--; s.vz = -s.vz; s.hit.clear();
       flash(s.x, s.y, s.z, 0xffffff, 1.1, { life: 0.12 }); burst(s.x, s.y, s.z, s.color, 5, 4, 0.1, true); sfx('zap');
@@ -1982,11 +2067,12 @@ function updateShots(dt) {
       scene.remove(s.mesh); G.shots.splice(i, 1); continue;
     }
     if (s.trail && Math.random() < 0.8) part(s.x + rand(-0.2, 0.2), s.y + rand(-0.2, 0.2), s.z + rand(-0.2, 0.2), s.trail, 0, rand(0, 1), 0, 0.08, 0.28, true, 0.5);
-    s.mesh.position.set(s.x, s.y, s.z);
+    s.mesh.position.set(s.x, s.y + G.lift, s.z);
     if (s.spin === 'roll') { for (const c of s.mesh.children) if (c.userData.ball) c.rotation.z -= dt * 10 * Math.sign(s.vx); s.mesh.rotation.y = Math.sin(s.life * 7) * 0.12; }
     else if (s.spin === 'flat') { s.mesh.rotation.y += dt * 14; s.mesh.rotation.z = Math.sin(s.life * 9) * 0.25; }
     else if (s.spin) { s.mesh.rotation.z += dt * 12; s.mesh.rotation.x += dt * 9; }
   }
+  if (G.vs) leave();
 }
 
 // ---------------------------------------------------------------- strikes (telegraphed area attacks + hazards)
@@ -2004,7 +2090,7 @@ function strike(o) {
     s.mark.position.set(s.x, 0.05, s.z);
   }
   s.mark.rotation.x = -Math.PI / 2;
-  scene.add(s.mark);
+  lifted.add(s.mark);
   switch (s.kind) {
     case 'fire': s.prop = Ball(0.45, 0xff8822, 0, 0, 0, true); break;
     case 'bomb': s.prop = Ball(0.4, 0x151515); break;
@@ -2037,14 +2123,15 @@ function strike(o) {
       break;
     }
   }
-  if (s.prop) scene.add(s.prop);
-  G.strikes.push(s);
+  if (s.prop) lifted.add(s.prop);
+  G.strikes.push(stamp(s));
   return s;
 }
 
 function updateStrikes(dt) {
   for (let i = G.strikes.length - 1; i >= 0; i--) {
     const s = G.strikes[i];
+    enter(s);
     s.t += dt;
     const p = clamp(s.t / s.delay, 0, 1);
     s.mark.material.uniforms.p.value = p; s.mark.material.uniforms.t.value = s.t;
@@ -2086,7 +2173,7 @@ function updateStrikes(dt) {
       G.shake = Math.max(G.shake, s.kind === 'slam' ? 0.4 : 0.15);
       hurtArea(s);
       if (s.burn) { s.dmg = s.burn; s.down = false; }                   // after it lands, the fire it leaves only singes
-      if (s.prop && !['tentacle', 'laser', 'beam'].includes(s.kind)) { scene.remove(s.prop); s.prop = null; }
+      if (s.prop && !['tentacle', 'laser', 'beam'].includes(s.kind)) { lifted.remove(s.prop); s.prop = null; }
     }
     if (s.done && s.t < s.delay + s.dur) {
       hurtArea(s);
@@ -2094,10 +2181,11 @@ function updateStrikes(dt) {
       if (s.kind === 'fire' || s.kind === 'bottle') { part(s.x + rand(-1, 1) * s.r * 0.7, 0.1, s.z + rand(-0.6, 0.6) * s.r, Math.random() < 0.5 ? 0xff7a1a : 0xffd23f, rand(-0.5, 0.5), rand(2, 5), 0, rand(0.1, 0.2), 0.4, true, 0); s.mark.material.uniforms.p.value = 1; }
     }
     if (s.t >= s.delay + Math.max(s.dur, s.linger || 0, s.kind === 'beam' ? 0.12 : 0)) {
-      scene.remove(s.mark); if (s.prop) scene.remove(s.prop);
+      lifted.remove(s.mark); if (s.prop) lifted.remove(s.prop);
       G.strikes.splice(i, 1);
     }
   }
+  if (G.vs) leave();
 }
 
 // moving wall of water: Fish's super and the beach tsunami
@@ -2122,18 +2210,19 @@ function addWave(x, dir, speed, dmg, hurts, color = 0x3fa9f5) {
   mesh.scale.x = dir;
   mesh.position.z = 0.3;
   scene.add(mesh);
-  G.waves.push({ x, dir, speed, dmg, hurts, mesh, hit: new Set() });
+  G.waves.push(stamp({ x, dir, speed, dmg, hurts, mesh, hit: new Set() }));
 }
 
 function updateWaves(dt) {
   for (let i = G.waves.length - 1; i >= 0; i--) {
     const w = G.waves[i];
+    enter(w);
     w.x += w.dir * w.speed * dt;
-    w.mesh.position.x = w.x; w.mesh.position.y = Math.sin(G.time * 14) * 0.06; w.mesh.scale.y = 1 + Math.sin(G.time * 9) * 0.05;
+    w.mesh.position.x = w.x; w.mesh.position.y = Math.sin(G.time * 14) * 0.06 + G.lift; w.mesh.scale.y = 1 + Math.sin(G.time * 9) * 0.05;
     if (Math.random() < 0.7) burst(w.x + w.dir * 0.9, 1.7, rand(-3.5, 3.8), 0xeaf7ff, 1, 2.5, 0.16, true);
     if (Math.random() < 0.4) splash(w.x + w.dir * 0.8, 0.2, rand(-3.5, 3.8), 2);
     for (const f of G.fighters) {
-      if (!isTarget(f) || w.hit.has(f) || f.y > 1.3 || Math.abs(f.x - w.x) > 0.9) continue;
+      if (!isTarget(f) || w.hit.has(f) || f.y > 1.3 || f.y < -1.2 || Math.abs(f.x - w.x) > 0.9) continue;
       if (w.hurts === 'enemy' && f.team !== 'enemy') continue;
       w.hit.add(f);
       damage(f, w.dmg, w.dir, { down: true, knock: 9 });
@@ -2141,6 +2230,7 @@ function updateWaves(dt) {
     if (w.hurts === 'enemy') for (const b of [...G.world.breakables]) if (Math.abs(b.x - w.x) < 0.8) hitBreakable(b, 3);
     if (Math.abs(w.x - G.camX) > 18) { scene.remove(w.mesh); G.waves.splice(i, 1); }
   }
+  if (G.vs) leave();
 }
 
 // ---------------------------------------------------------------- pickups
@@ -2232,14 +2322,14 @@ const SPECIAL = {
       sfx('shoot');
     });
     const ball = Ball(0.5, 0x7fd8ff, 0, 0, 0, true);
-    scene.add(ball);
+    lifted.add(ball);
     p.actTick = () => {
       const k = Math.min(1, p.st / 0.2);
       ball.visible = p.st < 0.2; ball.scale.setScalar(0.15 + k * 0.5);
       ball.position.set(p.x - p.face * 0.5, p.y + 1.4, p.z + 0.25);
       if (ball.visible) part(ball.position.x + rand(-0.5, 0.5), ball.position.y + rand(-0.5, 0.5), p.z + 0.25, 0xbfe9ff, 0, 0, 0, 0.07, 0.16, true, 0);
     };
-    p.actEnd = () => scene.remove(ball);
+    p.actEnd = () => lifted.remove(ball);
   },
   // Necro plants the staff and a skeleton climbs out of the ground
   necro(p) { act(p, 'special', 0.55, 0.25, () => { raiseSkeleton(p.x + p.face * 1.6, p.z + rand(-0.8, 0.8), 18); sfx('special'); }); },
@@ -2296,18 +2386,18 @@ const SUPER = {
   train(p) {
     setState(p, 'super', 1.5);
     p.pose = 'charge'; p.invuln = 1.9;
-    const train = makeTrain(); scene.add(train);
+    const train = makeTrain(); lifted.add(train); lifted.ride(p, train);
     const hit = new Set();
     p.rig.root.visible = false; p.hidden = true;
     p.actTick = () => {
       p.vx = p.face * 15;
-      train.position.set(p.x, 0, p.z); train.rotation.y = p.face > 0 ? 0 : Math.PI;
+      train.position.set(p.x, p.y, p.z); train.rotation.y = p.face > 0 ? 0 : Math.PI;
       if (Math.random() < 0.7) steam(p.x + p.face * 0.9, 3.0, p.z, 1);
       if (Math.random() < 0.5) dust(p.x - p.face * 1.2, p.z, 1);
       for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && !hit.has(t) && Math.abs(t.x - p.x) < 1.8 + t.radius && Math.abs(t.z - p.z) < 1.2) { hit.add(t); damage(t, 70, p.face, { down: true, knock: 11 }); G.shake = 0.2; }
       for (const b of [...G.world.breakables]) if (Math.abs(b.x - p.x) < 1.8 && Math.abs(b.z - p.z) < 1.3) hitBreakable(b, 9);
     };
-    p.actEnd = () => { scene.remove(train); p.hidden = false; p.rig.root.visible = true; };
+    p.actEnd = () => { lifted.remove(train); p.hidden = false; p.rig.root.visible = true; };
   },
   gundarax(p) {
     p.invuln = 1.5;
@@ -2355,7 +2445,7 @@ const SUPER = {
 // the eleven story-build heroes keep their moves in heroes.js; they are added to the same four tables as the first six
 const LIVE = {};
 {
-  const H = initHeroes({ G, scene, VIEW, rand, clamp, lerp, pick, part, burst, flash, groundRing, slash, steam, dust, splash, decal, geyser, fx, shoot, strike, addWave, explosion, hurtArea,
+  const H = initHeroes({ G, scene: lifted, VIEW, rand, clamp, lerp, pick, part, burst, flash, groundRing, slash, steam, dust, splash, decal, geyser, fx, shoot, strike, addWave, explosion, hurtArea,
     areaHit, meleeHit, damage, setState, act, isTarget, addPower, foeAhead, hitBreakable, spawnFighter, removeFighter, tintRig, vanish, sfx, banner });
   Object.assign(COMBOS, H.COMBOS); Object.assign(MOVES, H.MOVES); Object.assign(SPECIAL, H.SPECIAL); Object.assign(SUPER, H.SUPER); Object.assign(LIVE, H.LIVE);
 }
@@ -2375,6 +2465,10 @@ function updatePlayer(p, dt) {
     else for (const t of G.fighters) if (t.team === 'enemy' && isTarget(t) && !t.boss && Math.hypot(t.x - p.x, t.z - p.z) < 1.5 && t.state !== 'down') damage(t, 6, Math.sign(t.x - p.x) || 1, { down: true, knock: 6 });
   }
   const mx = input.x, mz = input.y;
+  if (G.vs && (p.state === 'idle' || p.state === 'walk')) {
+    if (p.base > 0 && mz > 0.5 && input.pressed('jump')) { p.dropT = 0.3; vsFloor(p, 0); sfx('jump'); }      // down + jump: drop through the platform
+    if (p.y > 0.05) { setState(p, 'air'); p.airAtk = false; p.jumps = 1; }                                    // that, or walked off its edge
+  }
   const free = p.state === 'idle' || p.state === 'walk';
   if (free || p.state === 'air') {
     p.vx = mx * c.speed; p.vz = mz * c.speed * 0.75;
@@ -2395,7 +2489,7 @@ function updatePlayer(p, dt) {
       const cost = c.id === 'motion' ? 20 : 25;
       if (G.power >= cost) { G.power -= cost; SPECIAL[c.id](p); sfx('sp_' + c.id); } else sfx('ui');
     } else if (input.pressed('super')) {
-      if (G.power >= 100) { G.power = 0; sfx('su_' + c.id); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); Pets.fire(p); } else sfx('ui');
+      if (G.power >= 100) { G.power = 0; sfx('su_' + c.id); banner(c.super.toUpperCase() + '!', '', 1); SUPER[c.id](p); if (!G.vs) Pets.fire(p); } else sfx('ui');
     }
   } else if (p.state === 'air') {
     if (c.fly) {
@@ -2473,7 +2567,8 @@ function updatePlayer(p, dt) {
     if (p.st >= p.dur) setState(p, 'idle');
   } else if (p.state === 'dead') {
     p.vx = p.vz = 0;
-    if (p.groundT > 1.3) {
+    if (G.vs) { if (p.groundT > 1.6) { p.hp = p.maxHp; p.invuln = 2; setState(p, 'getup', 0.3); } }      // versus, for now: back on their feet and on with the fight
+    else if (p.groundT > 1.3) {
       if (G.lives > 0) { G.lives--; p.hp = p.maxHp; p.invuln = 2.5; setState(p, 'getup', 0.3); banner('GET UP!', '', 1); }
       else if (G.players.some((q) => q !== p && !q.out && q.state !== 'dead')) {
         // out of lives, but a partner is still standing: sit this arena out
@@ -3757,6 +3852,7 @@ function updateMove(f, dt) {
 
 // ---------------------------------------------------------------- physics for everyone
 function physics(f, dt) {
+  if (G.vs) vsFloor(f, dt);
   f.st += dt; f.anim += dt;
   if (f.landT > 0) f.landT -= dt;
   if (f.invuln > 0) f.invuln -= dt;
@@ -4884,9 +4980,11 @@ function poseOf(f) {
 
 function syncFighter(f) {
   const r = f.rig.root;
+  const up = G.vs ? f.base : 0;          // versus: drawn on its own floor
+  standOn(f);
   if (f.isPlayer && LIVE[f.def.id]) LIVE[f.def.id](f, f.rig.tags);           // a hero whose body changes with its moves (grows, stretches, hides inside something)
   const rise = f.state === 'rise' ? -1.9 * (1 - f.st / f.dur) : 0;
-  r.position.set(f.x, f.y + rise - (f.sink || 0), f.z);
+  r.position.set(f.x, f.y + up + rise - (f.sink || 0), f.z);
   r.rotation.y = f.yaw ?? (f.face > 0 ? 0 : Math.PI);
   r.rotation.z = f.tumble || 0;
   if (f.tumble) { const h = 0.6 * f.scale; r.position.x += f.face * h * Math.sin(f.tumble); r.position.y += h * (1 - Math.cos(f.tumble)); }
@@ -4897,23 +4995,25 @@ function syncFighter(f) {
   r.visible = !f.hidden && !blink && !(f.state === 'dead' && f.groundT > 0.5 && Math.floor(G.time * 16) % 2 === 0);
   r.updateMatrixWorld(true);
   const showCast = r.visible && f.state !== 'rise' && f.y < 6 && !(f.sink > 0.05) && opt().gfx !== 'low';
-  for (const c of f.casts) { c.sm.visible = showCast; if (showCast) c.sm.matrix.multiplyMatrices(castM, c.src.matrixWorld); }
+  let cm = castM;
+  if (up) { const k = (0.035 + up) / 0.035, e = castUp.copy(castM).elements; e[12] *= k; e[13] *= k; e[14] *= k; cm = castUp; }      // on a platform, the shadow falls on the platform
+  for (const c of f.casts) { c.sm.visible = showCast; if (showCast) c.sm.matrix.multiplyMatrices(cm, c.src.matrixWorld); }
   const s = f.radius * 1.9 * Math.max(0.4, 1 - f.y * 0.12);
-  f.shadow.position.set(f.x, 0.03, f.z); f.shadow.scale.setScalar(s);
+  f.shadow.position.set(f.x, up + 0.03, f.z); f.shadow.scale.setScalar(s);
   f.shadow.visible = !f.hidden && f.state !== 'rise' && f.state !== 'flyoff' && f.y < 3 && !(f.sink > 0.05);
   if (f.ring) {
-    f.ring.position.set(f.x, 0.045, f.z); f.ring.rotation.z += 0.012;
+    f.ring.position.set(f.x, up + 0.045, f.z); f.ring.rotation.z += 0.012;
     f.ring.material.opacity = (0.55 + 0.2 * Math.sin(G.time * 3)) * Math.max(0, 1 - f.y * 0.5);
     f.ring.visible = f.state !== 'dead';
   }
   if (f.orbit) f.orbit.forEach((g, i) => {
     const a = G.time * 3 + i * Math.PI;
-    g.position.set(f.x + Math.cos(a) * 1.3 * f.scale, f.y + (0.2 + 1.3 * (f.orbitUp ?? 1)) * f.scale + Math.sin(G.time * 5 + i) * 0.1, f.z + Math.sin(a) * 0.8 * f.scale);
+    g.position.set(f.x + Math.cos(a) * 1.3 * f.scale, f.y + up + (0.2 + 1.3 * (f.orbitUp ?? 1)) * f.scale + Math.sin(G.time * 5 + i) * 0.1, f.z + Math.sin(a) * 0.8 * f.scale);
     g.rotation.y = -a; g.visible = !f.hidden && f.alive;
   });
   if (f.bar) {
     f.barT -= 1 / 60;
-    const on = f.barT > 0 && f.alive && f.state !== 'dead', k = clamp(f.hp / f.maxHp, 0, 1), w = 1.05, y = f.y + 2.2 * f.scale + (f.def.look.kind === 'crab' ? -0.5 : 0);
+    const on = f.barT > 0 && f.alive && f.state !== 'dead', k = clamp(f.hp / f.maxHp, 0, 1), w = 1.05, y = f.y + up + 2.2 * f.scale + (f.def.look.kind === 'crab' ? -0.5 : 0);
     f.bar.back.visible = f.bar.fill.visible = on;
     if (on) {
       f.bar.back.position.set(f.x, y, f.z); f.bar.back.scale.set(w + 0.07, 0.17, 1);
@@ -4930,6 +5030,7 @@ function syncFighter(f) {
     const k = !f.isPlayer ? 1 : G.power >= 100 ? 0.8 + 0.2 * Math.sin(G.time * 18) : 0.4 + 0.5 * (G.power / 100);
     for (const q of f.rig.pulse) q.mat.color.copy(q.base).multiplyScalar(k);
   }
+  if (G.vs) leave();
 }
 
 function updateLamps() {
@@ -4944,7 +5045,72 @@ function updateLamps() {
   });
 }
 
+// ---------------------------------------------------------------- versus: two heroes against each other on the rooftop ring
+function loadVersus() {
+  clearScene();
+  if (camera.view) camera.clearViewOffset();
+  G.menu = null;
+  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
+  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious'); $('boss').classList.add('hide');
+  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tale = null; G.rare = null; G.hitstop = 0; G.shake = 0;
+  G.level = { name: 'ROOFTOP RING', hazards: [] };
+  G.vs = { t: 0 }; leave();
+  const W = G.world = buildRing(scene);
+  setShadowDir(W.sunOff); CAST.opacity = 0.42;
+  W.fx = FXAPI;
+  G.lamps = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; });
+  G.camX = W.cx; G.minX = W.cx - VIEW; G.maxX = W.cx + VIEW;
+  // player 2 never got to pick (no second set of controls yet): the first unlocked hero that is not player 1's
+  const picks = [G.charIdx, G.charIdx2 ?? Math.max(0, CHARACTERS.findIndex((c, i) => i !== G.charIdx && heroOpen(c)))];
+  input.coop = true; input.online = net.p2;
+  G.players = [];
+  picks.forEach((ci, i) => {
+    G.side = i;
+    const q = spawnFighter({ ...CHARACTERS[ci] }, 'player', W.cx + (i ? 3.4 : -3.4), 0.4);
+    q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input; q.face = i ? -1 : 1;
+    q.combo = COMBOS[q.def.id] || COMBOS.base;
+    q.ring = flatMesh(TEX.rune, RING[q.def.id] || 0xffffff, 2.2);
+    scene.add(q.ring);
+    G.players.push(q);
+  });
+  leave();
+  const [p, p2] = G.players;
+  G.player = p;
+  document.body.dataset.vs = '1';
+  $('p2').classList.remove('hide'); $('p2').classList.remove('down'); $('me').classList.remove('down');
+  $('pname').textContent = p.def.name; $('stage').style.setProperty('--hero', css(RING[p.def.id]));
+  $('pface').style.backgroundImage = `url(${portrait(renderer, p.def.look, RING[p.def.id])})`;
+  $('p2name').textContent = p2.def.name; $('stage').style.setProperty('--hero2', css(RING[p2.def.id]));
+  $('p2face').style.backgroundImage = `url(${portrait(renderer, p2.def.look, RING[p2.def.id])})`;
+  G.score = 0; G.lives = 0; HUD.lives = 0; $('lives').textContent = '';
+  G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.hp2Ghost = 1; G.bossGhost = 1;
+  $('hint').classList.add('hide'); G.hintT = 0;
+  G.track = 'seafront';
+  setMode('play');
+  banner('VERSUS', `${p.def.name}  VS  ${p2.def.name}`, 2.2);
+  $('intro').classList.remove('go');
+}
+
+function updateVersus(dt) {
+  G.time += dt; G.vs.t += dt;
+  const W = G.world;
+  G.player = G.players[0];
+  if (G.hitstop > 0) { G.hitstop -= dt; return; }
+  for (const q of G.players) { standOn(q); vsRides(q); updatePlayer(q, dt); }
+  for (const f of [...G.fighters]) if (!f.isPlayer && f.alive) { standOn(f); updateAI(f, dt); }
+  for (const f of G.fighters) if (f.alive) { standOn(f); physics(f, dt); }
+  leave();
+  G.fighters = G.fighters.filter((f) => f.alive);
+  separate();
+  updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt);
+  runEmitters(dt);
+  leave();
+  W.camX = G.camX; W.heroX = G.player.x;
+  W.update(dt);
+}
+
 function updatePlay(dt) {
+  if (G.vs) { updateVersus(dt); return; }
   G.time += dt;
   if (G.mode === 'play') G.levelT += dt;
   const W = G.world, A = W.arenas, P = G.players, up = P.filter((q) => !q.out);
@@ -4961,7 +5127,7 @@ function updatePlay(dt) {
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
   if (G.anger) {
     updateAnger(dt); updateParts(dt);
-    for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+    runEmitters(dt);
     W.camX = G.camX; W.heroX = p.x; W.update(dt);
     return;
   }
@@ -4973,7 +5139,7 @@ function updatePlay(dt) {
   separate();
   Pets.update(dt); updateRare(dt); if (G.tale) updateStory(dt);
   updateShots(dt); updateStrikes(dt); updateWaves(dt); updatePickups(dt); updateParts(dt); updateRides(dt);
-  for (let i = G.emitters.length - 1; i >= 0; i--) { const e = G.emitters[i]; e.life -= dt; e.tick(dt); if (e.life <= 0) G.emitters.splice(i, 1); }
+  runEmitters(dt);
   if (G.mode === 'play') { updateArenas(dt); updateFinale(dt); updateHazards(dt); }
   W.camX = G.camX; W.heroX = G.player.x;
   if (buff('nap') && isTarget(p) && G.mode === 'play') p.hp = Math.min(p.maxHp, p.hp + dt * 0.7);           // the cat's nap rubs off
@@ -4998,6 +5164,7 @@ function updateHud() {
     G.hp2Ghost = h2 >= G.hp2Ghost ? h2 : Math.max(h2, G.hp2Ghost - 0.006);
     $('hp2fill').style.width = h2 * 100 + '%'; $('hp2ghost').style.width = G.hp2Ghost * 100 + '%';
     $('p2').classList.toggle('down', !!p2.out); $('me').classList.toggle('down', !!p.out);
+    if (G.vs) { $('pw2fill').style.width = p2.power + '%'; $('pw2').classList.toggle('max', p2.power >= 100); }      // versus: each hero has their own power
   }
   // the white part of a bar is the health just lost; it drains away a moment after the hit
   G.hpGhost = hp >= G.hpGhost ? hp : Math.max(hp, G.hpGhost - 0.006);
@@ -5056,11 +5223,13 @@ function frame(now) {
       const side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), n = CHARACTERS.length;
       if (side) { if (G.pickP) G.charIdx2 = (G.charIdx2 + side + n) % n; else G.charIdx = (G.charIdx + side + n) % n; sfx('ui'); showSelect(); }
       if (input.pressed('special')) toggleCoop();
+      if (input.pressed('super')) toggleVs();
       if (input.pressed('pause') && G.pickP) { G.pickP = 0; sfx('ui'); showSelect(); }
       else if (input.any() && !heroOpen(CHARACTERS[picking()])) { sfx('warn'); $('clock').classList.remove('pulse'); void $('clock').offsetWidth; $('clock').classList.add('pulse'); }      // locked: nothing happens
       else if (input.any()) {
         sfx('pick');
-        if (duo() && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
+        if (two() && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
+        else if (G.vsOn) loadVersus();
         else openPet();
       }
       break;
@@ -5179,6 +5348,10 @@ if (q.has('char')) G.charIdx = clamp(+q.get('char') || 0, 0, CHARACTERS.length -
 if (STORY && q.has('secret')) startSecret();                 // testing: plays the secret path's pictures straight away
 else if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Card preview: ' + q.get('card')] }], () => { buildTitle(); setMode('title'); });
 else if (q.has('select')) { buildSelect(); setMode('select'); }
+else if (q.has('versus')) {            // testing: ?versus&char=0&char2=3 goes straight to a versus fight
+  if (q.has('char2')) G.charIdx2 = clamp(+q.get('char2') || 0, 0, CHARACTERS.length - 1);
+  loadVersus();
+}
 else if (q.has('level')) {
   loadLevel(clamp((+q.get('level') || 1) - 1, 0, LEVELS.length - 1));
   if (q.has('arena')) {
