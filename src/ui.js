@@ -14,17 +14,34 @@ const GLYPHS = {
   N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
   I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
   S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  G: ['01111', '10000', '10000', '10111', '10001', '10001', '01111'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
 };
 const RAMP = ['#fffbe0', '#fff3a0', '#ffe14a', '#ffc21f', '#ff9a1a', '#f0641a', '#c8321a'];
 
-export function paintLogo(canvas, word = 'BRAXTONIST') {
-  const C = 7, GAP = 5, SH = 2, EX = 5, PAD = 6;
+// `word` is the big gold lettering; `tag` is a small neon word above its first letters ("THE")
+export function paintLogo(canvas, word = 'FISH FIGHT', tag = 'THE') {
+  const C = 7, GAP = 6, SH = 2, EX = 6, GW = 6, TC = 3, PAD = 6, TOP = tag ? 7 * TC + 9 : 0, Y0 = PAD + TOP;
   const cols = [];                                       // every filled cell as [x, y, row]
-  word.split('').forEach((ch, i) => {
-    GLYPHS[ch].forEach((line, r) => { for (let c = 0; c < 5; c++) if (line[c] === '1') cols.push([PAD + i * (5 * C + GAP) + c * C + (6 - r) * SH, PAD + r * C, r]); });
+  let x0 = PAD;
+  word.split('').forEach((ch) => {
+    if (ch === ' ') { x0 += 3 * C + GAP; return; }
+    // each letter is thickened one cell to the right, so every stroke is two cells wide
+    GLYPHS[ch].forEach((line, r) => { for (let c = 0; c < GW; c++) if (line[c] === '1' || line[c - 1] === '1') cols.push([x0 + c * C + (6 - r) * SH, Y0 + r * C, r]); });
+    x0 += GW * C + GAP;
   });
-  canvas.width = PAD * 2 + word.length * (5 * C + GAP) - GAP + 6 * SH + EX; canvas.height = PAD * 2 + 7 * C + EX + 8;
+  canvas.width = x0 - GAP + PAD + 6 * SH + EX; canvas.height = Y0 + PAD + 7 * C + EX + 8;
+  canvas.style.width = `calc(var(--px) * ${canvas.width})`;
   const g = canvas.getContext('2d');
+  if (tag) {                                             // the small word: neon blue on a dark edge, leaning the same way
+    const cells = [];
+    tag.split('').forEach((ch, i) => GLYPHS[ch].forEach((line, r) => { for (let c = 0; c < GW; c++) if (line[c] === '1' || line[c - 1] === '1') cells.push([PAD + 14 + i * (GW * TC + 5) + c * TC + (6 - r), PAD + 1 + r * TC, r]); }));
+    g.fillStyle = '#1a0626'; for (const [x, y] of cells) g.fillRect(x - 2, y - 2, TC + 5, TC + 6);
+    g.fillStyle = '#0a6a8a'; for (const [x, y] of cells) g.fillRect(x + 1, y + 2, TC, TC);
+    for (const [x, y, r] of cells) { g.fillStyle = r < 2 ? '#d8fbff' : r < 5 ? '#35e0ff' : '#1fb0e0'; g.fillRect(x, y, TC, TC); }
+  }
   const all = (dx, dy, grow, color) => { g.fillStyle = color; for (const [x, y] of cols) g.fillRect(x + dx - grow, y + dy - grow, C + grow * 2, C + grow * 2); };
   const has = new Set(cols.map(([x, y]) => x + ',' + y));
   // drop shadow, then the block the letters stand on, then the dark outline
@@ -39,8 +56,8 @@ export function paintLogo(canvas, word = 'BRAXTONIST') {
     if (!has.has(x - C + ',' + y)) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x, y, 1, C); }           // lit left edge
   }
   // a glint on the first letter and a neon rule underneath
-  g.fillStyle = '#ffffff'; g.fillRect(PAD + 12, PAD - 4, 1, 9); g.fillRect(PAD + 8, PAD, 9, 1); g.fillRect(PAD + 11, PAD - 1, 3, 3);
-  const y = PAD + 7 * C + EX + 4, w = canvas.width;
+  g.fillStyle = '#ffffff'; g.fillRect(PAD + 12, Y0 - 4, 1, 9); g.fillRect(PAD + 8, Y0, 9, 1); g.fillRect(PAD + 11, Y0 - 1, 3, 3);
+  const y = Y0 + 7 * C + EX + 4, w = canvas.width;
   g.fillStyle = '#1a0626'; g.fillRect(PAD - 2, y - 1, w - PAD * 2 + 4, 4);
   g.fillStyle = '#35e0ff'; g.fillRect(PAD, y, w * 0.55, 2);
   g.fillStyle = '#ff3df2'; g.fillRect(PAD + w * 0.55, y, w - PAD * 2 - w * 0.55, 2);

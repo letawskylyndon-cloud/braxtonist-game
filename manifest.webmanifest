@@ -1,6 +1,6 @@
 {
-  "name": "Braxtonist",
-  "short_name": "Braxtonist",
+  "name": "The Fish Fight",
+  "short_name": "Fish Fight",
   "description": "A 5-stage beat 'em up",
   "start_url": "./index.html",
   "scope": "./",

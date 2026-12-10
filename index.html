@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Braxtonist</title>
+<title>The Fish Fight</title>
 <!-- installs to a phone's home screen as a full-screen app -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Braxtonist">
+<meta name="apple-mobile-web-app-title" content="Fish Fight">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <style>
@@ -38,6 +38,49 @@
   .plate { position: absolute; top: 3%; width: 39%; display: flex; gap: calc(var(--px) * 3); align-items: flex-start; }
   .plate .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
   #me { right: 2%; text-align: right; }
+  /* player 2: a smaller plate in the bottom right corner */
+  #p2 { right: 2%; top: auto; bottom: 3%; width: 30%; text-align: right; }
+  #p2 .bar > i, #p2 .bar > u { inset: 0 0 0 auto; }
+  #p2 .face > .pic { box-shadow: inset 0 0 0 var(--px) var(--hero2, #fff); width: calc(var(--px) * 28); height: calc(var(--px) * 28); }
+  #p2 .tagline .small { white-space: nowrap; }
+  #p2name { color: var(--hero2, #fff); text-shadow: .12em .12em 0 #000, -.08em -.08em 0 #000, .08em -.08em 0 #000, -.08em .08em 0 #000; }
+  .plate.down { filter: grayscale(1) brightness(.6); }
+  /* versus: player 1's plate moves to the top left and player 2's to the top right, each with its own power bar */
+  #pw2wrap { display: none; width: 78%; align-self: flex-end; }
+  #pw2 { height: calc(var(--px) * 5); background: #0a1428; }
+  #pw2 > i { background: linear-gradient(#bff3ff, #35c8ff 35%, #1a6fe0); }
+  #pw2.max > i { background: linear-gradient(#fff, var(--hero2) 45%, #fff); animation: flick .18s steps(2) infinite; }
+  body[data-vs] #pw2wrap { display: block; }
+  body[data-vs] #me { left: 2%; right: auto; flex-direction: row-reverse; text-align: left; }
+  body[data-vs] #me .bar > i, body[data-vs] #me .bar > u { inset: 0 auto 0 0; }
+  body[data-vs] #me .tagline { flex-direction: row-reverse; }
+  body[data-vs] #pwwrap { align-self: flex-start; }
+  body[data-vs] #p2 { top: 3%; bottom: auto; width: 39%; }
+  body[data-vs] #p2 .face > .pic { width: calc(var(--px) * 40); height: calc(var(--px) * 40); }
+  body[data-vs] #score, body[data-vs] #coins, body[data-vs] #info, body[data-vs] #lives { display: none; }
+  #vsbtn { position: absolute; left: 44%; top: 12%; font-size: .8em; background: linear-gradient(#ff5a5a, #c01818 55%, #6a0c0c); }
+  #vsbtn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
+  #coopbtn { position: absolute; left: 30%; top: 12%; font-size: .8em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #coopbtn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
+  #coopkeys { position: absolute; left: 3%; top: 19%; line-height: 1.8; }
+  /* online play: the button on the hero screen, the panel it opens, and what the friend's device shows */
+  #netbtn { position: absolute; left: 3%; top: 12%; font-size: .8em; background: linear-gradient(#3a8cff, #1a4fc0 55%, #0c2a7a); }
+  #netbtn.on { background: linear-gradient(#b8ffb0, #35e09a); color: #06281a; text-shadow: none; }
+  #net .panel { display: flex; flex-direction: column; align-items: center; gap: .9em; max-width: 62cqw; }
+  #netmsg { line-height: 1.9; font-size: .85em; }
+  #netcode { font-size: 3.4em; letter-spacing: .25em; padding-left: .25em; color: #ffe14a; }
+  #netjoin { display: flex; gap: 1em; align-items: center; font-size: .9em; }
+  #netin { pointer-events: auto; font: inherit; font-size: 1.6em; color: #ffe14a; text-transform: uppercase; text-align: center; letter-spacing: .2em; width: 6em; padding: .4em .3em; background: #07070d; border: var(--px) solid #3a3f58; border-radius: 0; outline: none; user-select: text; -webkit-user-select: text; }
+  #netin:focus { border-color: #ffe14a; }
+  #netbtns { display: flex; gap: 1.2em; flex-wrap: wrap; justify-content: center; }
+  #netbtns .btn { font-size: .85em; }
+  #netbtns .btn.grey { background: linear-gradient(#4a4f66, #2a2d44); }
+  #netvid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; background: #000; pointer-events: none; image-rendering: pixelated; }
+  body[data-net="guest"] #c { visibility: hidden; }
+  #netleave { display: none; position: fixed; left: 50%; top: 1.5vmin; transform: translateX(-50%); z-index: 6; font-size: 1.6vmin; padding: .6em 1em; border-width: .3vmin; box-shadow: none; background: linear-gradient(#4a4f66, #2a2d44); opacity: .85; }
+  body[data-net="guest"]:not([data-mode="play"]) #netleave { display: block; }
+  #netend { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; text-align: center; font-size: 3vmin; line-height: 1.8; background: rgba(5, 4, 15, .92); color: #ffe14a; }
+  #netend small { color: #fff; font-size: .7em; }
   #boss { left: 2%; }
   #me .bar > i, #me .bar > u { inset: 0 0 0 auto; }
   .face { flex: none; }
@@ -58,6 +101,11 @@
   @keyframes lick { to { transform: scaleY(.7); } }
   @keyframes flick { 50% { filter: brightness(1.5); } }
   #boss .bar > i { background: linear-gradient(#ffc0a0, #ff5a3a 30%, #d01c1c 72%, #7a0c14); }
+  /* an angry boss: the bar turns purple */
+  #boss.angry .bar > i { background: linear-gradient(#f3c8ff, #c05af0 30%, #7a1cc0 72%, #3a0c6a); }
+  #boss.angry .name { color: #e08aff; }
+  #boss.furious .bar > i { background: linear-gradient(#ffe9a0, #ff8a2a 30%, #d0281a 72%, #5a0c0c); }
+  #boss.furious .name { color: #ff8a5a; }
   /* the robot's bar: five wave segments */
   #bosssegs { display: none; position: absolute; inset: 0; gap: var(--px); background: #07070d; }
   #boss.waves #bosssegs { display: flex; }
@@ -92,6 +140,8 @@
   .panel h2 { margin: 0 0 .5em; font-size: 2em; color: #ffe14a; text-shadow: .1em .1em 0 #c01818, .2em .2em 0 #000; }
   #clear { position: absolute; left: 50%; top: 6%; transform: translateX(-50%); width: 46%; text-align: center; animation: drop .35s steps(6); pointer-events: auto; }
   #clear .more { margin-top: .9em; font-size: .8em; color: #ffe14a; }
+  #clroute { margin-top: .8em; font-size: .9em; color: #9fe0ff; }
+  #clroute:empty { display: none; }
   body[data-mode="clear"] .plate, body[data-mode="clear"] #score, body[data-mode="clear"] #go { display: none; }
   @keyframes drop { from { transform: translate(-50%, -130%); } }
   #clear .rows { display: grid; grid-template-columns: 1fr auto; gap: .5em 2em; text-align: left; font-size: 1.1em; }
@@ -133,6 +183,112 @@
   #cdots i { width: calc(var(--px) * 6); height: calc(var(--px) * 6); background: #2a2d44; border: var(--px) solid #07070d; }
   #cdots i.on { background: var(--hero); }
 
+  /* tips, stage and difficulty choice, how to play, pause menu */
+  #hint { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); padding: .6em 1.2em; background: rgba(7, 7, 13, .88); border: var(--px) solid #ffe14a; white-space: nowrap; font-size: .95em; }
+  #hint::before { content: "TIP  "; color: #ffe14a; }
+  /* the pet screen */
+  #pet .heading { position: absolute; left: 3%; top: 5%; font-size: 1.7em; color: #ffe14a; }
+  #ppanel { position: absolute; right: 2%; top: 5%; width: 42%; bottom: 17%; display: flex; }
+  #ppanel .panel { flex: 1; display: flex; flex-direction: column; gap: .8em; text-align: left; padding: 1.1cqw 1.3cqw; min-height: 0; }
+  #ppanel .head { display: flex; gap: 1.1em; align-items: center; }
+  #ppic { width: calc(var(--px) * 64); height: calc(var(--px) * 64); background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; }
+  #petname { font-size: 1.3em; color: #ffe14a; text-shadow: .12em .12em 0 #000; }
+  #pnote { line-height: 1.7; }
+  #pkind { margin-top: .5em; color: #9fe0ff; }
+  #pmove { font-size: .9em; color: #ffe14a; text-shadow: .12em .12em 0 #000; }
+  #pmove:empty { display: none; }
+  #pgrid { position: absolute; left: 3%; top: 17%; display: grid; grid-template-columns: repeat(5, auto); gap: calc(var(--px) * 5); pointer-events: auto; }
+  #pgrid .tile { width: calc(var(--px) * 40); height: calc(var(--px) * 40); padding: 0; background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; box-shadow: 0 0 0 var(--px) #4a4f66; cursor: pointer; }
+  #pgrid .tile.sel { box-shadow: 0 0 0 calc(var(--px) * 2) #ffe14a; transform: scale(1.08); }
+  #pkeys { position: absolute; left: 3%; top: 44%; font-size: .62em; }
+  /* the pet shop (story test build): prices on the tiles, the purse, and the buy button */
+  #pgrid .tile { position: relative; }
+  #pgrid .tile b { position: absolute; left: 0; right: 0; bottom: 0; padding: .25em 0; font: inherit; font-size: .62em; color: #ffd23f; background: rgba(7, 7, 13, .82); text-shadow: .12em .12em 0 #000; }
+  #pgrid .tile.shut { filter: grayscale(.85) brightness(.6); }
+  #pgrid .tile.shut.sel { filter: grayscale(.4) brightness(.85); }
+  #pcoins { position: absolute; left: 3%; top: 54%; width: 46%; box-sizing: border-box; padding: .7em .9em; font-size: 1.05em; color: #ffd23f; text-align: left; background: rgba(7, 7, 13, .84); border: var(--px) solid #4a4f66; }
+  #pcoins ~ #pkeys { max-width: 48%; line-height: 1.7; text-align: left; }
+  #pcoins small { display: block; margin-top: .7em; font-size: .6em; line-height: 1.7; color: #d8dce6; }
+  #pbuy { align-self: flex-start; background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; pointer-events: auto; }
+  #pbuy.poor { background: linear-gradient(#4a4f66, #2a2d44); color: #b8bcc8; }
+  #coins { position: absolute; top: 9.6%; left: 0; right: 0; text-align: center; font-size: .72em; color: #ffd23f; }
+  #hud.cine #coins { opacity: .18; }
+  #clnew { margin-top: .6em; color: #ffe14a; line-height: 1.7; }
+  #clnew:empty { display: none; }
+  /* a hero who has not been unlocked yet */
+  #spanel.locked #cstats { display: none; }
+  #spanel.locked #cmoves { opacity: .3; }
+  #clock { color: #ffe14a; font-size: .85em; line-height: 1.8; }
+  #clock:empty { display: none; }
+  #cdots i.shut { background: #0c0d16; }
+  #blist.hide { display: none; }
+  #blist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
+  #blist .row { pointer-events: auto; font: inherit; font-size: .78em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 11.5em 1fr; gap: .8em; align-items: center; padding: .65em .7em; white-space: nowrap; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  #blist .row b { color: #9fe0ff; font-weight: 700; font-size: .85em; }
+  #blist .row.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  #blist .row.sel span { color: #ffe14a; }
+  #pet .pick { position: absolute; right: 2%; width: 42%; bottom: 4.5%; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
+  #info { display: flex; gap: .7em; align-items: center; }
+  #petpic { width: calc(var(--px) * 16); height: calc(var(--px) * 16); background: #111 center / cover; image-rendering: pixelated; border: var(--px) solid #07070d; box-shadow: 0 0 0 var(--px) #ffe14a; }
+  #setup .heading { position: absolute; left: 3%; top: 5%; font-size: 1.7em; color: #ffe14a; }
+  #stpanel { position: absolute; right: 2%; top: 5%; width: 38%; bottom: 17%; display: flex; }
+  #stpanel .panel { flex: 1; display: flex; flex-direction: column; gap: .7em; text-align: left; padding: 1.1cqw 1.3cqw; min-height: 0; }
+  #stlist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
+  #stlist .row { pointer-events: auto; font: inherit; font-size: .82em; color: #fff; text-shadow: .12em .12em 0 #000; text-align: left; display: grid; grid-template-columns: 1.4em 1fr auto; gap: .8em; align-items: center; padding: .6em .7em; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  #stlist .row i { font-style: normal; color: #ffe14a; }
+  #stlist .row b { color: var(--hero); font-size: 1.3em; line-height: 1; }
+  #stlist .row.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  #stlist .row.locked, #stlist .row.locked i { color: #666c84; cursor: default; }
+  #stlist .row.locked b { font-size: .8em; color: #666c84; }
+  .dlabel { margin-top: auto; color: #ffb347; font-size: .85em; }
+  #dlist { display: flex; gap: calc(var(--px) * 4); padding: 0 var(--px); }
+  #dlist .btn { flex: 1; padding: .55em 0; font-size: .8em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #dlist .btn.on { background: linear-gradient(#fff3a0, #ffb21f); color: #2a0a0e; text-shadow: none; }
+  #ddesc { min-height: 3.4em; line-height: 1.7; }
+  #setup .pick { position: absolute; right: 2%; width: 38%; bottom: 4.5%; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
+  #help .panel { text-align: left; max-width: 64cqw; }
+  #help .hgrid { display: grid; grid-template-columns: auto 1fr; gap: .7em 1.2em; align-items: center; font-size: .8em; line-height: 1.6; margin-bottom: 1em; }
+  #help .ic { width: 2.6em; height: 2.6em; border-radius: 50%; box-sizing: border-box; border: calc(var(--px) * 2) solid var(--c); color: var(--c); display: flex; align-items: center; justify-content: center; }
+  #help .ic svg { width: 60%; height: 60%; fill: currentColor; }
+  #help kbd { font: inherit; color: #ffe14a; }
+  #help ul { margin: 0 0 1em; padding-left: 1.4em; font-size: .75em; line-height: 1.9; color: #e6e9f2; }
+  #help .btn { display: inline-block; }
+  .touchonly { display: none !important; }
+  @media (pointer: coarse) { .touchonly { display: grid !important; } .keysonly { display: none !important; } #title .keys { visibility: hidden; } }
+  #tiplist { column-count: 2; column-gap: 2.4em; font-size: .58em; line-height: 1.65; margin-bottom: 1.2em; width: 60cqw; }
+  #tiplist > div { break-inside: avoid; margin-bottom: 1em; }
+  #tiplist h4 { margin: 0 0 .3em; color: #ffb347; font-size: 1.1em; }
+  #tiplist p { margin: 0; color: #e6e9f2; }
+  #tiplist b { color: #ffe14a; font-weight: 700; }
+  #tiplist p.hard, #tiplist p.hard b { color: #ff7a6a; }
+  #streset { position: absolute; left: 3%; bottom: 4.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #hud.cine .plate, #hud.cine #score { opacity: .18; }
+  .plate, #score { transition: opacity .4s; }
+  #olist { display: flex; flex-direction: column; gap: calc(var(--px) * 2); margin-bottom: calc(var(--px) * 2); min-width: 46cqw; }
+  /* the code box under the settings */
+  #ocode { display: grid; grid-template-columns: auto 15em 1fr; gap: 1em; align-items: center; text-align: left; font-size: .8em; padding: .45em .8em; margin-bottom: 1em; background: #1c1f30; border: var(--px) solid #07070d; }
+  #ocodein { pointer-events: auto; font: inherit; color: #fff; text-transform: uppercase; padding: .45em .6em; min-width: 0; background: #07070d; border: var(--px) solid #3a3f58; border-radius: 0; outline: none; user-select: text; -webkit-user-select: text; }
+  #ocodein:focus { border-color: #ffe14a; }
+  #ocodein::placeholder { color: #6a7088; }
+  #ocodemsg { color: #ffe14a; font-weight: 700; text-align: right; }
+  .orow { pointer-events: auto; font: inherit; font-size: .8em; color: #fff; text-shadow: .12em .12em 0 #000; display: grid; grid-template-columns: 1fr 14em; gap: 1em; align-items: center; text-align: left; padding: .6em .8em; background: #1c1f30; border: var(--px) solid #07070d; cursor: pointer; }
+  .orow.sel { background: linear-gradient(#5a4fc0, #2a2468); box-shadow: 0 0 0 var(--px) #ffe14a; }
+  .orow b { color: #ffe14a; font-weight: 700; display: flex; gap: var(--px); justify-content: flex-end; }
+  .orow b i { flex: 1; height: calc(var(--px) * 6); background: #07070d; border: var(--px) solid #3a3f58; }
+  .orow b i.on { background: linear-gradient(#fff, #ffd23f 50%); }
+  #stopts { position: absolute; left: 3%; bottom: 10.5%; font-size: .7em; background: linear-gradient(#4a4f66, #2a2d44); }
+  #stbest { color: #ffe14a; min-height: 1.6em; }
+  #strare { position: absolute; left: 3%; top: 14%; line-height: 1.8; color: #9fe0ff; }
+  #strare b { color: #ffe14a; }
+  #combo { position: absolute; right: 3%; top: 22%; text-align: right; color: #ffe14a; }
+  #combo b { display: block; font-size: 3em; line-height: 1; color: #fff; }
+  #combo.bump b { animation: pop .12s steps(3); }
+  #over { justify-content: flex-start; padding-top: 4%; background: linear-gradient(rgba(5, 4, 15, .8), rgba(5, 4, 15, .1) 70%); }
+  #over .rows { display: grid; grid-template-columns: 1fr auto; gap: .5em 2em; text-align: left; font-size: .9em; margin-bottom: 1em; }
+  #over .rows b { color: #ffe14a; text-align: right; font-weight: 700; }
+  #pmenu, #omenu { display: flex; flex-direction: column; gap: .8em; }
+  #pmenu .btn.sel, #omenu .btn.sel { filter: brightness(1.35); box-shadow: inset var(--px) var(--px) 0 rgba(255, 255, 255, .5), 0 0 0 calc(var(--px) * 2) #fff, 0 0 0 calc(var(--px) * 3) #07070d; }
+
   /* story cards: a posed scene with the words on a strip underneath */
   #story { pointer-events: auto; }
   #story .strip { position: absolute; left: 0; right: 0; background: #07070d; }
@@ -143,12 +299,24 @@
   #slines { flex: 1; font-size: 1.2em; line-height: 1.8; min-height: 3.6em; }
   #slines p { margin: 0; }
   #slines .big { font-size: 1.8em; color: #ffe14a; text-align: center; }
+  #scredits { position: absolute; inset: 9% 0 22% 0; overflow: hidden; text-align: center; }
+  #scredits .roll { position: absolute; left: 0; right: 0; top: 100%; animation: roll 15s linear forwards; }
+  #scredits h3 { margin: 0 0 1.2em; font-size: 2.4em; color: #ffe14a; letter-spacing: .1em; }
+  #scredits p { margin: 1.6em 0 1.2em; color: #35e0ff; letter-spacing: .3em; }
+  #scredits .roll > div { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4em; margin: .7em 0; font-size: 1.25em; }
+  #scredits .roll > div b { text-align: right; font-weight: 700; }
+  #scredits .roll > div span { text-align: left; color: #fff; }
+  @keyframes roll { to { transform: translateY(calc(-100% - 46cqw)); } }
   #story .frame { position: absolute; inset: 9% 0 22% 0; box-shadow: inset 0 0 0 var(--px) #07070d, inset 0 0 6cqw rgba(5, 4, 15, .7); }
 
   /* touch controls */
   /* kept clear of a phone's notch and home bar */
   #touch { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); pointer-events: none; display: none; }
   @media (pointer: coarse) { body[data-mode="play"] #touch { display: block; } }
+  /* the four action buttons sit in one block, so they can be resized together or moved to the left for left-handed play */
+  #pad { position: absolute; right: 0; bottom: 0; width: 46vmin; height: 58vmin; transform-origin: 100% 100%; transform: scale(var(--ts, 1)); }
+  body[data-lefty] #pad { right: auto; left: 0; transform-origin: 0 100%; transform: scale(var(--ts, 1)) translateX(100%) scaleX(-1); }
+  body[data-lefty] #pad .tb svg { transform: scaleX(-1); }
   #touch .tb { pointer-events: auto; position: absolute; width: 17vmin; height: 17vmin; border-radius: 50%; box-sizing: border-box; color: var(--c); border: .9vmin solid var(--c); background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .28), rgba(10, 10, 20, .5) 60%);
     box-shadow: 0 0 0 .5vmin rgba(7, 7, 13, .7), inset 0 0 0 .4vmin rgba(7, 7, 13, .6); display: flex; align-items: center; justify-content: center; }
   #touch .tb svg { width: 58%; height: 58%; fill: currentColor; stroke: #07070d; stroke-width: 1.2; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
@@ -173,6 +341,14 @@
         <div class="name" id="bossname"></div>
       </div>
     </div>
+    <div id="p2" class="plate hide">
+      <div class="col">
+        <div class="metal"><div class="bar"><u id="hp2ghost"></u><i id="hp2fill"></i><s></s></div></div>
+        <div class="metal" id="pw2wrap"><div class="bar" id="pw2"><i id="pw2fill"></i></div></div>
+        <div class="tagline"><span class="small">PLAYER 2</span><span class="name" id="p2name"></span></div>
+      </div>
+      <div class="face metal"><div id="p2face" class="pic"></div></div>
+    </div>
     <div id="me" class="plate">
       <div class="col">
         <div class="metal"><div class="bar"><u id="hpghost"></u><i id="hpfill"></i><s></s></div></div>
@@ -182,14 +358,19 @@
       <div class="face metal"><div id="pface" class="pic"></div><div id="lives" class="ink"></div></div>
     </div>
     <div id="score" class="ink"></div>
-    <div id="info" class="ink"><span id="stage-name"></span></div>
+    <div id="coins" class="ink hide"></div>
+    <div id="info" class="ink"><span id="petpic"></span><span><span id="stage-name"></span><br><span class="small">PET: <span id="petbuff"></span></span></span></div>
     <div id="go" class="ink hide">GO &#9654;</div>
     <div id="intro" class="ink"><small id="intro-n"></small><b id="intro-name"></b></div>
     <div id="banner" class="ink hide"></div>
+    <div id="hint" class="ink hide"></div>
+    <div id="combo" class="ink hide"><b id="combon"></b><span>HITS</span></div>
     <div id="clear" class="metal hide" data-act="start"><div class="panel">
       <h2>STAGE CLEAR!</h2>
-      <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b></div>
+      <div class="rows"><span>SCORE</span><b id="clscore"></b><span>TIME</span><b id="cltime"></b><span>HITS TAKEN</span><b id="clhits"></b><span>BEST COMBO</span><b id="clcombo"></b></div>
       <div class="rank"><span>RANK</span><b id="clrank"></b></div>
+      <div id="clroute"></div>
+      <div id="clnew"></div>
       <div class="more pulse">PRESS A BUTTON / TAP TO CONTINUE</div>
     </div></div>
   </div>
@@ -202,10 +383,15 @@
   </div>
 
   <div id="select" class="layer hide">
-    <div class="heading ink">CHOOSE YOUR HERO</div>
+    <div class="heading ink" id="selhead">CHOOSE YOUR HERO</div>
+    <button class="btn keysonly" id="coopbtn">1 PLAYER</button>
+    <button class="btn" id="netbtn">PLAY ONLINE</button>
+    <button class="btn" id="vsbtn">VERSUS</button>
+    <div class="small ink hide" id="coopkeys">P1: WASD MOVE, F HIT, G JUMP, R SPECIAL, T SUPER<br>P2: ARROWS MOVE, K HIT, L JUMP, I SPECIAL, O SUPER<br>OR A CONTROLLER EACH</div>
     <div id="spanel" class="metal"><div class="panel">
       <div class="head"><div class="face metal"><div id="cface" class="pic"></div></div><div><div id="cname"></div><div class="small" id="creal"></div></div></div>
       <p id="cdesc"></p>
+      <div id="clock"></div>
       <div id="cstats"></div>
       <div id="cmoves"></div>
     </div></div>
@@ -215,26 +401,112 @@
 
   <div id="story" class="layer hide" data-act="start">
     <div class="frame"></div>
+    <div id="scredits" class="hide ink"></div>
     <div class="strip top"><span id="stitle"></span><span id="scount"></span></div>
-    <div class="strip bot"><div id="slines"></div><div class="btn pulse">NEXT &#9654;</div></div>
+    <div class="strip bot"><div id="slines"></div><div class="btn pulse" id="snext">NEXT &#9654;</div></div>
   </div>
 
-  <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2><button class="btn" data-act="pause">RESUME</button></div></div></div>
+  <div id="pet" class="layer hide">
+    <div class="heading ink" id="pethead">CHOOSE YOUR PET</div>
+    <div id="pgrid"></div>
+    <div id="pcoins" class="ink hide"></div>
+    <div class="small keysonly ink" id="pkeys">ARROWS CHOOSE A PET. SPECIAL CHANGES FRECKLES' BUFF.</div>
+    <div id="ppanel" class="metal"><div class="panel">
+      <div class="head"><div class="metal"><div id="ppic"></div></div><div><div id="petname"></div><div class="small" id="pkind"></div></div></div>
+      <div id="pmove"></div>
+      <div class="small" id="pnote"></div>
+      <button class="btn hide" id="pbuy"></button>
+      <div id="blist"></div>
+    </div></div>
+    <div class="pick"><button class="btn" id="petback">&#9664; BACK</button><button class="btn pulse" data-act="start">NEXT &#9654;</button></div>
+  </div>
+
+  <div id="setup" class="layer hide">
+    <div class="heading ink">CHOOSE YOUR STAGE</div>
+    <div class="small ink" id="strare"></div>
+    <div id="stpanel" class="metal"><div class="panel">
+      <div id="stlist"></div>
+      <div class="small" id="stbest"></div>
+      <div class="dlabel">DIFFICULTY</div>
+      <div id="dlist"><button class="btn" data-diff="easy">EASY</button><button class="btn" data-diff="normal">NORMAL</button><button class="btn" data-diff="hard">HARD</button></div>
+      <div class="small" id="ddesc"></div>
+    </div></div>
+    <button class="btn" id="streset">RESET PROGRESS</button>
+    <button class="btn" id="stopts">SETTINGS</button>
+    <div class="pick"><button class="btn" id="stback">&#9664; BACK</button><button class="btn pulse" data-act="start">START</button></div>
+  </div>
+
+  <div id="help" class="layer screen hide" data-act="start"><div class="metal"><div class="panel">
+    <div id="help1">
+    <h2>HOW TO PLAY</h2>
+    <div class="hgrid touchonly">
+      <span class="ic" style="--c:#d8dce6"><svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z"/></svg></span><span id="movehelp">DRAG ANYWHERE ON THE LEFT SIDE TO MOVE</span>
+      <span class="ic" style="--c:#ff4a3a"><svg viewBox="0 0 24 24"><path d="M5 9h3V7h3v2h1V6h3v3h1V8h3v8l-3 4H8l-3-4z"/></svg></span><span>HIT. KEEP TAPPING FOR A COMBO. HOLD IT ON THE LAST HIT FOR A HEAVY ATTACK</span>
+      <span class="ic" style="--c:#35a8ff"><svg viewBox="0 0 24 24"><path d="M12 3l8 8h-5v5H9v-5H4zM6 18h12v3H6z"/></svg></span><span>JUMP. HIT IN THE AIR TO DIVE</span>
+      <span class="ic" style="--c:#35e09a"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 6l-2.4 6.4L22 15l-6.6.6L14 22l-2-5.4L10 22l-1.4-6.4L2 15l3.4-2.6L3 6l6.4 2.4z"/></svg></span><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
+      <span class="ic" style="--c:#ffd23f"><svg viewBox="0 0 24 24"><path d="M14 2L5 13h5l-2 9 10-12h-5z"/></svg></span><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
+    </div>
+    <div class="hgrid keysonly">
+      <kbd>WASD / ARROWS</kbd><span>MOVE</span>
+      <kbd>J</kbd><span>HIT. KEEP PRESSING FOR A COMBO. HOLD IT ON THE LAST HIT FOR A HEAVY ATTACK</span>
+      <kbd>SPACE</kbd><span>JUMP. HIT IN THE AIR TO DIVE</span>
+      <kbd>K</kbd><span>SPECIAL MOVE. USES PART OF THE BLUE POWER BAR</span>
+      <kbd>L</kbd><span>SUPER MOVE. NEEDS A FULL POWER BAR</span>
+      <kbd>P</kbd><span>PAUSE</span>
+      <kbd>2 PLAYERS</kbd><span>P1: WASD, F HIT, G JUMP, R SPECIAL, T SUPER. P2: ARROWS, K HIT, L JUMP, I SPECIAL, O SUPER</span>
+      <kbd>CONTROLLER</kbd><span>X HIT, A JUMP, B SPECIAL, Y SUPER, START PAUSE</span>
+    </div>
+    <ul>
+      <li>ENEMIES FLASH WHITE BEFORE A BIG ATTACK.</li>
+      <li>RED RINGS AND STRIPS SHOW WHERE AN ATTACK WILL LAND.</li>
+      <li>HIT WHILE RUNNING FOR A DASH ATTACK.</li>
+      <li>HITTING ENEMIES AND GETTING HIT BOTH FILL THE POWER BAR.</li>
+    </ul>
+    <div class="btn pulse">NEXT &#9654;</div>
+    </div>
+    <div id="help2" class="hide">
+    <h2>ENEMY ATTACKS</h2>
+    <div id="tiplist"></div>
+    <div class="btn pulse">GOT IT &#9654;</div>
+    </div>
+  </div></div></div>
+
+  <div id="settings" class="layer screen hide"><div class="metal"><div class="panel"><h2>SETTINGS</h2>
+    <div id="olist"></div>
+    <label id="ocode"><span>CODE</span><input id="ocodein" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="TYPE A CODE"><b id="ocodemsg"></b></label>
+    <button class="btn" id="oback">DONE</button>
+  </div></div></div>
+
+  <div id="net" class="layer screen hide"><div class="metal"><div class="panel"><h2>PLAY ONLINE</h2>
+    <div id="netmsg"></div>
+    <div id="netcode" class="hide"></div>
+    <label id="netjoin" class="hide"><span>ROOM CODE</span><input id="netin" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD"></label>
+    <div id="netbtns"><button class="btn" data-net="host">HOST A GAME</button><button class="btn" data-net="join">JOIN A GAME</button><button class="btn" data-net="go">JOIN</button><button class="btn grey" data-net="leave">CANCEL</button><button class="btn grey" data-net="back">BACK</button></div>
+  </div></div></div>
+
+  <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2>
+    <div id="pmenu"><button class="btn" data-pm="resume">RESUME</button><button class="btn" data-pm="restart">RESTART STAGE</button><button class="btn" data-pm="help">HOW TO PLAY</button><button class="btn" data-pm="settings">SETTINGS</button><button class="btn" data-pm="quit">QUIT TO TITLE</button></div>
+  </div></div></div>
 
   <div id="over" class="layer screen hide"><div class="metal"><div class="panel">
     <h2 style="color:#ff5a4a">GAME OVER</h2>
-    <button class="btn pulse" data-act="start">TRY THIS STAGE AGAIN</button>
+    <div class="rows"><span>STAGE</span><b id="ovstage"></b><span>SCORE</span><b id="ovscore"></b></div>
+    <div id="omenu"><button class="btn" data-ov="retry">TRY AGAIN</button><button class="btn" data-ov="easier" id="oveasier">TRY AGAIN ON EASY</button><button class="btn" data-ov="quit">QUIT TO TITLE</button></div>
   </div></div></div>
 </div>
 
 <div id="touch">
+  <div id="pad">
   <div class="tb" data-act="attack" style="--c:#ff4a3a;right:22vmin;bottom:6vmin"><svg viewBox="0 0 24 24"><path d="M5 9h3V7h3v2h1V6h3v3h1V8h3v8l-3 4H8l-3-4z"/></svg></div>
   <div class="tb" data-act="jump" style="--c:#35a8ff;right:4vmin;bottom:18vmin"><svg viewBox="0 0 24 24"><path d="M12 3l8 8h-5v5H9v-5H4zM6 18h12v3H6z"/></svg></div>
   <div class="tb" data-act="special" style="--c:#35e09a;right:26vmin;bottom:26vmin"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 6l-2.4 6.4L22 15l-6.6.6L14 22l-2-5.4L10 22l-1.4-6.4L2 15l3.4-2.6L3 6l6.4 2.4z"/></svg></div>
   <div class="tb" data-act="super" style="--c:#ffd23f;right:8vmin;bottom:38vmin"><svg viewBox="0 0 24 24"><path d="M14 2L5 13h5l-2 9 10-12h-5z"/></svg></div>
+  </div>
   <div class="tb" data-act="pause" style="--c:#d8dce6;left:3vmin;top:3vmin;width:10vmin;height:10vmin"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></div>
 </div>
 <div id="stick"><div id="nub"></div></div>
+<button class="btn" id="netleave">LEAVE ONLINE GAME</button>
+<div id="netend" class="hide"></div>
 <div id="rotate">Turn your phone sideways<br>to play</div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>

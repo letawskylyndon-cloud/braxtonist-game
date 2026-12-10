@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.braxtonist.game" android:versionCode="1" android:versionName="1.0">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
-  <!-- The game is packed inside the app and never goes online; the web view still wants this before it will load a page. -->
+  <!-- The game is packed inside the app and plays with no connection. The web view wants this before it will load a page,
+       and online play (PLAY ONLINE on the hero screen) uses it to reach a friend's device. -->
   <uses-permission android:name="android.permission.INTERNET" />
-  <application android:label="Braxtonist" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
+  <application android:label="The Fish Fight" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
       android:hardwareAccelerated="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
         android:screenOrientation="sensorLandscape"

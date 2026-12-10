@@ -236,6 +236,7 @@ export function buildSeafront(scene, W) {
   const L = W.length;
   W.spawner = makeManhole; W.doorZ = -4.75; W.doorRise = true; W.dark = 0;
   W.doorColor = 0x55606a; W.signColor = 0xff3355;
+  W.bossClear = 7;                                              // nothing parked in the middle of the plaza
   W.breakFor = (a) => (a.type === 'boss' ? ['hydrant', 'trashcan', 'bike', 'phonebooth'] : null);     // no cars or bus stops on the plaza
   const boss = W.arenas.find((a) => a.type === 'boss'), mid = W.arenas.find((a) => a.type === 'mid');
   scene.background = new THREE.Color(0xbfe0ee);
@@ -458,6 +459,9 @@ export function buildSeafront(scene, W) {
     W.dark = dark;
     tri(scene.background, k, ...K.bg); scene.fog.color.copy(scene.background);
     tri(amb.color, k, ...K.amb); amb.intensity = 1.7 - 0.3 * k;
+    const low = smooth(0, 0.62, k);                                                                 // how far the sun has dropped
+    W.sunOff = [-6 - 6 * low, 12 - 8.6 * low, 2.5]; W.sunMoves = true; W.shadowK = 1 - 0.6 * smooth(0.6, 1, k);
+    sunL.position.set(W.sunOff[0], W.sunOff[1], W.sunOff[2]);
     tri(sunL.color, k, ...K.sun); sunL.intensity = 2.1 - 0.9 * k; fillL.color.copy(sunL.color); fillL.intensity = sunL.intensity * 0.4;
     tri(tmp, k, ...K.face); for (const f of faces) f.color.copy(tmp);
     tri(seaM.color, k, ...K.sea); streaks.material.opacity = 0.3 - 0.18 * k; skT.offset.x = t * 0.006;
