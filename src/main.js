@@ -10,7 +10,8 @@ import { buildWorld } from './world.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
-import { sfx, initAudio, setMuted, isMuted, setVolumes } from './sfx.js';
+import { sfx, initAudio, setMuted, isMuted, setVolumes, audioStream } from './sfx.js';
+import { net } from './net.js';
 import { music, jingle, duck, musicTempo, musicState } from './music.js';
 
 const RW = 640, RH = 360;      // PS2-era resolution with sharp pixels
@@ -102,6 +103,7 @@ function setMode(m) {
   $('pet').classList.toggle('hide', m !== 'pet');
   $('help').classList.toggle('hide', m !== 'help');
   $('settings').classList.toggle('hide', m !== 'settings');
+  $('net').classList.toggle('hide', m !== 'net');
   if ((m === 'help' || m === 'settings') && !G.menu) $('hud').classList.remove('hide');             // help opened from the pause menu: the game stays behind it
   if (m !== 'play') document.body.dataset.power = '';
   if (m === 'pause') { G.pauseIdx = 0; showPause(); }
@@ -233,6 +235,65 @@ function hint(key) {
 }
 
 function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui'); showSelect(); }
+// two heroes: two players on this device, or a friend playing online as player 2
+const duo = () => save.coop || net.p2;
+
+// ---- online play (see net.js). The host's game carries on as it always does, with the friend as player 2;
+// the friend's device only shows the host's game and sends its button presses.
+const NET = {
+  stage: $('stage'), canvas: $('c'), audio: audioStream, muted: isMuted,
+  mode: () => G.mode,
+  guestMenu: () => G.mode === 'select' && G.pickP === 1,          // the friend picks their own hero
+  change() { if (G.mode === 'net') showNet(); if (G.mode === 'select') showSelect(); },
+  // host: the friend arrived, or went
+  guest(here) {
+    if (here) {
+      input.online = true; sfx('pick');
+      if (['net', 'select', 'pet', 'setup'].includes(G.mode)) { G.pickP = 0; setMode('select'); showSelect(); }      // back to the hero screen, so they can pick too
+      else if (G.mode === 'play') banner('PLAYER 2 JOINED', G.players.length > 1 ? '' : 'THEY CAN PLAY FROM THE NEXT STAGE');
+    } else {
+      if (G.mode === 'select') { G.pickP = 0; showSelect(); }
+      else if (G.mode === 'play') banner('PLAYER 2 LEFT', `ROOM ${net.code} IS STILL OPEN`);
+    }
+  },
+  // friend: now watching the host's game. This device's own game stops; its screens are about to be replaced by the host's.
+  joined() { music(null); G.mode = 'guest'; document.body.dataset.net = 'guest'; $('net').classList.add('hide'); },
+  // friend: it is over. The page is loaded afresh, because this device's own menus were overwritten by the host's.
+  closed(why) {
+    const el = $('netend');
+    el.innerHTML = `${why}<small>TAP TO CONTINUE</small>`; el.classList.remove('hide');
+    const go = () => location.reload();
+    setTimeout(() => { addEventListener('pointerdown', go); addEventListener('keydown', go); }, 400);
+  },
+};
+function openNet() { G.netJoin = false; sfx('ui'); setMode('net'); showNet(); }
+function showNet() {
+  const s = net.state, idle = s === 'off' || s === 'error', join = G.netJoin && idle, room = net.role === 'host' && (s === 'waiting' || s === 'on');
+  const err = s === 'error' ? `<span style="color:#ff8a7a">${net.error}</span><br>` : '';
+  $('netmsg').innerHTML = join ? `${err}TYPE THE ROOM CODE YOUR FRIEND SEES ON THEIR SCREEN.`
+    : idle ? `${err}PLAY WITH A FRIEND WHO IS ON ANOTHER PHONE OR COMPUTER.<br>ONE OF YOU HOSTS A GAME. THE OTHER JOINS IT WITH THE ROOM CODE.`
+    : s === 'opening' ? 'OPENING A ROOM...'
+    : s === 'joining' ? `JOINING ROOM ${net.code}...`
+    : s === 'waiting' ? 'TELL YOUR FRIEND THIS ROOM CODE. THEY TAP PLAY ONLINE, THEN JOIN A GAME.<br>WAITING FOR THEM...'
+    : 'PLAYER 2 IS CONNECTED. ROOM CODE:';
+  $('netcode').textContent = net.code; $('netcode').classList.toggle('hide', !room);
+  $('netjoin').classList.toggle('hide', !join);
+  const btn = (k, on, text) => { const el = document.querySelector(`[data-net="${k}"]`); el.classList.toggle('hide', !on); if (text) el.textContent = text; };
+  btn('host', idle && !join); btn('join', idle && !join); btn('go', join);
+  btn('leave', !idle, s === 'waiting' ? 'CLOSE ROOM' : s === 'on' ? 'END ONLINE GAME' : 'CANCEL');
+  btn('back', idle || room, room ? 'DONE' : 'BACK');
+}
+function netDo(k) {
+  if (G.mode !== 'net') return;
+  sfx('ui');
+  if (k === 'host') net.host(NET);
+  else if (k === 'join') { G.netJoin = true; $('netin').value = ''; }
+  else if (k === 'go') { $('netin').blur(); net.join($('netin').value, NET); }
+  else if (k === 'leave') net.leave();
+  else if (G.netJoin && net.state !== 'joining') { G.netJoin = false; if (net.state === 'error') net.leave(); }
+  else { G.pickP = 0; setMode('select'); showSelect(); return; }
+  showNet();
+}
 
 // ---- choosing a pet (and, for the cat, her buff)
 // Pets are bought in the pet shop with the coins picked up while playing. Freckles is free, and whichever pet
@@ -387,6 +448,12 @@ function wireMenus() {
   $('petback').addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx('ui'); G.pickP = 0; showSelect(); setMode('select'); });
   $('pbuy').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') buyPet(); });
   $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
+  // online play: the button on the hero screen, the panel's buttons and its room code box
+  $('netbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') openNet(); });
+  document.querySelectorAll('[data-net]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); netDo(el.dataset.net); }));
+  $('netin').addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('netin').addEventListener('keydown', (e) => { if (e.key === 'Enter') netDo('go'); else if (e.key === 'Escape') $('netin').blur(); });
+  $('netleave').addEventListener('pointerdown', (e) => { e.stopPropagation(); net.leave(); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
 }
 
@@ -472,9 +539,12 @@ function buildSelect() {
 const picking = () => (G.pickP ? G.charIdx2 : G.charIdx);
 function showSelect() {
   const c = CHARACTERS[picking()], col = RING[c.id];
-  $('selhead').textContent = save.coop ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
+  $('selhead').textContent = duo() ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
   $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
-  $('coopkeys').classList.toggle('hide', !save.coop);
+  $('coopbtn').classList.toggle('hide', net.p2);                       // the second player is the friend online
+  $('coopkeys').classList.toggle('hide', !save.coop || net.p2);
+  $('netbtn').textContent = net.p2 ? 'ONLINE: 2 PLAYERS' : net.role === 'host' && net.state === 'waiting' ? `ROOM ${net.code}: WAITING` : 'PLAY ONLINE';
+  $('netbtn').classList.toggle('on', net.p2);
   $('stage').style.setProperty('--hero', css(col));
   const open = heroOpen(c), by = CHARACTERS.find((q) => q.id === c.by);
   $('spanel').classList.toggle('locked', !open);
@@ -937,7 +1007,7 @@ function updateMenu(dt) {
     let t = m.selT % SHOW_T, pose = 'idle', p = 0;
     for (const [n, d] of SHOW) { if (t < d) { pose = n; p = t / d; break; } t -= d; }
     m.peds.forEach((q, i) => {
-      const f = q.f, sel = i === picking(), taken = save.coop && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
+      const f = q.f, sel = i === picking(), taken = duo() && G.pickP === 1 && i === G.charIdx;       // player 1's pick stays stepped forward
       f.fwd += ((sel || taken ? 1 : 0) - f.fwd) * Math.min(1, dt * 7);
       f.z = f.fwd * 1.5; f.y = 0.3 * (1 - f.fwd) + Math.sin(f.fwd * Math.PI) * 0.3;
       f.pose = sel && q.open && f.fwd > 0.9 ? pose : 'idle'; f.st = sel && q.open ? p : 0; f.bladeOn = sel && q.open && pose !== 'idle';
@@ -1001,8 +1071,9 @@ function loadLevel(i) {
   G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tsu = 0; G.tsuBack = 0;
   G.hzT = 6; G.hzN = 0; G.hitstop = 0; G.levelStartScore = G.score; G.coinsGot = 0;
   // one hero, or two side by side
-  const picks = save.coop ? [G.charIdx, G.charIdx2 ?? (G.charIdx + 1) % CHARACTERS.length] : [G.charIdx];
-  input.coop = picks.length > 1;
+  // player 2 never got to pick (they joined online part-way through): they get the first unlocked hero that is not player 1's
+  const picks = duo() ? [G.charIdx, G.charIdx2 ?? Math.max(0, CHARACTERS.findIndex((c, i) => i !== G.charIdx && heroOpen(c)))] : [G.charIdx];
+  input.coop = picks.length > 1; input.online = net.p2;
   G.players = picks.map((ci, i) => {
     const q = spawnFighter({ ...CHARACTERS[ci] }, 'player', 3 - i * 1.3, 0.5 + i * 1.4);
     q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input;
@@ -4966,6 +5037,8 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   input.poll();
+  // watching a friend's game online: this device shows their picture and sends its buttons, and runs nothing of its own
+  if (net.role === 'guest' && net.on) { if (input.pressed('mute')) net.mute(); net.frame(); input.endFrame(); last = now; return; }
   const real = Math.min(1 / 30, (now - last) / 1000);
   const dt = real * (G.slowT > 0 ? 0.3 : 1);                  // slow motion for a boss's final hit
   if (G.slowT > 0) G.slowT -= real;
@@ -4986,7 +5059,7 @@ function frame(now) {
       else if (input.any() && !heroOpen(CHARACTERS[picking()])) { sfx('warn'); $('clock').classList.remove('pulse'); void $('clock').offsetWidth; $('clock').classList.add('pulse'); }      // locked: nothing happens
       else if (input.any()) {
         sfx('pick');
-        if (save.coop && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
+        if (duo() && !G.pickP) { G.pickP = 1; if (G.charIdx2 === undefined || G.charIdx2 === G.charIdx) G.charIdx2 = (G.charIdx + 1) % n; showSelect(); }
         else openPet();
       }
       break;
@@ -5015,6 +5088,9 @@ function frame(now) {
       if (G.optT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); G.optBack(); }
       break;
     }
+    case 'net':
+      if (input.pressed('pause')) netDo('back');
+      break;
     case 'help':
       G.helpT -= dt;
       if (G.helpT <= 0 && (input.any() || input.pressed('pause'))) { sfx('ui'); if (G.helpPage === 0) helpPage(1); else { const n = G.helpNext; G.helpNext = null; n(); } }
@@ -5081,6 +5157,7 @@ function frame(now) {
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCam);
+  net.frame();                 // hosting online: send the friend whatever changed on screen this frame
 }
 
 // ---------------------------------------------------------------- boot

@@ -50,14 +50,15 @@ const JINGLES = {
   over: { bpm: 80, wave: 'triangle', notes: [[64, 0, 1], [62, 1, 1], [60, 2, 1], [57, 3, 2.5], [45, 3, 2.5]] },
 };
 
-let ctx = null, out = null, noise = null, muted = false, pending, cur = null, tempo = 1, ducked = 1, vol = 1;
+let ctx = null, out = null, pre = null, noise = null, muted = false, pending, cur = null, tempo = 1, ducked = 1, vol = 1;
 const level = () => (muted ? 0 : 0.6 * ducked * vol);
 const setOut = () => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); };
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
 export function initMusic(audio) {
   ctx = audio;
-  out = ctx.createGain(); out.gain.value = level(); out.connect(ctx.destination);
+  // all music goes through `pre`; `out` after it is this device's own volume and mute
+  pre = ctx.createGain(); out = ctx.createGain(); out.gain.value = level(); pre.connect(out).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(tick, 40);
@@ -67,6 +68,7 @@ export const musicState = () => ({ track: cur ? cur.name : null, step: cur ? cur
 export function muteMusic(v) { muted = v; setOut(); }
 export function musicVolume(v) { vol = v; setOut(); }
 export function duck(on) { ducked = on ? 0.35 : 1; setOut(); }                // quieter behind the pause menu
+export function tapMusic(dest) { const g = ctx.createGain(); g.gain.value = 0.6; pre.connect(g).connect(dest); }      // online play: the music as the friend hears it
 export function musicTempo(k) { tempo = k; }                                  // an angry boss speeds it up
 
 // Switch to a track by name (the same name again does nothing; null stops the music).
@@ -76,7 +78,7 @@ export function music(name) {
   if (cur) { const g = cur.gain; g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => g.disconnect(), 900); cur = null; }
   tempo = 1;
   if (!name || !TRACKS[name]) return;
-  const gain = ctx.createGain(); gain.gain.value = 0; gain.gain.setTargetAtTime(1, ctx.currentTime + 0.12, 0.08); gain.connect(out);
+  const gain = ctx.createGain(); gain.gain.value = 0; gain.gain.setTargetAtTime(1, ctx.currentTime + 0.12, 0.08); gain.connect(pre);
   cur = { name, T: TRACKS[name], gain, step: 0, next: ctx.currentTime + 0.25 };
 }
 
@@ -84,7 +86,7 @@ export function jingle(name) {
   const J = JINGLES[name];
   if (!ctx || !J) return;
   const beat = 60 / J.bpm, t0 = ctx.currentTime + 0.05;
-  for (const [n, at, len] of J.notes) voice(out, J.wave, n, t0 + at * beat, len * beat * 0.95, 0.07);
+  for (const [n, at, len] of J.notes) voice(pre, J.wave, n, t0 + at * beat, len * beat * 0.95, 0.07);
 }
 
 function voice(dest, type, midi, t, len, vol) {

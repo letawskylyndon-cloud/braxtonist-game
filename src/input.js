@@ -38,7 +38,7 @@ function poll() {
   for (const S of PL) S.padStick = { x: 0, y: 0 };
   pads.forEach((gp, i) => {
     // one controller in a two-player game belongs to player 2 (player 1 has the keyboard); with two, they take one each
-    const who = !input.coop || !playing ? 0 : pads.length >= 2 ? Math.min(i, 1) : 1;
+    const who = !input.coop || input.online || !playing ? 0 : pads.length >= 2 ? Math.min(i, 1) : 1;
     gp.buttons.forEach((b, n) => {
       if (!b.pressed) return;
       let a = PAD[n];
@@ -64,6 +64,16 @@ export const input = {
   press, release, poll,
   p2: v1,                // player 2 reads the same way: input.p2.x, input.p2.pressed('attack') ...
   coop: false, lefty: false,
+  // Online play (net.js). While `online` is set, player 2 is a friend on another device: everything pressed on this
+  // device is player 1's, and player 2's buttons arrive through remote().
+  online: false,
+  remote(st) {
+    const S = PL[1];
+    if (!st) { S.held.clear(); S.just.clear(); S.stick = { x: 0, y: 0 }; return; }
+    for (const a of st.j) S.just.add(a);
+    S.held = new Set(st.h); S.stick = { x: st.x, y: st.y };
+  },
+  remoteMenu(list) { for (const a of list) { PL[0].just.add(a); wake(); } },      // the friend's press in a menu counts as player 1's
 };
 
 export function initInput(onFirstGesture) {
@@ -74,7 +84,7 @@ export function initInput(onFirstGesture) {
   const downAs = new Map();
   addEventListener('keydown', (e) => {
     if (e.target && e.target.tagName === 'INPUT') return;          // typing in the code box is not playing
-    const split = input.coop && document.body.dataset.mode === 'play';
+    const split = input.coop && !input.online && document.body.dataset.mode === 'play';
     const who = split && CO2[e.code] ? 1 : 0;
     const a = split ? CO1[e.code] || CO2[e.code] || (SHARED.includes(KEYS[e.code]) ? KEYS[e.code] : null) : KEYS[e.code];
     if (!a) return;

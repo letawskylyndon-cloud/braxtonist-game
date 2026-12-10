@@ -1,7 +1,7 @@
 // Tiny synthesized sound effects (no audio files needed). The music lives in music.js.
-import { initMusic, muteMusic, musicVolume } from './music.js';
+import { initMusic, muteMusic, musicVolume, tapMusic } from './music.js';
 
-let ctx = null, noise = null, muted = false, fx = null, fxVol = 1;
+let ctx = null, noise = null, muted = false, fx = null, fxOut = null, fxVol = 1, tap = null;
 
 export function initAudio() {
   try {
@@ -9,13 +9,21 @@ export function initAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    fx = ctx.createGain(); fx.gain.value = fxVol; fx.connect(ctx.destination);       // every sound effect goes through this, so they have one volume
+    // every sound effect goes through `fx`; `fxOut` after it is this device's own volume and mute
+    fx = ctx.createGain(); fxOut = ctx.createGain(); fxOut.gain.value = muted ? 0 : fxVol; fx.connect(fxOut).connect(ctx.destination);
     initMusic(ctx);
   } catch { ctx = null; }
 }
-export function setMuted(v) { muted = !!v; muteMusic(muted); }                // sound effects and music together
+export function setMuted(v) { muted = !!v; if (fxOut) fxOut.gain.value = muted ? 0 : fxVol; muteMusic(muted); }                // sound effects and music together
 export const isMuted = () => muted;
-export function setVolumes(music, effects) { fxVol = effects; if (fx) fx.gain.value = effects; musicVolume(music); }
+export function setVolumes(music, effects) { fxVol = effects; if (fxOut) fxOut.gain.value = muted ? 0 : effects; musicVolume(music); }
+// Online play: the game's sound as a stream for the friend's device. It is taken before this device's own volume and
+// mute, so the host can play in silence while the friend still hears everything.
+export function audioStream() {
+  if (!ctx) return null;
+  if (!tap) { tap = ctx.createMediaStreamDestination(); fx.connect(tap); tapMusic(tap); }
+  return tap.stream;
+}
 // no sound while the game is in the background
 document.addEventListener('visibilitychange', () => { if (ctx) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
 
@@ -32,7 +40,7 @@ function hiss(dur, vol = 0.2, freq = 1200) {
   s.connect(f).connect(g).connect(fx); s.start(t); s.stop(t + dur);
 }
 
-const later = (ms, fn) => setTimeout(() => ctx && !muted && fn(), ms);
+const later = (ms, fn) => setTimeout(() => ctx && (!muted || tap) && fn(), ms);
 
 const SOUNDS = {
   swing: () => hiss(0.08, 0.06, 3000),
@@ -103,7 +111,7 @@ const SOUNDS = {
 };
 
 export function sfx(name) {
-  if (!ctx || muted) return;
+  if (!ctx || (muted && !tap)) return;          // muted: nothing to make, unless a friend online is listening
   if (ctx.state === 'suspended') ctx.resume();
   SOUNDS[name]?.();
 }
