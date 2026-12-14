@@ -105,6 +105,9 @@ const stamp = (o) => { if (G.vs) { o.fs = G.side; o.fl = G.lift; } return o; }; 
 const enter = (o) => { if (G.vs) { G.side = o.fs ?? 0; G.lift = o.fl ?? 0; } };      // ...and run from here
 const standOn = (f) => { if (G.vs) { G.side = f.side; G.lift = f.base; } };            // a fighter's own side and floor
 const leave = () => { G.side = 0; G.lift = 0; };
+const vsOff = () => { G.vs = null; leave(); delete document.body.dataset.vs; $('p2label').textContent = 'PLAYER 2'; $('p2label').classList.remove('max'); };
+const VS_TIME = 99, VS_WINS = 2;        // a round lasts 99 seconds, and the first to win two takes the match
+const NOCTL = { x: 0, y: 0, down: () => false, pressed: () => false };       // nobody at the controls: before FIGHT! and after the knockout
 const VS_HURT = 0.5;            // heroes hit far harder than the crooks they were built to fight: against each other, every hit is halved
 // a fighter in a versus fight: on one side or the other, and standing at its own height
 function vsFighter(f, team) {
@@ -158,7 +161,8 @@ function setMode(m) {
   $('story').classList.toggle('hide', m !== 'story');
   $('pause').classList.toggle('hide', m !== 'pause');
   $('over').classList.toggle('hide', m !== 'over');
-  $('hud').classList.toggle('hide', !['play', 'clear', 'pause', 'over'].includes(m));
+  $('vsend').classList.toggle('hide', m !== 'vsend');
+  $('hud').classList.toggle('hide', !['play', 'clear', 'pause', 'over', 'vsend'].includes(m));
   $('clear').classList.toggle('hide', m !== 'clear');
   $('setup').classList.toggle('hide', m !== 'setup');
   $('pet').classList.toggle('hide', m !== 'pet');
@@ -177,7 +181,7 @@ function setMode(m) {
   }
   // music follows the screen
   if (m === 'play') music(G.track); else if (m === 'story') music('story'); else if (m === 'title' || m === 'select' || m === 'setup' || m === 'pet') music('title');
-  else if (m === 'clear') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
+  else if (m === 'clear' || m === 'vsend') { music(null); jingle('clear'); } else if (m === 'over') { music(null); jingle('over'); }
   duck(m === 'pause' || ((m === 'help' || m === 'settings') && !G.menu));
 }
 
@@ -187,18 +191,22 @@ const SAVE_KEY = 'braxtonist-save-1';
 const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0, coins: 0, pets: null, heroes: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
-// The branching story, the Rival, stage 6, the eleven extra heroes, coins and the pet shop are all part of the game.
+// The branching story, the Rival, stage 6, the fourteen extra heroes, coins and the pet shop are all part of the game.
 // `?classic` in the address switches them off (five stages, six heroes, free pets); that is only there for testing.
 // got(i) is the outcome earned in stage i, '' if it has not been played.
 const STORY = !new URLSearchParams(location.search).has('classic');
 const got = (i) => (STORY && save.route[i]) || '';
 const fate = (i) => got(i) || 'B';                           // the same, for stage 6: an outcome that was never decided counts as the harder one
-// stage 6, its bosses and the eleven extra heroes are added here
+// stage 6, its bosses and the fourteen extra heroes are added here
 if (STORY) {
-  CHARACTERS.push(...NEW_HEROES);                            // eleven more heroes, each unlocked by beating stage 6 with another
+  CHARACTERS.push(...NEW_HEROES);                            // fourteen more heroes, each unlocked by beating stage 6 with another
   for (const c of NEW_HEROES) RING[c.id] = c.ring;
   if (!Array.isArray(save.pets)) save.pets = [save.pet];     // the pet shop: whoever was already picked stays owned
   if (!Array.isArray(save.heroes)) save.heroes = [];
+  // a save that used the unlock code keeps everything open as heroes are added later. Saves from before the code
+  // left a mark are recognised by what it leaves behind: every older hero and every pet.
+  const older = NEW_HEROES.slice(0, 11).every((c) => save.heroes.includes(c.id)) && PETS.every((q) => save.pets.includes(q.id));
+  if (save.all || older) { save.all = true; save.heroes = NEW_HEROES.map((c) => c.id); }
   LEVELS.push(STAGE6);
   for (const [key, c] of Object.entries(STAGE6_BOSSES)) { const b = BOSSES[c.base]; BOSSES[key] = { ...b, ...c, look: { ...b.look, scale: c.scale || b.look.scale } }; }
   document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP";
@@ -257,6 +265,7 @@ const CODES = {
     save.cleared = LEVELS.length;
     save.heroes = NEW_HEROES.map((c) => c.id);
     save.pets = PETS.map((q) => q.id);
+    save.all = true;
     return 'EVERYTHING UNLOCKED!';
   },
 };
@@ -457,10 +466,21 @@ function overDo(k) {
   G.score = G.levelStartScore; G.lives = startLives(); G.power = 0; loadLevel(G.levelIdx);
 }
 
+// ---- versus: the winner's screen
+const VM = [...document.querySelectorAll('[data-vm]')];
+function showVsEnd() { VM.forEach((el, i) => el.classList.toggle('sel', i === G.vsEndIdx)); }
+function vsEndDo(k) {
+  sfx('ui');
+  if (k === 'rematch') loadVersus();
+  else if (k === 'heroes') { G.vsOn = true; G.pickP = 0; buildSelect(); setMode('select'); }       // versus stays switched on: both pick again
+  else { buildTitle(); setMode('title'); }
+}
+
 // ---- the pause menu
-const PM = [...document.querySelectorAll('[data-pm]')];
+const PM =[...document.querySelectorAll('[data-pm]')];
 function showPause() {
   PM.forEach((el, i) => el.classList.toggle('sel', i === G.pauseIdx));
+  PM[1].textContent = G.vs ? 'RESTART MATCH' : 'RESTART STAGE';
 }
 function pauseDo(k) {
   sfx('ui');
@@ -522,6 +542,7 @@ function wireMenus() {
   $('netin').addEventListener('keydown', (e) => { if (e.key === 'Enter') netDo('go'); else if (e.key === 'Escape') $('netin').blur(); });
   $('netleave').addEventListener('pointerdown', (e) => { e.stopPropagation(); net.leave(); });
   PM.forEach((el, i) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pause') { G.pauseIdx = i; pauseDo(el.dataset.pm); } }));
+  VM.forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'vsend' && G.vsEndT <= 0) vsEndDo(el.dataset.vm); }));
 }
 
 function banner(text, sub = '', t = 2.2) {
@@ -539,7 +560,7 @@ function emptyStage() {
   if (camera.view) camera.clearViewOffset();
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
   G.player = null; G.players = []; G.finale = null; G.arena = null; G.boss = null; G.cine = null; G.world = null; G.lamps = []; G.shake = 0;
-  G.vs = null; leave(); delete document.body.dataset.vs;
+  vsOff();
 }
 // a stage's scenery with nobody in it
 function stageSet(i) {
@@ -1037,7 +1058,7 @@ function openCard() {
   $('scredits').classList.toggle('hide', !def.credits);
   if (def.credits) {
     // the cast list rolls up over the picture
-    $('scredits').innerHTML = `<div class="roll"><h3>THE FISH FIGHT</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
+    $('scredits').innerHTML = `<div class="roll"><h3>THE FISH FIGHT</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real || ''}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
   }
   stageSet(def.level);
   const W = G.world;
@@ -1129,7 +1150,7 @@ function updateMenu(dt) {
 function loadLevel(i) {
   clearScene();
   if (camera.view) camera.clearViewOffset();
-  G.menu = null; G.vs = null; leave(); delete document.body.dataset.vs;
+  G.menu = null; vsOff();
   G.levelIdx = i; G.level = LEVELS[i];
   G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
   G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious');
@@ -1551,7 +1572,6 @@ function kill(t, dirx) {
   if (t.def.reboard) { setState(t, 'reboard'); t.vx = t.vz = t.kx = 0; return; }
   setState(t, 'dead');
   t.kx = dirx * 6; t.vy = 6.5; t.y = Math.max(t.y, 0.01);
-  if (G.vs && t.isPlayer) { banner('K.O.!', '', 1.2); G.slowT = 0.5; G.shake = Math.max(G.shake, 0.4); sfx('boom'); }
   if (t.boss) {
     if (G.world.engine && t === G.boss && G.arena && G.arena.type === 'boss') G.world.engine.on = 0;      // stage 6: the Tide Engine runs down
     G.hitstop = 0.3; G.shake = 0.6; G.slowT = 1.1; G.white = 1; sfx('boom');
@@ -1574,6 +1594,7 @@ function damage(t, dmg, dirx, o = {}) {
   if (!G.vs) return hurt(t, dmg, dirx, o);
   // versus: what happens to whoever is hit (thrown up off the floor, laid out on it) happens on their own floor
   if (t.y < -1.2) return false;          // nothing done up on a platform reaches whoever is standing on the roof under it
+  if (t.isPlayer && G.vs.ph !== 'fight') return false;      // and nobody is hurt before FIGHT! or after the round is settled
   const lift = G.lift;
   G.lift = t.base;
   try { return hurt(t, dmg * (t.isPlayer ? VS_HURT : 1), dirx, o); } finally { G.lift = lift; }
@@ -2442,7 +2463,7 @@ const SUPER = {
   },
 };
 
-// the eleven story-build heroes keep their moves in heroes.js; they are added to the same four tables as the first six
+// the fourteen unlockable heroes keep their moves in heroes.js; they are added to the same four tables as the first six
 const LIVE = {};
 {
   const H = initHeroes({ G, scene: lifted, VIEW, rand, clamp, lerp, pick, part, burst, flash, groundRing, slash, steam, dust, splash, decal, geyser, fx, shoot, strike, addWave, explosion, hurtArea,
@@ -2567,8 +2588,7 @@ function updatePlayer(p, dt) {
     if (p.st >= p.dur) setState(p, 'idle');
   } else if (p.state === 'dead') {
     p.vx = p.vz = 0;
-    if (G.vs) { if (p.groundT > 1.6) { p.hp = p.maxHp; p.invuln = 2; setState(p, 'getup', 0.3); } }      // versus, for now: back on their feet and on with the fight
-    else if (p.groundT > 1.3) {
+    if (!G.vs && p.groundT > 1.3) {         // (versus: they stay down, and the round is over)
       if (G.lives > 0) { G.lives--; p.hp = p.maxHp; p.invuln = 2.5; setState(p, 'getup', 0.3); banner('GET UP!', '', 1); }
       else if (G.players.some((q) => q !== p && !q.out && q.state !== 'dead')) {
         // out of lives, but a partner is still standing: sit this arena out
@@ -5046,36 +5066,27 @@ function updateLamps() {
 }
 
 // ---------------------------------------------------------------- versus: two heroes against each other on the rooftop ring
+// A match is the best of three rounds. G.vs.ph says where a round is: 'intro' (the round is called, nobody can move or
+// be hurt), 'fight' (the clock runs), 'ko' (it is settled: the winner poses, then the next round or the winner's screen)
+// and 'end' (the winner's screen is up).
 function loadVersus() {
   clearScene();
   if (camera.view) camera.clearViewOffset();
   G.menu = null;
-  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
-  G.cine = null; G.clearZoom = 0; G.slowT = 0; G.white = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious'); $('boss').classList.add('hide');
-  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tale = null; G.rare = null; G.hitstop = 0; G.shake = 0;
+  G.cine = null; G.clearZoom = 0; G.camLift = 0; G.anger = null; $('boss').classList.remove('waves', 'angry', 'furious'); $('boss').classList.add('hide');
+  G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tale = null; G.rare = null;
   G.level = { name: 'ROOFTOP RING', hazards: [] };
-  G.vs = { t: 0 }; leave();
+  G.vs = { t: 0, round: 1, wins: [0, 0], ph: 'intro', pt: 0, lead: 0, clock: VS_TIME, winner: -1, keep: null }; leave();
   const W = G.world = buildRing(scene);
   setShadowDir(W.sunOff); CAST.opacity = 0.42;
   W.fx = FXAPI;
   G.lamps = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; });
+  G.vs.keep = new Set(scene.children);            // the arena itself: all that is left standing between rounds
   G.camX = W.cx; G.minX = W.cx - VIEW; G.maxX = W.cx + VIEW;
-  // player 2 never got to pick (no second set of controls yet): the first unlocked hero that is not player 1's
-  const picks = [G.charIdx, G.charIdx2 ?? Math.max(0, CHARACTERS.findIndex((c, i) => i !== G.charIdx && heroOpen(c)))];
   input.coop = true; input.online = net.p2;
   G.players = [];
-  picks.forEach((ci, i) => {
-    G.side = i;
-    const q = spawnFighter({ ...CHARACTERS[ci] }, 'player', W.cx + (i ? 3.4 : -3.4), 0.4);
-    q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input; q.face = i ? -1 : 1;
-    q.combo = COMBOS[q.def.id] || COMBOS.base;
-    q.ring = flatMesh(TEX.rune, RING[q.def.id] || 0xffffff, 2.2);
-    scene.add(q.ring);
-    G.players.push(q);
-  });
-  leave();
+  vsRound();
   const [p, p2] = G.players;
-  G.player = p;
   document.body.dataset.vs = '1';
   $('p2').classList.remove('hide'); $('p2').classList.remove('down'); $('me').classList.remove('down');
   $('pname').textContent = p.def.name; $('stage').style.setProperty('--hero', css(RING[p.def.id]));
@@ -5083,20 +5094,91 @@ function loadVersus() {
   $('p2name').textContent = p2.def.name; $('stage').style.setProperty('--hero2', css(RING[p2.def.id]));
   $('p2face').style.backgroundImage = `url(${portrait(renderer, p2.def.look, RING[p2.def.id])})`;
   G.score = 0; G.lives = 0; HUD.lives = 0; $('lives').textContent = '';
-  G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.hpGhost = 1; G.hp2Ghost = 1; G.bossGhost = 1;
+  G.hits = 0; G.levelT = 0; G.combo = 0; G.comboT = 0; G.comboMax = 0; G.bossGhost = 1;
   $('hint').classList.add('hide'); G.hintT = 0;
   G.track = 'seafront';
   setMode('play');
-  banner('VERSUS', `${p.def.name}  VS  ${p2.def.name}`, 2.2);
+  G.vs.lead = 1.7;
+  banner('VERSUS', `${p.def.name}  VS  ${p2.def.name}`, 1.7);
   $('intro').classList.remove('go');
+}
+// a new round: whatever the last one left on the roof is swept away, and both heroes start again from their corners
+function vsRound() {
+  const V = G.vs, W = G.world, power = G.players.map((q) => q.power);       // what is in each power bar carries over
+  for (const c of [...scene.children]) if (!V.keep.has(c)) scene.remove(c);
+  G.fighters = []; G.shots = []; G.strikes = []; G.waves = []; G.parts = []; G.pickups = []; G.emitters = emitList(); G.rides = [];
+  G.hitstop = 0; G.slowT = 0; G.shake = 0; G.white = V.round > 1 || V.pt ? 0.5 : 0;
+  // player 2 never got to pick (no second set of controls yet): the first unlocked hero that is not player 1's
+  const picks = [G.charIdx, G.charIdx2 ?? Math.max(0, CHARACTERS.findIndex((c, i) => i !== G.charIdx && heroOpen(c)))];
+  G.players = [];
+  picks.forEach((ci, i) => {
+    G.side = i; G.lift = 0;
+    const q = spawnFighter({ ...CHARACTERS[ci] }, 'player', W.cx + (i ? 3.4 : -3.4), 0.4);
+    q.isPlayer = true; q.pi = i; q.ctl = i ? input.p2 : input; q.face = i ? -1 : 1;
+    q.combo = COMBOS[q.def.id] || COMBOS.base;
+    q.ring = flatMesh(TEX.rune, RING[q.def.id] || 0xffffff, 2.2);
+    q.power = power[i] || 0;
+    scene.add(q.ring);
+    G.players.push(q);
+  });
+  leave();
+  G.player = G.players[0];
+  G.hpGhost = 1; G.hp2Ghost = 1;
+  V.ph = 'intro'; V.pt = 0; V.lead = 0.35; V.clock = VS_TIME; V.winner = -1;
+}
+// the round is settled: `w` is the winner's side, or -1 if nobody won it
+function vsRoundOver(w, text) {
+  const V = G.vs;
+  V.ph = 'ko'; V.pt = 0; V.winner = w;
+  if (w >= 0) V.wins[w]++;
+  banner(text, w < 0 ? 'NOBODY TAKES THE ROUND' : `${G.players[w].def.name} TAKES THE ROUND`, 2.4);
+  G.slowT = 0.6; G.shake = Math.max(G.shake, 0.4); sfx('boom');
+}
+function vsMatchOver(w) {
+  const V = G.vs, [p, p2] = G.players;
+  V.ph = 'end'; V.winner = w;
+  $('vswho').textContent = `PLAYER ${w + 1} WINS!`; $('vsend').style.setProperty('--win', css(RING[G.players[w].def.id]));
+  $('vsn1').textContent = p.def.name; $('vsr1').textContent = `${V.wins[0]} ROUND${V.wins[0] === 1 ? '' : 'S'}`;
+  $('vsn2').textContent = p2.def.name; $('vsr2').textContent = `${V.wins[1]} ROUND${V.wins[1] === 1 ? '' : 'S'}`;
+  G.vsEndIdx = 0; G.vsEndT = 1.2; G.overZoom = 0; G.bannerT = 0; $('banner').classList.add('hide');
+  showVsEnd();
+  setMode('vsend');
 }
 
 function updateVersus(dt) {
-  G.time += dt; G.vs.t += dt;
-  const W = G.world;
-  G.player = G.players[0];
+  const V = G.vs, W = G.world, P = G.players;
+  G.time += dt; V.t += dt;
+  G.player = P[0];
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
-  for (const q of G.players) { standOn(q); vsRides(q); updatePlayer(q, dt); }
+  // the round: called, fought, settled
+  const was = V.pt; V.pt += dt;
+  if (V.ph === 'intro') {
+    if (was < V.lead && V.pt >= V.lead) { banner(V.wins[0] === VS_WINS - 1 && V.wins[1] === VS_WINS - 1 ? 'FINAL ROUND' : `ROUND ${V.round}`, '', 1.2); sfx('beep'); }
+    if (V.pt >= V.lead + 1.2) { V.ph = 'fight'; banner('FIGHT!', '', 0.7); sfx('whistle'); }
+  } else if (V.ph === 'fight') {
+    const down = P.map((q) => q.hp <= 0);
+    V.clock = Math.max(0, V.clock - dt);
+    if (down[0] || down[1]) vsRoundOver(down[0] && down[1] ? -1 : down[0] ? 1 : 0, down[0] && down[1] ? 'DOUBLE K.O.!' : 'K.O.!');
+    else if (V.clock <= 0) {
+      // time is up: whoever has more of their health left takes the round
+      const a = P[0].hp / P[0].maxHp, b = P[1].hp / P[1].maxHp;
+      vsRoundOver(Math.abs(a - b) < 0.005 ? -1 : a > b ? 0 : 1, 'TIME UP!');
+    }
+  } else if (V.ph === 'ko' && V.pt >= 3.4) {
+    const w = V.winner;
+    if (w >= 0 && V.wins[w] >= VS_WINS) vsMatchOver(w);
+    else { if (w >= 0) V.round++; vsRound(); return; }       // a round nobody won is fought again
+  }
+  const live = V.ph === 'fight';
+  for (const q of P) {
+    standOn(q); vsRides(q);
+    const ctl = q.ctl;
+    if (!live) q.ctl = NOCTL;
+    updatePlayer(q, dt);
+    q.ctl = ctl;
+    // the winner of the round, once they have finished whatever they were doing
+    if (!live && V.pt > 0.9 && q.pi === V.winner && q.y <= 0 && (q.state === 'idle' || q.state === 'walk')) { setState(q, 'victory'); q.vx = q.vz = 0; }
+  }
   for (const f of [...G.fighters]) if (!f.isPlayer && f.alive) { standOn(f); updateAI(f, dt); }
   for (const f of G.fighters) if (f.alive) { standOn(f); physics(f, dt); }
   leave();
@@ -5156,7 +5238,7 @@ function updatePlay(dt) {
   for (const b of W.breakables) { if (b.shake > 0) { b.shake -= dt; b.mesh.position.x = b.x + Math.sin(G.time * 80) * 0.06; } else b.mesh.position.x = b.x; }
 }
 
-const SEGS = [...document.querySelectorAll('#bosssegs i')];
+const SEGS = [...document.querySelectorAll('#bosssegs i')], VSPIPS = [...document.querySelectorAll('#vswins i')];
 function updateHud() {
   const p = G.players[0], hp = clamp(p.hp / p.maxHp, 0, 1), max = G.power >= 100, p2 = G.players[1];
   if (p2) {
@@ -5164,14 +5246,22 @@ function updateHud() {
     G.hp2Ghost = h2 >= G.hp2Ghost ? h2 : Math.max(h2, G.hp2Ghost - 0.006);
     $('hp2fill').style.width = h2 * 100 + '%'; $('hp2ghost').style.width = G.hp2Ghost * 100 + '%';
     $('p2').classList.toggle('down', !!p2.out); $('me').classList.toggle('down', !!p.out);
-    if (G.vs) { $('pw2fill').style.width = p2.power + '%'; $('pw2').classList.toggle('max', p2.power >= 100); }      // versus: each hero has their own power
+    if (G.vs) {
+      // versus: each hero has their own power; between them, the round clock and the rounds each has won
+      const V = G.vs, m2 = p2.power >= 100, secs = Math.ceil(V.clock), wins = V.wins.join();
+      $('pw2fill').style.width = p2.power + '%'; $('pw2').classList.toggle('max', m2);
+      $('p2label').textContent = m2 ? 'SUPER!' : 'P2'; $('p2label').classList.toggle('max', m2);
+      if (HUD.vsSecs !== secs) { HUD.vsSecs = secs; $('vstime').textContent = String(secs).padStart(2, '0'); }
+      $('vstime').classList.toggle('low', V.ph === 'fight' && secs <= 10);
+      if (HUD.vsWins !== wins) { HUD.vsWins = wins; VSPIPS.forEach((el, i) => el.classList.toggle('won', i < 2 ? V.wins[0] >= 2 - i : V.wins[1] >= i - 1)); }
+    }
   }
   // the white part of a bar is the health just lost; it drains away a moment after the hit
   G.hpGhost = hp >= G.hpGhost ? hp : Math.max(hp, G.hpGhost - 0.006);
   $('hpfill').style.width = hp * 100 + '%'; $('hpghost').style.width = G.hpGhost * 100 + '%';
   $('pwfill').style.width = G.power + '%';
   $('pw').classList.toggle('max', max); $('pwlabel').classList.toggle('max', max);
-  $('pwlabel').textContent = max ? 'POWER MAX!' : 'POWER';
+  $('pwlabel').textContent = G.vs ? (max ? 'SUPER!' : 'P1') : max ? 'POWER MAX!' : 'POWER';
   if (G.mode === 'play') document.body.dataset.power = max ? 'max' : '';
   if (HUD.lives !== G.lives) { HUD.lives = G.lives; $('lives').textContent = `x${G.lives}`; }
   if (HUD.score !== G.score) { HUD.score = G.score; $('score').innerHTML = `<small>SCORE</small>${String(G.score).padStart(6, '0')}`; }
@@ -5216,7 +5306,7 @@ function frame(now) {
   if (input.pressed('mute')) { setMuted(!isMuted()); save.muted = isMuted(); store(); }
   switch (G.mode) {
     case 'title':
-      if (input.any()) { sfx('ui'); buildSelect(); setMode('select'); }
+      if (input.any()) { sfx('ui'); G.vsOn = false; buildSelect(); setMode('select'); }      // from the title it is the story again; VERSUS is one press away
       break;
     case 'select':
     {
@@ -5286,6 +5376,15 @@ function frame(now) {
         if (input.any()) pauseDo(PM[G.pauseIdx].dataset.pm);
       }
       break;
+    case 'vsend':
+      updatePlay(dt);
+      G.vsEndT -= dt; G.overZoom = Math.min(1, G.overZoom + dt * 0.7);
+      if (G.vsEndT <= 0) {
+        const step = (input.pressed('down') ? 1 : 0) - (input.pressed('up') ? 1 : 0);
+        if (step) { G.vsEndIdx = (G.vsEndIdx + step + VM.length) % VM.length; sfx('ui'); showVsEnd(); }
+        if (input.any()) vsEndDo(VM[G.vsEndIdx].dataset.vm);
+      }
+      break;
     case 'over':
       G.overT -= dt; G.overZoom = Math.min(1, G.overZoom + dt * 0.7);
       if (G.overT <= 0) {
@@ -5311,7 +5410,12 @@ function frame(now) {
     if (G.zoomOn) { zoom = 1; fx = G.zoomOn.x; fy = 1.5; }      // close-up used when checking animations
     if (G.mode === 'over') { const k = G.overZoom; zoom = 0.7 * k * k * (3 - 2 * k); fx = G.player.x; fy = 2.4; }             // closes in on the fallen hero
     if (G.mode === 'clear') { G.clearZoom = Math.min(1, G.clearZoom + dt * 1.2); zoom = 0.8 * G.clearZoom * G.clearZoom * (3 - 2 * G.clearZoom); fx = G.player.x; fy = 2.5; }   // framed low so the banner does not cover the hero
-    const cx = G.camX + (fx - G.camX) * zoom * 0.85;
+    let cx = G.camX + (fx - G.camX) * zoom * 0.85;
+    if (G.mode === 'vsend') {
+      // versus: over to the winner, who stands to the left of the winner's panel
+      const k = G.overZoom, s = k * k * (3 - 2 * k), w = G.players[G.vs.winner];
+      zoom = 0.6 * s; fy = 1.6 + w.base; cx = G.camX + (w.x + 2.3 - G.camX) * s;
+    }
     camera.fov = 38 - 15 * zoom; camera.updateProjectionMatrix();
     // in the finale it pulls back and tilts up to take in the robot
     const F = G.finale, wantLift = F && F.ph !== 'done' && F.ph !== 'duel' && F.ph !== 'board' && !F.gone ? 1 : G.sniperT > 0 ? 0.4 : 0;

@@ -108,6 +108,12 @@ const SOUNDS = {
   su_bubble: () => { for (let i = 0; i < 9; i++) later(i * 90, () => tone('sine', 300 + i * 90, 700 + i * 110, 0.12, 0.08)); tone('sine', 70, 130, 1.4, 0.22); },
   sp_unova: () => { for (const [i, f] of [880, 1320, 1760].entries()) later(i * 50, () => tone('triangle', f, f * 1.5, 0.12, 0.07)); },
   su_unova: () => { for (let i = 0; i < 14; i++) later(i * 110, () => tone(['triangle', 'square', 'sine'][i % 3], 400 + ((i * 577) % 1400), 300 + ((i * 331) % 1200), 0.12, 0.06)); tone('sawtooth', 110, 220, 1.6, 0.07); },
+  sp_ninja: () => { for (let i = 0; i < 5; i++) later(i * 22, () => { hiss(0.05, 0.08, 6000); tone('triangle', 2400 - i * 120, 1500, 0.05, 0.05); }); },
+  su_ninja: () => { for (let i = 0; i < 5; i++) later(i * 360, () => { hiss(0.22, 0.16, 5200); tone('sawtooth', 1500, 280, 0.2, 0.07); }); tone('triangle', 1760, 2640, 0.3, 0.08); },
+  sp_mood: () => { for (const [i, f] of [392, 494, 587, 784].entries()) later(i * 110, () => { tone('sine', f, f * 1.02, 0.3, 0.1); tone('triangle', f * 2, f * 2.04, 0.2, 0.04); }); },
+  su_mood: () => { tone('sawtooth', 300, 620, 0.4, 0.1); later(400, () => { tone('sawtooth', 620, 360, 1.5, 0.16); tone('square', 310, 180, 1.5, 0.08); hiss(1.5, 0.2, 2400); }); },
+  sp_morph: () => { tone('square', 180, 90, 0.5, 0.1); hiss(0.6, 0.16, 900); },
+  su_morph: () => { tone('sawtooth', 160, 60, 0.5, 0.14); later(450, () => { tone('sawtooth', 110, 45, 1.2, 0.2); tone('square', 74, 34, 1.2, 0.1); hiss(1.1, 0.25, 500); }); later(1500, () => hiss(1.2, 0.22, 1800)); },
 };
 
 export function sfx(name) {

@@ -1,4 +1,4 @@
-// The eleven unlockable heroes: their basic attacks, extra moves, specials and supers.
+// The fourteen unlockable heroes: their basic attacks, extra moves, specials and supers.
 // main.js lends its helpers through `api` and adds what comes back to its own tables (COMBOS, MOVES, SPECIAL, SUPER), so these
 // heroes are driven by exactly the same code as the first six. LIVE holds a small function per hero that runs every frame for
 // bodies that change with their moves: growing, stretching, or hiding inside something else.
@@ -961,6 +961,437 @@ export function initHeroes(api) {
     };
   };
   LIVE.unova = dropRide;
+
+  // ================================================================ NINJA FAST: the fastest hero there is
+  const NGOLD = 0xf2c81c;
+  const streak = (p, n = 2) => { for (let i = 0; i < n; i++) fx(B(rand(0.7, 1.4), 0.035, 0.035, i % 2 ? NGOLD : WHITE, p.x - p.face * rand(0.5, 1.3), p.y + rand(0.35, 1.85), p.z + rand(-0.35, 0.35), true), 0.12); };
+  const cut = (p, rot, size = 2.1) => { slash(p, NGOLD, size, rot, 0.11, 1.0); slash(p, WHITE, size * 0.7, rot, 0.08, 1.05); };
+  COMBOS.ninja = [
+    { dur: 0.19, hit: 0.05, dmg: 6, knock: 1, pose: 'atk1', lunge: 3, fx: (p) => cut(p, 0.5) },
+    { dur: 0.19, hit: 0.05, dmg: 6, knock: 1, pose: 'atk2', lunge: 3, fx: (p) => cut(p, -0.5) },
+    // a spin with both swords out: three cuts, and the last one sends them flying
+    { dur: 0.42, hits: [0.07, 0.15, 0.23], pose: 'atk3', lunge: 4, lungeFor: 0.23, fx: (p) => {
+      const last = p.hitI === 3;
+      meleeHit(p, { range: p.def.reach + 0.25, zr: 1.0, dmg: (last ? 9 : 5) * p.def.power, knock: last ? 8 : 0.6, down: last });
+      cut(p, [0.9, -0.9, 0][p.hitI - 1], 2.5); if (p.hitI > 1) sfx('swing');
+    } },
+  ];
+  function ninjaStaff() {
+    const g = new THREE.Group();
+    g.add(B(2.3, 0.07, 0.07, 0x6a4a2a), B(0.3, 0.09, 0.09, NGOLD), B(0.22, 0.1, 0.1, NGOLD, 1.1, 0, 0, true), B(0.22, 0.1, 0.1, NGOLD, -1.1, 0, 0, true));
+    return g;
+  }
+  function ninjaStar(r = 0.3) {
+    const g = new THREE.Group();
+    for (let i = 0; i < 4; i++) { const b = B(r * 2, r * (i < 2 ? 0.42 : 0.3), 0.05, i < 2 ? NGOLD : 0xffe88a, 0, 0, 0, true); b.rotation.z = (i * Math.PI) / 2 + (i < 2 ? 0 : Math.PI / 4); if (i >= 2) b.scale.x = r * 1.3; g.add(b); }
+    g.add(Ball(r * 0.22, 0x3a2a08, 0, 0, 0, true));
+    return g;
+  }
+  MOVES.ninja = {
+    // spins his staff under him on the way down and bounces off whoever it lands on, up to three times
+    air: { pose: 'airdive', vx: 5, vy: -13, dmg: 11, knock: 3, area: 1.25,
+      tick: (p, dt) => {
+        if (!p.ride) { p.ride = ride(p, ninjaStaff()); p.hops = 0; p.up = false; }
+        p.ride.position.set(p.x + p.face * 0.2, p.y + 0.12, p.z); p.ride.rotation.z -= dt * 26 * p.face;
+        const n = [...p.seen].filter((t) => t.def).length;
+        if (n > (p.seen.n || 0)) {              // the staff came down on someone: up he goes again
+          p.seen.n = n;
+          if (p.hops < 3) { p.hops++; p.vy = 9.5; p.up = true; flash(p.x, p.y + 0.1, p.z, NGOLD, 1.6, { tex: 'ring', life: 0.18, grow: 1.6 }); sfx('thunk'); }
+        }
+        if (p.up && p.vy < 0) { p.up = false; p.seen = new Set(); p.vy = Math.min(p.vy, -9); }
+      },
+      land: (p) => { dust(p.x, p.z, 4); flash(p.x, 0.2, p.z, NGOLD, 1.2, { tex: 'ring', life: 0.16, grow: 1.5 }); } },
+    // gone in a blink: straight through everyone in the way
+    run: { dur: 0.32, pose: 'dash', lunge: 27, lungeFor: 0.2, sweep: [0.02, 0.22], dmg: 13, knock: 2, stun: 0.7, invuln: 0.32, reach: 0.3,
+      tick: (p) => { if (p.st < 0.22) { streak(p, 3); if (Math.random() < 0.5) dust(p.x - p.face * 0.5, p.z, 1); } } },
+    // a knife on a chain: it runs out along the street and drags everyone it touches back to him
+    heavy: { dur: 0.6, hit: 0.14, pose: 'heavy', lunge: 0, fx: (p) => {
+      const R = 7.5, y = p.y + 1.25;
+      const got = foes().filter((t) => { const dx = (t.x - p.x) * p.face; return dx > 0.2 && dx < R + t.radius && Math.abs(t.z - p.z) < 1.4 && Math.abs(t.y - p.y) < 1.7; });
+      const far = got.length ? Math.max(...got.map((t) => (t.x - p.x) * p.face)) : R, bx = p.x + p.face * (far + 0.3);
+      bolt([p.x + p.face * 0.8, y, p.z], [bx, y, p.z], 0xb8c0c8, 0.05, 0.3);
+      fx(B(0.5, 0.06, 0.16, NGOLD, bx, y, p.z, true), 0.3); flash(bx, y, p.z, NGOLD, 1.2, { life: 0.12 }); sfx('chain');
+      got.sort((u, v) => (u.x - v.x) * p.face).forEach((t, i) => {
+        const pull = soft(t);
+        if (!hit(p, t, 14, { stun: 1.0, knock: pull ? 0.01 : 7, dir: -p.face }) || !pull || !t.alive || t.state === 'dead') return;
+        const x0 = t.x, z0 = t.z, x1 = p.x + p.face * (1.0 + i * 0.55);
+        if ((x0 - x1) * p.face <= 0) return;
+        carry(t, 0.26, (f, k) => { f.x = lerp(x0, x1, k * k * (3 - 2 * k)); f.z = lerp(z0, zClamp(p.z + (i % 2 ? 0.25 : -0.25)), k); });
+      });
+    } },
+  };
+  // five gold stars thrown in a fan
+  SPECIAL.ninja = (p) => {
+    act(p, 'special', 0.34, 0.11, () => {
+      const hits = [new Set(), new Set()];          // thrown from right up close, no more than two of the five land on the same enemy
+      for (let i = -2; i <= 2; i++) {
+        const s = shoot({ x: p.x + p.face * 0.8, y: p.y + 1.3, z: p.z, vx: p.face * (17 - Math.abs(i)), vz: i * 2.6, team: 'player', dmg: 12 * p.def.power, r: 0.34, pierce: 1, knock: 2, color: NGOLD, build: () => ninjaStar(), spin: true, trail: NGOLD, life: 0.75 });
+        s.from = p; s.hit = hits[Math.abs(i) % 2];
+      }
+      flash(p.x + p.face * 0.9, p.y + 1.3, p.z, NGOLD, 1.3, { life: 0.1 });
+    });
+  };
+  // both swords out: he crosses the whole screen five times, faster than anyone can follow, while gold stars come down
+  SUPER.ninja = (p) => {
+    const N = 5, T = 0.36, lo = Math.max(G.minX + 0.6, mid() - VIEW + 0.8), hi = Math.min(G.maxX - 0.6, mid() + VIEW - 0.8), z0 = p.z;
+    setState(p, 'super', N * T + 0.25);
+    p.pose = 'dash'; p.invuln = N * T + 0.7; p.bladeOn = true;
+    let dir = p.x < (lo + hi) / 2 ? -1 : 1, pass = -1, seen = null, x0 = p.x, star = 0;
+    p.actTick = (dt) => {
+      if (p.st >= N * T) { p.pose = 'victory'; return; }
+      const i = Math.floor(p.st / T), k = clamp(p.st / T - i, 0, 1);
+      if (i !== pass) { pass = i; seen = new Set(); x0 = p.x; dir = -dir; p.face = dir; const t = pick(foes()); p.z = t ? zClamp(t.z) : z0; sfx('swing'); }
+      p.x = lerp(x0, dir > 0 ? hi : lo, k); p.vy = 0;
+      streak(p, 3); if (Math.random() < 0.35) cut(p, rand(-1, 1), 2.3);
+      for (const t of foes()) {
+        if (seen.has(t) || Math.abs(t.x - p.x) > 1.5 + t.radius || Math.abs(t.z - p.z) > 2.6) continue;
+        seen.add(t); hit(p, t, 11, { stun: 0.6, knock: 2, dir, gain: 0, ...(i === N - 1 ? { down: true, knock: 9, launch: 8 } : {}) });
+      }
+      for (const b of [...G.world.breakables]) if (Math.abs(b.x - p.x) < 1.2) hitBreakable(b, 3);
+      star -= dt;
+      if (star > 0) return;
+      star = 0.2;
+      const f = Math.random() < 0.5 ? pick(foes()) : null, x = f ? f.x + rand(-0.4, 0.4) : mid() + rand(-VIEW, VIEW), z = f ? f.z : rand(G.world.zMin, G.world.zMax);
+      strike({ x, z, r: 1.0, delay: 0.4, dmg: 8 * p.def.power, hurts: 'enemy', kind: 'toss', prop: ninjaStar(0.42), hue: NGOLD, color: NGOLD });
+    };
+    p.actEnd = () => { p.bladeOn = false; };
+  };
+  LIVE.ninja = dropRide;
+
+  // ================================================================ MOOD MAN: every feeling at once
+  const SAD = 0x4fa8ff, MAD = 0xff3a2a, JOY = 0xffd23f, FEAR = 0xa04aff;
+  const tears = (p, n = 4) => { for (let i = 0; i < n; i++) part(p.x + p.face * 0.25, p.y + 1.72, p.z + (i % 2 ? 0.12 : -0.12), i % 3 ? SAD : 0xbfe9ff, p.face * rand(0.5, 4), rand(1, 3.5), rand(-1, 1), 0.07, 0.45, true); };
+  // feeling better: a little health back
+  const cheer = (p, n) => {
+    if (p.hp <= 0 || p.state === 'dead') return;
+    p.hp = Math.min(p.maxHp, p.hp + n);
+    for (let i = 0; i < 5; i++) part(p.x + rand(-0.4, 0.4), p.y + rand(0.3, 1.2), p.z + rand(-0.2, 0.2), i % 2 ? 0x7dff8a : JOY, 0, rand(1.5, 3), 0, 0.08, 0.5, true, 0);
+  };
+  const felt = (seen) => [...seen].some((t) => t.def);         // did that reach a fighter (and not just a crate)?
+  COMBOS.mood = [
+    // sad: he cries, and the tears fly
+    { dur: 0.3, hit: 0.13, dmg: 8, knock: 1.5, pose: 'atk1', fx: (p) => { tears(p, 7); flash(p.x + p.face * 1.0, p.y + 1.4, p.z, SAD, 1.1, { tex: 'soft', life: 0.16 }); } },
+    // angry: two red fists
+    { dur: 0.36, hits: [0.09, 0.22], dmg: 7, knock: 1.8, pose: 'atk2', fx: (p) => { const z = p.z + (p.hitI % 2 ? 0.15 : -0.15); flash(p.x + p.face * 1.05, p.y + 1.35, z, MAD, 1.4, { life: 0.1 }); flash(p.x + p.face * 1.05, p.y + 1.35, z, WHITE, 0.8, { tex: 'ring', life: 0.14, grow: 1.6 }); } },
+    // happy: a kick with a glowing yellow leg, and landing it makes him feel a little better
+    { dur: 0.5, hit: 0.2, pose: 'atk3', lunge: 4, fx: (p) => {
+      const seen = new Set();
+      meleeHit(p, { range: p.def.reach + 0.2, dmg: 15 * p.def.power, knock: 9, down: true, seen });
+      flash(p.x + p.face * 1.1, p.y + 1.3, p.z, JOY, 1.9, { life: 0.14 }); flash(p.x + p.face * 1.1, p.y + 1.3, p.z, WHITE, 1.2, { tex: 'ring', life: 0.2, grow: 1.8 });
+      for (let i = 0; i < 4; i++) part(p.x + p.face * 0.8, p.y + 1.2, p.z, JOY, p.face * rand(1, 4), rand(0, 3), rand(-1, 1), 0.08, 0.3, true);
+      if (felt(seen)) cheer(p, 2);
+    } },
+  ];
+  MOVES.mood = {
+    // fear: he is gone from the air in a purple flicker, and on the ground the same moment
+    air: { pose: 'airdive', vx: 0,
+      tick: (p) => {
+        const x0 = p.x, y0 = p.y;
+        for (let i = 0; i < 8; i++) part(x0 + rand(-0.3, 0.3), y0 + rand(0.2, 1.6), p.z, i % 2 ? FEAR : 0xd9b8ff, rand(-2, 2), rand(-1, 2), 0, 0.09, 0.4, true, 0);
+        flash(x0, y0 + 1, p.z, FEAR, 2.2, { life: 0.16 });
+        p.x = clamp(p.x + p.face * 1.2, G.minX + 0.5, G.maxX - 0.5); p.y = 0; p.vy = 0;
+        bolt([x0, y0 + 1, p.z], [p.x, 1, p.z], FEAR, 0.12, 0.16);
+      },
+      land: (p) => {
+        areaHit(p, 2.5, { dmg: 16 * p.def.power, knock: 6, down: true });
+        groundRing(p.x, p.z, FEAR, 4.6, 0.4); flash(p.x, 1, p.z, FEAR, 3, { life: 0.2 });
+        for (let i = 0; i < 10; i++) part(p.x + rand(-0.5, 0.5), rand(0.2, 1.6), p.z + rand(-0.3, 0.3), i % 2 ? FEAR : 0xd9b8ff, rand(-3, 3), rand(1, 4), rand(-2, 2), 0.09, 0.45, true, 0.3);
+        shake(0.25); sfx('zap');
+      } },
+    // slides forward on his knees in floods of tears
+    run: { dur: 0.6, pose: 'dash', lunge: 11.5, lungeFor: 0.44, sweep: [0.05, 0.46], dmg: 12, knock: 6, down: true,
+      tick: (p) => {
+        if (p.st > 0.46) return;
+        tears(p, 1);
+        if (Math.random() < 0.6) part(p.x - p.face * 0.4, 0.08, p.z + rand(-0.3, 0.3), SAD, -p.face * rand(0.5, 2), rand(0.5, 1.5), 0, 0.09, 0.4, true);
+        if (Math.random() < 0.25) groundRing(p.x - p.face * 0.3, p.z, 0x9fd0ff, 1.2, 0.3);
+      } },
+    // dances it out: three waves of sound roll off him, and if anyone felt them he feels better
+    heavy: { dur: 1.15, hits: [0.25, 0.5, 0.75], pose: 'heavy', lunge: 0, fx: (p) => {
+      const i = p.hitI, last = i === 3, c = [SAD, JOY, MAD][i - 1], seen = new Set();
+      if (i === 1) p.moved = false;
+      areaHit(p, 2.7, { dmg: (last ? 9 : 6) * p.def.power, knock: last ? 7 : 2, down: last, seen });
+      if (felt(seen)) p.moved = true;
+      groundRing(p.x, p.z, c, 5.6, 0.45); flash(p.x, p.y + 1.2, p.z, c, 3.2, { tex: 'ring', life: 0.3, grow: 1.8 });
+      for (let k = 0; k < 5; k++) { const a = rand(0, 6.28); part(p.x + Math.cos(a) * 0.8, p.y + rand(0.8, 1.8), p.z + Math.sin(a) * 0.5, c, Math.cos(a) * 3, rand(1, 2.5), Math.sin(a) * 2, 0.12, 0.5, true, 0); }
+      sfx('special');
+      if (last && p.moved) cheer(p, 4);
+    } },
+  };
+  // sings, loud: the sound hangs in a half circle in front of him for three seconds and hurts whoever stands in it
+  SPECIAL.mood = (p) => {
+    act(p, 'special', 0.7, 0.18, () => {
+      const x = p.x, z = p.z, dir = p.face, R = 3.8, cd = new Map(), cols = [SAD, MAD, JOY, FEAR];
+      let n = 0, beat = 0;
+      prop(new THREE.Group(), 3, (t, dt) => {
+        beat -= dt;
+        if (beat <= 0) {
+          beat = 0.25;
+          const c = cols[n++ % 4], a = rand(-1.3, 1.3), d = rand(1, R);
+          flash(x + dir * 0.5, 1.5, z, c, 1.0, { tex: 'ring', life: 0.5, grow: 5.5, vx: dir * 4 });
+          part(x + dir * Math.cos(a) * d, rand(0.6, 2.2), z + Math.sin(a) * d * 0.6, c, 0, 1.2, 0, 0.14, 0.7, true, 0);
+          if (n % 2) groundRing(x + dir * 1.7, z, c, 4.4, 0.45);
+        }
+        for (const f of foes()) {
+          if ((f.x - x) * dir < -0.3 || Math.hypot(f.x - x, f.z - z) > R + f.radius || (cd.get(f) || 0) > G.time) continue;
+          cd.set(f, G.time + 0.5); hit(p, f, 5, { stun: 0.25, knock: 0.8, dir, gain: 1.5 });
+        }
+      });
+    });
+  };
+  // leaps up over the middle left of the screen and lets it all out: an angry red yell that fills the whole stage
+  SUPER.mood = (p) => {
+    const UP = 0.4, HOLD = 1.5, DOWN = 0.3, H = 2.7;
+    setState(p, 'super', UP + HOLD + DOWN);
+    p.pose = 'air'; p.invuln = UP + HOLD + DOWN + 0.5;
+    const x0 = p.x, z0 = p.z, x1 = clamp(mid() - VIEW * 0.45, G.minX + 0.6, G.maxX - 0.6), z1 = zClamp(0.3);
+    let yells = 0;
+    p.actTick = () => {
+      const t = p.st;
+      p.vy = 0;
+      if (t < UP) { const k = t / UP; p.x = lerp(x0, x1, k); p.z = lerp(z0, z1, k); p.y = H * Math.sin((k * Math.PI) / 2); p.face = 1; return; }
+      if (t > UP + HOLD) { p.pose = 'air'; p.y = Math.max(0, H * (1 - (t - UP - HOLD) / DOWN)); return; }
+      p.x = x1; p.z = z1; p.y = H; p.pose = 'super'; p.face = 1;
+      shake(0.2);
+      if (Math.random() < 0.5) flash(p.x + 0.4, p.y + 1.6, p.z, MAD, 1.2, { tex: 'ring', life: 0.45, grow: 9, vx: rand(4, 10), vy: rand(-3, 1) });
+      if (Math.random() < 0.3) flash(p.x - 0.2, p.y + 1.6, p.z, 0xff7a5a, 1.0, { tex: 'ring', life: 0.4, grow: 7, vx: -rand(3, 7), vy: rand(-3, 1) });
+      const due = Math.floor((t - UP - 0.15) / 0.42) + 1;
+      while (yells < Math.min(3, due)) {
+        const last = ++yells === 3;
+        flash(p.x, p.y + 1.6, p.z, MAD, 6, { tex: 'ring', life: 0.5, grow: 5 }); shake(0.5); sfx('boom');
+        for (const f of foes()) {
+          const hx = f.x, hy = f.y + 1.75 * f.scale, hz = f.z;
+          // (versus: the yell reaches every floor of the arena, so it lands as if from the floor each of them is standing on)
+          const lift = G.lift;
+          if (G.vs) G.lift = f.base;
+          const got = hit(p, f, last ? 24 : 18, { stun: 0.7, knock: 1, gain: 0, ...(last ? { down: true, knock: 6, launch: 7 } : {}) });
+          G.lift = lift;
+          if (!got) continue;
+          flash(hx, hy, hz, MAD, 2.4, { life: 0.2 }); flash(hx, hy, hz, WHITE, 1.5, { tex: 'ring', life: 0.25, grow: 2.2 }); burst(hx, hy, hz, MAD, 8, 6, 0.12, true);
+        }
+      }
+    };
+    p.actEnd = () => { p.y = Math.min(p.y, 0.01); };
+  };
+
+  // ================================================================ MORPHER: turns parts of himself into animals, and then all of himself
+  const MYEL = 0xffc81e, BONE = 0xfff2c8;
+  COMBOS.morph = [
+    // tiger claws
+    { dur: 0.24, hit: 0.09, dmg: 8, knock: 1.5, pose: 'atk1', part: 'claw', fx: (p) => { for (const r of [-0.3, 0, 0.3]) slash(p, BONE, 1.5, 0.5 + r, 0.13, 0.9 + r * 0.4); } },
+    // a T. rex head, for the bite
+    { dur: 0.36, hit: 0.16, dmg: 11, knock: 2, pose: 'atk2', part: 'rex', lunge: 3, fx: (p) => {
+      flash(p.x + p.face * 1.25, p.y + 1.5, p.z, WHITE, 1.4, { life: 0.1 }); sfx('thunk');
+      for (let i = 0; i < 4; i++) part(p.x + p.face * 1.2, p.y + 1.5, p.z, WHITE, p.face * rand(0, 3), rand(1, 4), rand(-2, 2), 0.06, 0.3, true);
+    } },
+    // turns round and lets fly with a donkey's back legs
+    { dur: 0.54, hit: 0.24, dmg: 17, knock: 12, down: true, launch: 7, pose: 'atk3', part: 'hoof', lunge: 0, fx: (p) => { flash(p.x + p.face * 1.1, p.y + 0.9, p.z, WHITE, 1.8, { tex: 'ring', life: 0.2, grow: 1.8 }); dust(p.x + p.face * 0.6, p.z, 4); sfx('thunk'); } },
+  ];
+  function cheetah() {
+    const g = new THREE.Group(), C1 = 0xe8b040, C2 = 0x2a2018, PALE = 0xfff2d8, legs = [];
+    g.add(B(1.35, 0.42, 0.42, C1, 0, 0.78, 0), B(0.9, 0.12, 0.36, PALE, 0, 0.6, 0), Ball(0.27, C1, 0.82, 1.02, 0), B(0.26, 0.18, 0.26, PALE, 1.0, 0.94, 0), B(0.07, 0.07, 0.1, C2, 1.14, 0.99, 0));
+    for (const z of [-0.14, 0.14]) g.add(B(0.08, 0.14, 0.08, C1, 0.74, 1.3, z), B(0.05, 0.06, 0.04, C2, 0.98, 1.09, z * 1.6));
+    for (let i = 0; i < 9; i++) g.add(B(0.1, 0.1, 0.44, C2, -0.55 + (i % 5) * 0.27, 0.8 + ((i * 7) % 3) * 0.07, 0));
+    for (const [x, ph] of [[0.5, 0], [-0.5, Math.PI]]) for (const z of [-0.15, 0.15]) {
+      const l = new THREE.Group(); l.position.set(x, 0.64, z); l.userData.ph = ph + (z > 0 ? 0.6 : 0);
+      l.add(B(0.13, 0.62, 0.13, C1, 0, -0.31, 0), B(0.2, 0.08, 0.15, C2, 0.04, -0.6, 0)); g.add(l); legs.push(l);
+    }
+    const tail = B(0.8, 0.1, 0.1, C1, -1.02, 0.95, 0); tail.rotation.z = -0.4; g.add(tail, B(0.16, 0.12, 0.12, C2, -1.4, 1.11, 0));
+    g.userData.legs = legs; g.scale.setScalar(1.25);
+    return g;
+  }
+  function hawk() {
+    const g = new THREE.Group(), body = new THREE.Group(), BR = 0x7a4a22, BR2 = 0x4a2a12, wings = [];
+    body.add(B(1.0, 0.36, 0.4, BR, 0, 0, 0), B(0.6, 0.1, 0.34, 0xf4ede0, 0.1, -0.16, 0), Ball(0.24, 0xf4ede0, 0.6, 0.1, 0), B(0.22, 0.1, 0.1, MYEL, 0.88, 0.05, 0), B(0.55, 0.06, 0.5, BR2, -0.72, 0, 0));
+    for (const s of [-1, 1]) {
+      body.add(B(0.05, 0.06, 0.04, 0x15151a, 0.72, 0.16, s * 0.2), B(0.07, 0.3, 0.07, MYEL, 0.15, -0.3, s * 0.1));
+      const w = new THREE.Group(); w.position.set(0, 0.1, s * 0.18); w.userData.s = s;
+      w.add(B(0.6, 0.06, 1.2, BR, -0.1, 0, s * 0.6), B(0.4, 0.05, 0.5, BR2, -0.25, 0, s * 1.35)); body.add(w); wings.push(w);
+    }
+    body.rotation.z = -0.75; g.add(body);
+    g.userData.wings = wings;
+    return g;
+  }
+  function turtleShell() {
+    const g = new THREE.Group(), top = Ball(0.95, 0xa8281c, 0, 0.5, 0);
+    top.scale.y *= 0.62; g.add(top, P(0.98, 0.9, 0.2, 0xd9a010, 0, 0.26, 0, 10), Ball(0.26, MYEL, 0, 1.0, 0));
+    for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; g.add(Ball(0.24, MYEL, Math.cos(a) * 0.55, 0.78, Math.sin(a) * 0.55)); }
+    return g;
+  }
+  // the whole beast: a red dragon with a ram's horns, four arms, a turtle's shell with four spears growing out of it, and a club of a tail
+  function beast() {
+    const g = new THREE.Group(), R1 = 0xc8281c, R2 = 0x8a1a12, Y1 = 0xffc81e, Y2 = 0xd9a010, HORN = 0xe0a81c;
+    const body = new THREE.Group(), head = new THREE.Group(), tail = new THREE.Group(), arms = [];
+    for (const s of [-1, 1]) {
+      g.add(P(0.3, 0.2, 1.2, R1, 0.05, 0.75, s * 0.42, 6), B(0.75, 0.22, 0.42, R2, 0.25, 0.11, s * 0.42));
+      for (const z of [-0.13, 0, 0.13]) g.add(B(0.18, 0.1, 0.07, BONE, 0.68, 0.08, s * 0.42 + z));
+    }
+    g.add(P(0.5, 0.72, 0.6, Y2, 0, 1.45, 0, 8), P(0.53, 0.53, 0.14, 0x6a3a1a, 0, 1.78, 0, 8), B(0.12, 0.2, 0.26, Y1, 0.5, 1.78, 0));
+    body.position.y = 1.8;
+    body.add(P(0.78, 0.5, 1.25, R1, 0, 0.7, 0, 8), B(0.3, 1.05, 0.72, Y1, 0.42, 0.62, 0));
+    for (let i = 0; i < 4; i++) body.add(B(0.32, 0.03, 0.74, Y2, 0.43, 0.25 + i * 0.26, 0));
+    const sh = Ball(0.8, R2, -0.5, 0.72, 0); sh.scale.x *= 0.6; body.add(sh);
+    for (const [y, z] of [[1.12, 0], [0.72, 0.42], [0.72, -0.42], [0.32, 0], [0.72, 0]]) body.add(Ball(0.22, Y1, -0.86 + Math.abs(z) * 0.25 + Math.abs(y - 0.72) * 0.2, y, z));
+    for (const [up, s] of [[1, 1], [1, -1], [0, 1], [0, -1]]) {
+      const sp = new THREE.Group(); sp.position.set(-0.5, 0.75 + up * 0.35, s * 0.3); sp.rotation.set(s * 0.75, 0, up ? 0.45 : 1.2);
+      sp.add(P(0.07, 0.1, 1.9, R2, 0, 0.95, 0, 5), P(0.11, 0.11, 0.12, Y2, 0, 0.95, 0, 5), P(0.004, 0.1, 0.42, Y1, 0, 2.1, 0, 5)); body.add(sp);
+    }
+    head.position.set(0.25, 1.55, 0);
+    head.add(B(0.6, 0.55, 0.6, R1, 0, 0.3, 0), B(0.55, 0.3, 0.44, R1, 0.5, 0.2, 0), B(0.5, 0.1, 0.4, R2, 0.45, 0.0, 0), B(0.1, 0.16, 0.1, Y1, 0.72, 0.4, 0));
+    for (const x of [0.3, 0.45, 0.6]) for (const z of [-0.17, 0.17]) head.add(B(0.05, 0.09, 0.04, BONE, x, 0.07, z));
+    for (const s of [-1, 1]) {
+      head.add(B(0.16, 0.08, 0.02, Y1, 0.14, 0.42, s * 0.31, true), B(0.26, 0.06, 0.06, R2, 0.14, 0.5, s * 0.3));
+      for (let i = 0; i < 5; i++) { const a = 2.2 - i * 0.78, h = B(0.24, 0.15 - i * 0.02, 0.15 - i * 0.015, HORN, -0.12 + Math.cos(a) * 0.3, 0.52 + Math.sin(a) * 0.3, s * (0.36 + i * 0.03)); h.rotation.z = a - Math.PI / 2; head.add(h); }
+    }
+    body.add(head);
+    for (const [y, len, i] of [[1.15, 1, 0], [0.62, 0.8, 1]]) for (const s of [-1, 1]) {
+      const a = new THREE.Group(); a.position.set(0.05, y, s * (0.74 - i * 0.12)); a.userData.s = s; a.userData.i = i;
+      a.add(Ball(0.3 - i * 0.06, R1), P(0.2, 0.17, 0.7 * len, R1, 0, -0.35 * len, 0, 6), P(0.22, 0.2, 0.5 * len, Y1, 0, -0.85 * len, 0, 6), Ball(0.24 * len, R2, 0, -1.15 * len, 0));
+      for (const z of [-0.1, 0, 0.1]) a.add(P(0.045, 0.004, 0.38, BONE, 0.06, -1.42 * len, z, 4));
+      body.add(a); arms.push(a);
+    }
+    g.add(body);
+    tail.position.set(-0.4, 1.5, 0);
+    for (let i = 0; i < 5; i++) tail.add(B(0.5, 0.42 - i * 0.05, 0.42 - i * 0.05, i % 2 ? R2 : R1, -0.25 - i * 0.45, -0.1 - i * 0.12, 0));
+    tail.add(Ball(0.44, Y2, -2.62, -0.72, 0));
+    for (const [y, z] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) tail.add(Ball(0.16, Y1, -2.7, -0.72 + y, z));
+    g.add(tail);
+    g.userData = { body, head, tail, arms };
+    return g;
+  }
+  const FORMS = { cheetah, hawk, shell: turtleShell, beast };
+  MOVES.morph = {
+    // a hawk, wings folded, straight down at them
+    air: { pose: 'airdive', vx: 10, vy: -15, dmg: 13, knock: 6,
+      tick: (p) => { if (Math.random() < 0.4) part(p.x - p.face * 0.5, p.y + 1.2, p.z + rand(-0.3, 0.3), 0x7a4a22, -p.face * rand(1, 3), rand(0, 2), rand(-1, 1), 0.08, 0.4, false, 0.3); },
+      land: (p) => {
+        areaHit(p, 2.0, { dmg: 11 * p.def.power, knock: 5, down: true });
+        dust(p.x, p.z, 8); groundRing(p.x, p.z, MYEL, 3.4, 0.35); shake(0.25); sfx('thunk');
+        for (let i = 0; i < 8; i++) part(p.x + rand(-0.4, 0.4), rand(0.3, 1.2), p.z, i % 2 ? 0x7a4a22 : 0xf4ede0, rand(-3, 3), rand(2, 5), rand(-2, 2), 0.08, 0.6, false, 0.4);
+      } },
+    // a cheetah: nothing on the street is quicker off the mark
+    run: { dur: 0.52, pose: 'dash', form: 'cheetah', lunge: 17, lungeFor: 0.4, sweep: [0.03, 0.42], dmg: 13, knock: 6, down: true, invuln: 0.2, reach: 0.4,
+      tick: (p) => { if (p.st < 0.4 && Math.random() < 0.6) dust(p.x - p.face * 0.8, p.z, 1); } },
+    // a frog's tongue the length of the street reels one of them in, and a gorilla's arm is waiting for them
+    heavy: { dur: 0.95, hit: 0.16, pose: 'heavy', part: 'ape', lunge: 0,
+      fx: (p) => {
+        const R = 9, t = foeAhead(p, R, 1.5), mouth = () => [p.x + p.face * 0.35, p.y + 1.72, p.z];
+        const b = t ? [t.x, t.y + 1.1 * t.scale, t.z] : [p.x + p.face * R, p.y + 1.5, p.z];
+        bolt(mouth(), b, 0xff6a9a, 0.1, 0.24); flash(b[0], b[1], b[2], 0xff9ab8, 0.9, { tex: 'soft', life: 0.2 }); sfx('jump');
+        p.upper = false;
+        if (!t) return;
+        if (!soft(t)) { hit(p, t, 10, { dir: -p.face, knock: Math.abs(t.x - p.x) > 2.2 ? 6 : 0.5, stun: 0.7 }); return; }
+        if (!hit(p, t, 8, { stun: 1, knock: 0.01 }) || !t.alive || t.state === 'dead') return;
+        const x0 = t.x, z0 = t.z;
+        carry(t, 0.3, (f, k) => { f.x = lerp(x0, p.x + p.face * 1.05, k); f.z = lerp(z0, p.z, k); f.y = Math.sin(k * Math.PI) * 0.5; bolt(mouth(), [f.x, f.y + 1.1 * f.scale, f.z], 0xff6a9a, 0.1, 0.03); });
+      },
+      tick: (p) => {
+        if (p.upper || p.st < 0.58) return;
+        p.upper = true;
+        let any = false;
+        for (const t of foes()) {
+          const dx = (t.x - p.x) * p.face;
+          if (dx < -0.3 || dx > p.def.reach + 0.7 + t.radius || Math.abs(t.z - p.z) > 1.1 || Math.abs(t.y - p.y) > 1.7) continue;
+          if (hit(p, t, 19, { down: true, launch: 13, knock: 3, dir: p.face })) any = true;
+        }
+        flash(p.x + p.face * 1.0, p.y + 2.0, p.z, WHITE, 1.6, { tex: 'ring', life: 0.2, grow: 1.8 });
+        if (any) { shake(0.3); sfx('boom'); } else sfx('swing');
+      } },
+  };
+  // pulls everything into a turtle's shell and slides down the street in it, over anyone in the way
+  SPECIAL.morph = (p) => {
+    setState(p, 'special', 0.8);
+    p.pose = 'crouch'; p.invuln = Math.max(p.invuln, 0.95); p.form = 'shell';
+    const cd = new Map();
+    p.actTick = () => {
+      if (p.st > 0.68) return;
+      p.vx = p.face * 13;
+      if (Math.random() < 0.5) dust(p.x - p.face * 0.7, p.z, 1);
+      for (const t of foes()) {
+        if (Math.abs(t.x - p.x) > 1.2 + t.radius || Math.abs(t.z - p.z) > 1.2 || Math.abs(t.y - p.y) > 1.7 || (cd.get(t) || 0) > G.time) continue;
+        cd.set(t, G.time + 0.4); hit(p, t, 14, { down: true, knock: 4, launch: 6, dir: p.face });
+      }
+      for (const b of [...G.world.breakables]) if (Math.abs(b.x - p.x) < 1.3 && Math.abs(b.z - p.z) < 1.3) hitBreakable(b, 3);
+    };
+    p.actEnd = () => { p.form = null; };
+  };
+  // beast form: the tail goes round, then fire, then the claws
+  SUPER.morph = (p) => {
+    const D = 3.9;
+    setState(p, 'super', D);
+    p.pose = 'crouch'; p.invuln = D + 0.5; p.form = 'beast'; p.beastAct = 'rise'; p.swipeT = 9;
+    let tailN = 0, fireT = 0, swipes = 0;
+    const faceFoe = () => { const fs = foes(); if (!fs.length) return; const t = fs.reduce((a, b) => (Math.abs(b.x - p.x) < Math.abs(a.x - p.x) ? b : a)); if (Math.abs(t.x - p.x) > 0.3) p.face = Math.sign(t.x - p.x); };
+    const ahead = (f, near, far, zr) => { const dx = (f.x - p.x) * p.face; return dx > near && dx < far + f.radius && Math.abs(f.z - p.z) < zr && Math.abs(f.y - p.y) < 2.4; };
+    p.actTick = (dt) => {
+      const t = p.st;
+      p.swipeT += dt;
+      if (t < 0.45) return;
+      if (t < 1.45) {
+        p.beastAct = 'spin'; shake(0.15);
+        while (tailN < Math.min(3, Math.floor((t - 0.45) / 0.33) + 1)) {
+          const last = ++tailN === 3;
+          areaHit(p, 3.7, { dmg: 8 * p.def.power, knock: last ? 6 : 2, down: last, launch: 6 });
+          groundRing(p.x, p.z, MYEL, 7.4, 0.35); dust(p.x + rand(-2, 2), p.z, 4); sfx('swing');
+        }
+        return;
+      }
+      if (t < 2.7) {
+        if (p.beastAct !== 'fire') { p.beastAct = 'fire'; faceFoe(); sfx('fwoosh'); }
+        if (Math.random() < 0.7) { const d = rand(1.6, 6.8); flash(p.x + p.face * d, p.y + Math.max(0.5, 3.0 - d * 0.42) + rand(-0.3, 0.3), p.z + rand(-0.6, 0.6), pick([0xff7a1a, 0xffb02a, 0xff4a1a]), rand(1.0, 1.9), { tex: 'soft', life: 0.2, grow: 0.6 }); }
+        for (let i = 0; i < 4; i++) part(p.x + p.face * 1.3, p.y + 3.0, p.z + rand(-0.15, 0.15), pick([0xff7a1a, 0xffd23f, 0xff3a1a]), p.face * rand(9, 15), rand(-7.5, -4), rand(-1.6, 1.6), rand(0.16, 0.3), rand(0.3, 0.5), true, 0);
+        fireT -= dt;
+        if (fireT > 0) return;
+        fireT = 0.21;
+        for (const f of foes()) if (ahead(f, 0.6, 7.5, 1.7)) hit(p, f, 4, { stun: 0.3, knock: 1.2, dir: p.face, gain: 0 });
+        return;
+      }
+      if (p.beastAct !== 'claw') { p.beastAct = 'claw'; faceFoe(); }
+      if (t < 3.7) p.vx = p.face * 5;
+      while (swipes < Math.min(3, Math.floor((t - 2.8) / 0.32) + 1)) {
+        const last = ++swipes === 3;
+        p.swipeT = 0;
+        for (const f of foes()) if (ahead(f, -0.5, 3.4, 1.8)) hit(p, f, last ? 14 : 10, { stun: 0.5, knock: 3, dir: p.face, gain: 0, ...(last ? { down: true, knock: 10, launch: 9 } : {}) });
+        for (const r of [-0.3, 0, 0.3]) flash(p.x + p.face * 2.2, p.y + 2.0 + r * 1.5, p.z, BONE, 3.2, { tex: 'arc', life: 0.16, grow: 0.25, rot: (0.5 + r) * p.face, flip: p.face });
+        shake(0.3); sfx('swing');
+      }
+    };
+    p.actEnd = () => { p.form = null; p.beastAct = null; };
+  };
+  // which animal he is at the moment, and which parts of him are
+  LIVE.morph = (p, tags) => {
+    const a = atkOf(p), busy = p.state === 'special' || p.state === 'super';
+    if (!busy) p.form = null;
+    const form = a && a.form ? a.form : p.state === 'air' && p.airAtk ? 'hawk' : p.form || null;
+    if (form !== (p.shape || null)) {
+      if (p.ride) { scene.remove(p.ride); p.ride = null; }
+      if (p.shape) p.hidden = false;
+      p.shape = form;
+      if (form) { p.ride = ride(p, FORMS[form]()); p.hidden = true; p.shapeT = G.time; }
+      steam(p.x, p.y + 1.1, p.z, 4); flash(p.x, p.y + 1.1, p.z, MYEL, 1.6, { life: 0.12 });
+    }
+    for (const k of ['claw', 'rex', 'hoof', 'ape']) for (const q of tags[k] || []) q.visible = !!a && a.part === k;
+    const m = p.ride;
+    if (!m) return;
+    const t = G.time - p.shapeT, U = m.userData, yaw = p.face > 0 ? 0 : Math.PI;
+    m.position.set(p.x, p.y, p.z); m.rotation.y = yaw;
+    if (form === 'cheetah') { for (const l of U.legs) l.rotation.z = Math.sin(t * 34 + l.userData.ph) * 0.95; m.position.y = p.y + Math.abs(Math.sin(t * 34)) * 0.12; }
+    else if (form === 'hawk') { m.position.y = p.y + 0.9; for (const w of U.wings) w.rotation.x = -w.userData.s * (0.55 + Math.sin(t * 40) * 0.12); }
+    else if (form === 'shell') { m.rotation.y = t * 22; m.position.y = p.y + Math.abs(Math.sin(t * 20)) * 0.06; }
+    else if (form === 'beast') {
+      const act = p.beastAct, sw = Math.sin(clamp(1 - p.swipeT / 0.28, 0, 1) * Math.PI);
+      m.scale.setScalar(0.85 * clamp(t / 0.4, 0.15, 1));
+      if (act === 'spin') m.rotation.y = yaw - t * 15;
+      U.tail.rotation.z = act === 'spin' ? 0.25 : Math.sin(t * 3) * 0.1; U.tail.rotation.y = act === 'spin' ? 0 : Math.sin(t * 2.5) * 0.3;
+      U.body.rotation.z = act === 'fire' ? -0.22 : act === 'claw' ? -0.12 - sw * 0.15 : 0;
+      U.head.rotation.z = act === 'fire' ? -0.25 + Math.sin(t * 30) * 0.03 : Math.sin(t * 2) * 0.06;
+      for (const arm of U.arms) {
+        const s = arm.userData.s, i = arm.userData.i;
+        arm.rotation.z = act === 'claw' ? 0.5 + sw * (i ? 1.0 : 1.7) : act === 'spin' ? 1.2 : 0.45 + Math.sin(t * 3 + i) * 0.12;
+        arm.rotation.x = -s * (act === 'spin' ? 0.9 : 0.25 + i * 0.2);
+      }
+    }
+  };
 
   return { COMBOS, MOVES, SPECIAL, SUPER, LIVE };
 }
