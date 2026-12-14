@@ -143,6 +143,30 @@ export const NEW_HEROES = [
     hp: 100, speed: 5.2, power: 1.0, reach: 1.4, gain: 1, fly: true,
     look: { kind: 'unova', skin: 0xd9a070, shirt: 0x2fd84a, pants: 0x2fd84a, shoes: 0xc4c8d0, fore: 0x2fd84a, fistColor: 0xd9a070, weapon: true },
   },
+  {
+    id: 'ninja', name: 'NINJA FAST', real: 'Gordy', by: 'shaq', ring: 0xf2c81c,
+    desc: 'The fastest hero there is. Gold armour, two swords, and a knife on a chain.',
+    moves: { combo: 'Quick Slashes', heavy: 'Chain Knife', dash: 'Zip Through', air: 'Staff Bounce' },
+    special: 'Ninja Stars', super: 'Golden Storm',
+    hp: 92, speed: 7.2, power: 0.9, reach: 1.6, gain: 1,
+    look: { kind: 'ninja', skin: 0x46687a, shirt: 0x3e5a6a, pants: 0x3e5a6a, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0x3e5a6a },
+  },
+  {
+    id: 'mood', name: 'MOOD MAN', real: 'Neyo', by: 'trix', ring: 0xff4a5a,
+    desc: 'Every feeling at once: sad tears, angry fists, a happy kick. He heals a little as he fights.',
+    moves: { combo: 'Mixed Feelings', heavy: 'Dance It Out', dash: 'Crying Slide', air: 'Fear Drop' },
+    special: 'Loud Song', super: 'Angry Yell',
+    hp: 105, speed: 5.4, power: 1.0, reach: 1.4, gain: 1,
+    look: { kind: 'mood', skin: 0xb9774a, shirt: 0xeef0f2, pants: 0x2a7aa8, shoes: 0x1f5f88, fore: 0x2a7aa8, fistColor: 0x2a7aa8 },
+  },
+  {
+    id: 'morph', name: 'MORPHER', real: '', by: 'mite', ring: 0xff7a1a,
+    desc: 'Turns parts of himself into animals: claws, a T. rex bite, a donkey kick. Then the whole beast.',
+    moves: { combo: 'Claw, Bite, Kick', heavy: 'Frog Tongue', dash: 'Cheetah Run', air: 'Hawk Dive' },
+    special: 'Turtle Shell', super: 'Beast Form',
+    hp: 110, speed: 5.5, power: 1.05, reach: 1.45, gain: 1,
+    look: { kind: 'morph', skin: 0xc98a5a, shirt: 0xd8281e, pants: 0xd8281e, shoes: 0xd8281e, fore: 0xd8281e, fistColor: 0xd8281e },
+  },
 ];
 // what each pet costs in the pet shop. Freckles is free, and so is whichever pet was already picked.
 export const PET_PRICES = { cat: 0, milo: 20, ozzie: 30, sadie: 30, chip: 40, cats2: 45, marley: 50, fish3: 55, dogs3: 60, valcore: 80 };

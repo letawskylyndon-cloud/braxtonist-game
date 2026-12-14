@@ -513,6 +513,60 @@ const PAINT = {
     R(GRN, 64, 64, 32, 64); R(SIL, 64, 64, 32, 4); R(SIL2, 64, 68, 32, 1); poly(SIL, [[64, 76], [72, 84], [80, 76], [80, 79], [72, 87], [64, 79]]); R(GRN2, 80, 70, 1, 50); R(GRN3, 68, 96, 2, 2); R(SIL, 64, 120, 32, 8);
     R(GRN, 96, 64, 28, 64); R(SIL, 108, 64, 2, 60); R(GRN2, 96, 96, 28, 1); R(GRN3, 100, 78, 2, 2); R(GRN3, 118, 108, 2, 2); R(SIL, 96, 124, 28, 4);
   },
+  // ---- three more heroes, from a friend's own figures
+  // Ninja Fast: slate cloth under gold armour. A gold hood, white goggles in gold frames, a slate mask, gold straps crossed on the chest.
+  ninja(g) {
+    const { R, poly, line } = brush(g);
+    const SL = '#3e5a6a', SL2 = '#2e4654', SL3 = '#52727f', GD = '#e0a81c', GD2 = '#a87a10', GD3 = '#ffd95a', WH = '#f4f6f8';
+    R(GD, 0, 0, 64, 64); R(GD2, 0, 12, 64, 1); R(SL, 13, 20, 38, 44); R(SL2, 13, 45, 38, 1); R(SL2, 13, 53, 38, 1); R(SL3, 30, 35, 4, 9);
+    R(GD, 13, 17, 38, 15); R(GD3, 13, 17, 38, 1); R(GD2, 13, 31, 38, 1); R(WH, 16, 20, 14, 9); R(WH, 34, 20, 14, 9); R('#c9d4dc', 16, 27, 14, 2); R('#c9d4dc', 34, 27, 14, 2);
+    R(SL, 64, 0, 60, 64); poly(SL2, [[71, 0], [87, 0], [79, 20]]); R(SL2, 94, 0, 1, 52); R(SL2, 64, 30, 60, 1);
+    for (const x of [64, 94]) { line(GD, [[x + 2, 0], [x + 28, 52]], 4); line(GD, [[x + 28, 0], [x + 2, 52]], 4); line(GD3, [[x + 3, 0], [x + 29, 52]], 1); line(GD3, [[x + 27, 0], [x + 1, 52]], 1); }
+    R(GD, 64, 52, 60, 6); R(GD3, 64, 52, 60, 1); R(GD2, 64, 58, 60, 1); R(SL2, 64, 59, 60, 5);
+    R(GD, 0, 64, 64, 16); R(GD2, 0, 64, 64, 2); R(GD2, 0, 78, 64, 2); R(GD3, 10, 68, 12, 8); R(GD2, 14, 70, 4, 4);
+    R(SL, 0, 80, 32, 48); R(SL2, 0, 96, 32, 1); R(GD, 0, 104, 32, 3); R(GD2, 0, 107, 32, 1); R(SL2, 0, 118, 32, 1);
+    R(GD, 32, 80, 32, 48); for (let y = 88; y < 124; y += 9) R(GD2, 32, y, 32, 1); R(GD3, 44, 80, 3, 42); R(SL, 32, 122, 32, 6);
+    R(GD, 64, 64, 32, 64); for (let y = 76; y < 124; y += 11) R(GD2, 64, y, 32, 1); R(GD3, 71, 68, 3, 56); R(SL, 64, 64, 32, 4);
+    R(SL, 96, 64, 28, 64); R(SL2, 96, 92, 28, 1); for (let y = 70; y < 112; y += 7) R(GD, 108, y, 5, 2); R(GD, 96, 116, 28, 7); R(GD2, 96, 116, 28, 1);
+  },
+  // Mood Man: long black hair, blue eyes. A white jacket edged in blue, a red panel laced with blue down the chest, blue gloves, a blue belt of flowers.
+  mood(g) {
+    const { R, poly, C, line } = brush(g);
+    const SK = '#b9774a', SK2 = '#a2643c', HR = '#1c1a20', WH = '#eef0f2', WH2 = '#cfd6dc', BL = '#2a7aa8', BL2 = '#1f5f88', BL3 = '#6fc0e8', RD = '#d8222a', RD2 = '#a0141c', GD3 = '#ffd95a';
+    R(SK, 0, 0, 64, 64); R(SK2, 0, 52, 64, 12); R(HR, 0, 0, 64, 11); R(HR, 0, 0, 13, 64); R(HR, 51, 0, 13, 64); poly(HR, [[13, 11], [25, 11], [13, 23]]); poly(HR, [[51, 11], [39, 11], [51, 23]]);
+    R(HR, 19, 19, 11, 3); R(HR, 34, 19, 11, 3);
+    R('#fff', 21, 25, 8, 5); R('#fff', 35, 25, 8, 5); R('#5a8ad8', 24, 25, 4, 5); R('#5a8ad8', 37, 25, 4, 5); R('#1c2a50', 25, 26, 2, 3); R('#1c2a50', 38, 26, 2, 3); R(HR, 21, 24, 8, 1); R(HR, 35, 24, 8, 1);
+    R(SK2, 30, 30, 4, 8); R(SK2, 28, 37, 8, 2); R('#8a4a34', 26, 44, 12, 2); R('#c98a6a', 28, 46, 8, 1);
+    R(WH, 64, 0, 60, 64); R(WH2, 94, 0, 1, 58); R(WH2, 100, 24, 18, 1); R(BL, 108, 4, 2, 50);
+    poly(BL, [[67, 5], [91, 5], [91, 44], [79, 56], [67, 44]]); poly(BL3, [[68, 6], [90, 6], [90, 43], [79, 54], [68, 43]]); poly(RD, [[70, 8], [88, 8], [88, 42], [79, 51], [70, 42]]);
+    R(RD2, 78, 8, 2, 42); for (let y = 11; y < 42; y += 5) { R(BL3, 72, y, 5, 2); R(BL3, 82, y, 5, 2); R(BL, 77, y, 4, 1); }
+    line(BL, [[64, 48], [70, 57], [88, 57], [94, 48]], 2); R(BL, 64, 59, 60, 5);
+    R(BL, 0, 64, 64, 16); R(BL2, 0, 64, 64, 2); R(BL2, 0, 78, 64, 2);
+    for (const x of [5, 27, 40, 54]) { for (let i = 0; i < 5; i++) C('#fff', x + Math.cos(i * 1.257) * 3, 72 + Math.sin(i * 1.257) * 3, 1.9); C(GD3, x, 72, 1.7); }
+    R(WH, 0, 80, 32, 48); R(BL, 0, 80, 32, 10); R(BL3, 0, 90, 32, 1); R(WH2, 0, 108, 32, 1); R(BL, 0, 122, 32, 6); R(BL3, 0, 121, 32, 1);
+    R(BL, 32, 80, 32, 48); R(WH, 32, 80, 32, 4); R(BL3, 32, 84, 32, 1); R(BL2, 32, 100, 32, 1); R(BL2, 32, 112, 32, 1);
+    R(BL, 64, 64, 32, 64); R(BL2, 64, 96, 32, 32); R(BL3, 64, 94, 32, 2); R(WH, 71, 100, 2, 22);
+    R(BL, 96, 64, 28, 64); R(WH, 96, 64, 28, 7); R(WH2, 96, 70, 28, 1); R(BL3, 109, 74, 2, 52);
+  },
+  // Morpher: a red suit with yellow shoulders, flanks and thighs, a yellow emblem, and a red mask with slanted yellow eyes.
+  morph(g) {
+    const { R, poly, C, ring } = brush(g);
+    const SK = '#c98a5a', SK2 = '#b0744a', HR = '#16141a', RD = '#d8281e', RD2 = '#a81810', YL = '#ffc81e', YL2 = '#d9a010', OR = '#ff7a1a';
+    R(SK, 0, 0, 64, 64); R(SK2, 0, 52, 64, 12); R(HR, 0, 0, 64, 12); R(HR, 0, 0, 10, 30); R(HR, 54, 0, 10, 30);
+    poly(RD, [[10, 12], [54, 12], [54, 34], [41, 40], [35, 33], [29, 33], [23, 40], [10, 34]]); R(RD2, 10, 12, 44, 2); poly(RD2, [[29, 33], [35, 33], [32, 37]]);
+    poly(YL, [[17, 23], [29, 26], [27, 30], [19, 29]]); poly(YL, [[47, 23], [35, 26], [37, 30], [45, 29]]);
+    R(SK2, 30, 38, 4, 5); R('#8a4a34', 26, 47, 12, 2);
+    R(RD, 64, 0, 60, 64); R(YL, 64, 0, 60, 8); R(YL2, 64, 8, 60, 1);
+    for (const x of [64, 94]) { poly(YL, [[x, 8], [x + 8, 8], [x + 2, 21], [x, 21]]); poly(YL, [[x + 30, 8], [x + 22, 8], [x + 28, 21], [x + 30, 21]]); poly(YL, [[x, 26], [x + 6, 34], [x + 6, 56], [x, 56]]); poly(YL, [[x + 30, 26], [x + 24, 34], [x + 24, 56], [x + 30, 56]]); }
+    poly(YL, [[72, 10], [76, 10], [79, 18], [82, 10], [86, 10], [81, 24], [81, 34], [77, 34], [77, 24]]); C(RD2, 79, 28, 1.5); ring(YL2, 71, 14, 2.5, 1); ring(YL2, 87, 14, 2.5, 1);
+    R(RD2, 74, 40, 10, 1); R(RD2, 74, 46, 10, 1); R(RD2, 79, 37, 1, 15);
+    poly(YL, [[100, 9], [118, 9], [109, 28]]); poly(RD, [[104, 9], [114, 9], [109, 20]]); ring(YL, 109, 37, 4, 2); R(RD2, 64, 60, 60, 4);
+    R(YL, 0, 64, 64, 16); R(YL2, 0, 64, 64, 2); R(YL2, 0, 78, 64, 2); for (let x = 30; x < 64; x += 12) { R(YL2, x, 68, 8, 8); R(OR, x + 3, 70, 2, 2); } R(RD, 11, 67, 10, 10); R(YL, 14, 69, 4, 6);
+    R(RD, 0, 80, 32, 48); R(YL, 0, 80, 32, 11); R(YL2, 0, 91, 32, 1); ring(YL, 16, 103, 5, 2); R(RD2, 0, 119, 32, 1);
+    R(RD, 32, 80, 32, 48); R(YL, 32, 80, 32, 5); R(YL2, 32, 85, 32, 1); R(YL, 32, 99, 32, 2); R(RD2, 32, 111, 32, 1);
+    R(RD, 64, 64, 32, 64); R(YL, 64, 64, 32, 13); poly(YL, [[64, 77], [72, 88], [80, 77]]); R(YL2, 64, 64, 32, 1); R(RD2, 64, 101, 32, 1); R(RD2, 64, 113, 32, 1);
+    R(YL, 96, 64, 28, 64); R(RD, 96, 64, 10, 64); R(YL2, 106, 64, 1, 64); R(RD, 96, 120, 28, 8);
+  },
   // Bikers: leather jacket with studs and a grey feather patch (Tri Bomb's gang), jeans and buckled boots.
   // v 0-2 are the brawlers (black leather), v 3-5 the laser bikers (purple leather).
   biker(g, v) {
@@ -812,7 +866,7 @@ const PAINT = {
 // Limbs are two tapered segments each (shoulder/elbow, hip/knee) so fighters can hold a real stance.
 const templates = new Map();
 const STYLES = { fish: 'fish', necro: 'necro', train: 'train', gundarax: 'gundarax', motion: 'motion', yann: 'yann', gorilla: 'gorilla', tribomb: 'tribomb', prober: 'prober', nick: 'nick', noodle: 'noodle', golddevil: 'golddevil', diver: 'diver', evilshark: 'evilshark', crocboss: 'crocboss',
-  bto: 'bto', talenti: 'talenti', obsid: 'obsid', mite: 'mite', flexar: 'flexar', hotscope: 'hotscope', shaq: 'shaq', trix: 'trix', punch: 'punch', bubble: 'bubble', unova: 'unova' };
+  bto: 'bto', talenti: 'talenti', obsid: 'obsid', mite: 'mite', flexar: 'flexar', hotscope: 'hotscope', shaq: 'shaq', trix: 'trix', punch: 'punch', bubble: 'bubble', unova: 'unova', ninja: 'ninja', mood: 'mood', morph: 'morph' };
 const styleOf = (look) => (['biker', 'robot', 'pirate', 'crab', 'croc', 'shark'].includes(look.kind) ? look.kind + (look.gun ? 'gun' : '') : STYLES[look.kind] || null);
 
 export function makeRig(look) {
@@ -1421,6 +1475,82 @@ function buildRig(look) {
       }
       foreR.add(B(0.04, 0.82, 0.04, SIL2, 0, -0.8, 0)); foreR.add(B(0.06, 0.06, 0.06, SIL, 0, -1.2, 0)); foreR.add(live(Ball(0.085, MAG, 0, -1.3, 0, true), MAG));     // the wand
       for (const k of [kneeL, kneeR]) { k.add(P(0.142, 0.132, 0.05, SIL, 0, -0.02, 0, 8)); k.add(B(0.2, 0.1, 0.26, SIL, 0.2, -seg + 0.09, 0)); }
+      break;
+    }
+    // ---- three more heroes, from a friend's own figures
+    case 'ninja': {
+      // slate cloth under gold armour: a gold hood over white goggles and a slate mask, gold shoulders, gauntlets and greaves, two swords on the back.
+      // The swords in his hands only come out to fight.
+      const SL = L.shirt, SL2 = 0x2e4654, WH = 0xf4f6f8, STEEL = 0xdfe6ee, DARK = 0x26323a;
+      paint('ninja'); wrap({ fore: true });
+      head.add(dome(0.27, GOLD, -0.02, 0.28, 0)); head.add(B(0.17, 0.5, 0.47, GOLD, -0.17, 0.15, 0));
+      for (const z of [-0.235, 0.235]) head.add(B(0.22, 0.42, 0.05, GOLD, -0.02, 0.19, z));
+      head.add(B(0.06, 0.1, 0.38, WH, 0.222, 0.3, 0)); head.add(B(0.07, 0.03, 0.42, GOLD, 0.226, 0.36, 0)); head.add(B(0.07, 0.03, 0.42, GOLD, 0.226, 0.245, 0)); head.add(B(0.075, 0.1, 0.05, GOLD, 0.226, 0.3, 0));
+      head.add(B(0.07, 0.15, 0.36, SL, 0.2, 0.13, 0));
+      upper.add(P(0.15, 0.2, 0.1, SL2, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) {
+        upper.add(Ball(0.17, GOLD, 0, 0.78, s * 0.5)); const pl = B(0.3, 0.05, 0.24, GOLD, 0, 0.9, s * 0.5); pl.rotation.x = s * 0.45; upper.add(pl);
+        const sw = new THREE.Group(); sw.position.set(-0.31, 0.52, s * 0.07); sw.rotation.x = s * 0.5;
+        sw.add(B(0.05, 0.9, 0.09, DARK, 0, 0, 0)); sw.add(B(0.07, 0.05, 0.17, GOLD, 0, 0.47, 0)); sw.add(B(0.045, 0.24, 0.05, GOLD, 0, 0.61, 0)); sw.add(B(0.055, 0.06, 0.1, GOLD, 0, -0.45, 0));
+        upper.add(sw);
+      }
+      hang(B(0.05, 0.5, 0.12, GOLD, -0.3, 0.0, 0.1), 'swayLo'); hang(B(0.05, 0.38, 0.1, GOLD, -0.3, 0.05, -0.08), 'swayLo');
+      beltBand(GOLD);
+      for (const f of [foreL, foreR]) {
+        f.add(P(0.125, 0.11, 0.26, GOLD, 0, -0.18, 0, 6));
+        for (const y of [-0.1, -0.2, -0.3]) { const fin = B(0.05, 0.05, 0.13, GOLD, -0.11, y, 0); fin.rotation.z = 0.6; f.add(fin); }
+        f.add(keepTag(B(0.04, 0.16, 0.15, GOLD, 0, -0.5, 0), 'blade', false)); f.add(keepTag(B(0.035, 0.95, 0.075, STEEL, 0, -1.03, 0), 'blade', false));
+        f.add(live(B(0.012, 0.9, 0.08, 0xffffff, 0.02, -1.03, 0, true), 0xffffff, 'blade'));
+      }
+      for (const k of [kneeL, kneeR]) { k.add(Ball(0.15, GOLD, 0.05, 0, 0)); k.add(P(0.15, 0.125, 0.3, GOLD, 0.02, -0.2, 0, 6)); k.add(B(0.2, 0.1, 0.27, GOLD, 0.2, -seg + 0.09, 0)); }
+      for (const [l, s] of [[legL, -1], [legR, 1]]) l.add(B(0.2, 0.2, 0.05, GOLD, 0, -0.1, s * 0.16));
+      break;
+    }
+    case 'mood': {
+      // long black hair to the shoulders, a grey scarf under a wide gold collar, white jacket tails with a blue hem, red and gold tassels at the belt
+      const HAIR = 0x1c1a20, BL = L.pants, BL3 = 0x6fc0e8, WH = L.shirt, RED = 0xd8222a, SCARF = 0xc9ced4, G2 = 0xa87a10;
+      paint('mood'); wrap({ fore: true });
+      head.add(dome(0.266, HAIR, -0.02, 0.3, 0)); head.add(B(0.18, 0.66, 0.46, HAIR, -0.19, 0.0, 0)); head.add(B(0.12, 0.3, 0.52, HAIR, -0.24, -0.2, 0));
+      for (const z of [-0.235, 0.235]) { head.add(B(0.22, 0.56, 0.07, HAIR, -0.03, 0.04, z)); head.add(B(0.16, 0.2, 0.08, HAIR, -0.05, -0.2, z * 1.08)); }
+      head.add(B(0.05, 0.06, 0.05, L.skin, 0.245, 0.2, 0));
+      upper.add(P(0.17, 0.22, 0.12, SCARF, 0, 0.88, 0, 8));
+      const col = P(0.19, 0.5, 0.2, GOLD, 0, 0.77, 0, 10); col.scale.x = 0.74; upper.add(col);
+      for (const [r, y] of [[0.3, 0.81], [0.41, 0.74]]) { const rib = P(r, r + 0.03, 0.02, G2, 0, y, 0, 10); rib.scale.x = 0.74; upper.add(rib); }
+      const rim = P(0.51, 0.51, 0.03, G2, 0, 0.665, 0, 10); rim.scale.x = 0.74; upper.add(rim);
+      for (const s of [-1, 1]) upper.add(Ball(0.15, BL, 0, 0.66, s * 0.53));
+      hang(B(0.05, 0.5, 0.52, WH, -0.2, -0.02, 0), 'swayLo'); hang(B(0.055, 0.05, 0.54, BL, -0.2, -0.27, 0), 'swayLo');
+      beltBand(BL);
+      for (const z of [-0.07, 0.07]) { upper.add(Ball(0.05, GOLD, 0.22, 0.1, z)); upper.add(Ball(0.075, RED, 0.22, 0.0, z)); upper.add(Ball(0.04, GOLD, 0.22, -0.08, z)); upper.add(B(0.03, 0.12, 0.03, RED, 0.22, -0.16, z)); }
+      for (const f of [foreL, foreR]) f.add(P(0.118, 0.108, 0.07, BL3, 0, -0.06, 0, 8));
+      for (const k of [kneeL, kneeR]) k.add(P(0.142, 0.132, 0.05, BL3, 0, -0.14, 0, 8));
+      break;
+    }
+    case 'morph': {
+      // a red and yellow suit, a red mask with yellow eyes, short black hair. The animal parts are all here too, hidden until a move
+      // turns that part of him into something else: tiger claws, a T. rex head, donkey legs and a gorilla arm.
+      const HAIR = 0x16141a, RD = L.shirt, YL = 0xffc81e, YL2 = 0xd9a010, REX = 0x5aa03a, REX2 = 0x3f7a2a, APE = 0x2a2a32, FUR = 0xe8902a;
+      paint('morph'); wrap({ fore: true });
+      head.add(dome(0.262, HAIR, -0.02, 0.3, 0));
+      for (const [x, z] of [[0.1, 0], [0.02, 0.12], [0.02, -0.12], [-0.1, 0.05]]) { const sp = B(0.1, 0.1, 0.1, HAIR, x, 0.53, z); sp.rotation.set(0.6, 0.5, 0.6); head.add(sp); }
+      head.add(B(0.05, 0.06, 0.05, L.skin, 0.245, 0.2, 0)); 
+      for (const z of [-0.075, 0.075]) head.add(live(B(0.02, 0.035, 0.07, YL, 0.226, 0.3, z, true), YL));
+      upper.add(P(0.14, 0.18, 0.07, YL, 0, 0.83, 0, 8));
+      for (const s of [-1, 1]) { upper.add(Ball(0.165, YL, 0, 0.76, s * 0.5)); const boss = P(0.07, 0.07, 0.05, YL2, 0, 0.76, s * 0.66, 8); boss.rotation.x = Math.PI / 2; upper.add(boss); }
+      beltBand(YL); for (const z of [-0.2, 0.2]) upper.add(B(0.08, 0.1, 0.1, YL2, 0.2, 0.19, z));
+      upper.add(B(0.06, 0.12, 0.12, RD, 0.215, 0.19, 0));
+      for (const f of [foreL, foreR]) { f.add(P(0.122, 0.11, 0.07, YL, 0, -0.06, 0, 8)); f.add(B(0.05, 0.18, 0.2, YL, -0.1, -0.2, 0)); }
+      for (const k of [kneeL, kneeR]) k.add(P(0.146, 0.136, 0.08, YL, 0, -0.03, 0, 8));
+      for (const f of [foreL, foreR]) {
+        f.add(keepTag(P(0.14, 0.13, 0.3, FUR, 0, -0.22, 0, 6), 'claw', false)); f.add(keepTag(Ball(0.17, FUR, 0, -0.42, 0), 'claw', false));
+        for (const z of [-0.1, 0, 0.1]) f.add(keepTag(P(0.035, 0.004, 0.36, 0xfff2c8, 0.04, -0.72, z, 4), 'claw', false));
+      }
+      head.add(keepTag(B(0.72, 0.58, 0.58, REX, 0.01, 0.4, 0), 'rex', false)); head.add(keepTag(B(0.5, 0.28, 0.44, REX, 0.56, 0.31, 0), 'rex', false));
+      head.add(keepTag(B(0.72, 0.12, 0.42, REX2, 0.42, 0.07, 0), 'rex', false));
+      for (const x of [0.36, 0.5, 0.64, 0.76]) for (const z of [-0.18, 0.18]) head.add(keepTag(B(0.06, 0.09, 0.05, 0xffffff, x, 0.15, z), 'rex', false));
+      for (const z of [-0.285, 0.285]) head.add(live(B(0.1, 0.08, 0.02, 0xffd23f, 0.28, 0.46, z, true), 0xffd23f, 'rex'));
+      for (const k of [kneeL, kneeR]) { k.add(keepTag(P(0.15, 0.11, seg - 0.04, 0x8a7a6a, 0, -(seg - 0.04) / 2, 0, 6), 'hoof', false)); k.add(keepTag(B(0.5, 0.17, 0.3, 0x2a2420, 0.08, -seg + 0.085, 0), 'hoof', false)); }
+      armR.add(keepTag(Ball(0.25, APE, 0, -0.04, 0), 'ape', false)); armR.add(keepTag(P(0.21, 0.2, 0.36, APE, 0, -0.2, 0, 6), 'ape', false));
+      foreR.add(keepTag(P(0.2, 0.25, 0.42, APE, 0, -0.2, 0, 6), 'ape', false)); foreR.add(keepTag(Ball(0.29, 0x3a3a44, 0, -0.52, 0), 'ape', false));
       break;
     }
     case 'biker': {
@@ -2452,6 +2582,55 @@ const POSE = {
   'unova:heavy'(T, t, p) { const s = Math.sin(t * 22); T.aL = 1.6 + s * 0.35; T.aR = 1.6 - s * 0.35; T.eL = 0.25 - s * 0.2; T.eR = 0.25 + s * 0.2; T.abL = T.abR = 0.15; T.lean = -0.05; T.headZ = 0.15; T.y = 0.06; T.lL = 0.3; T.kL = -0.4; T.lR = -0.2; T.kR = -0.3; return 36; },
   'unova:airdive'(T) { T.lL = T.lR = 1.3; T.kL = T.kR = -1.35; T.aL = T.aR = 2.6; T.abL = T.abR = 0.4; T.eL = T.eR = 0.3; T.y = 0; T.lean = 0.05; return 40; },
   'unova:super'(T, t, p, sw) { const s = Math.sin(t * 9); T.aR = 2.7; T.eR = 0.15 + s * 0.2; T.abR = 0.3; T.aL = 1.6 + s * 0.3; T.eL = 0.1; T.abL = 0.9; T.y = 0.25 + 0.1 * sw; T.lean = 0.12; T.headZ = 0.25; T.lL = 0.2; T.lR = -0.15; T.kL = -0.5; T.kR = -0.25; return 22; },
+
+  // ---- three more heroes, from a friend's own figures
+  // Ninja Fast: low and ready, runs with his arms trailing behind him. Two quick cuts, then a spin with both swords out.
+  'ninja:idle'(T, t) { const b = Math.sin(t * 3.4); T.y = -0.13 + b * 0.015; T.lean = -0.16; T.twist = 0.3; T.aR = 0.5; T.eR = 1.3 + b * 0.04; T.aL = 1.0; T.eL = 1.5; T.abL = -0.2; T.lL = 0.55; T.kL = -0.75; T.lR = -0.5; T.kR = -0.4; T.headY = -0.2; },
+  'ninja:walk'(T, t) { const s = Math.sin(t * 17); T.lL = s * 0.95; T.lR = -s * 0.95; T.kL = -(0.3 + 0.9 * Math.max(0, -s)); T.kR = -(0.3 + 0.9 * Math.max(0, s)); T.aL = T.aR = -1.0; T.eL = T.eR = 0.2; T.abL = T.abR = 0.25; T.lean = -0.6; T.headZ = 0.45; T.y = -0.1 + Math.abs(s) * 0.04; return 34; },
+  'ninja:atk1'(T, t, p) { T.aR = 2.8 - 2.6 * p; T.eR = 0.15; T.twist = 0.6 - 1.2 * p; T.aL = 0.5; T.eL = 1.5; T.lean = -0.22; T.y = -0.12; T.lL = 0.7; T.kL = -0.8; T.lR = -0.55; T.kR = -0.25; return 80; },
+  'ninja:atk2'(T, t, p) { T.aL = 0.3 + 2.5 * p; T.eL = 0.15; T.twist = -0.6 + 1.2 * p; T.aR = 0.3; T.eR = 0.5; T.abR = 0.4; T.lean = -0.22; T.y = -0.12; T.lL = 0.7; T.kL = -0.8; T.lR = -0.55; T.kR = -0.25; return 80; },
+  'ninja:atk3'(T, t, p) { T.spin = sstep(0, 0.75, p) * Math.PI * 4; T.aL = T.aR = 1.5; T.abL = T.abR = 1.25; T.eL = T.eR = 0.05; T.lean = -0.08; T.y = -0.14; T.lL = 0.35; T.lR = -0.35; T.kL = T.kR = -0.5; return 60; },
+  'ninja:heavy'(T, t, p) { const go = p > 0.2; T.aR = go ? 1.55 : -0.9; T.eR = go ? 0.02 : 1.0; T.twist = go ? -0.55 : 0.7; T.aL = go ? -0.5 : 1.0; T.eL = 0.7; T.lean = -0.28; T.y = -0.14; T.lL = 0.85; T.kL = -0.85; T.lR = -0.6; T.kR = -0.2; return 50; },
+  'ninja:dash'(T) { T.lean = -0.95; T.headZ = 0.7; T.aL = T.aR = -1.1; T.eL = T.eR = 0.1; T.abL = T.abR = 0.3; T.lL = 1.0; T.kL = -1.2; T.lR = -0.9; T.kR = -0.3; T.y = -0.22; return 70; },
+  'ninja:airdive'(T) { T.aL = T.aR = 0.85; T.eL = T.eR = 0.1; T.abL = -0.2; T.abR = -0.2; T.lL = T.lR = 0.9; T.kL = T.kR = -1.7; T.lean = -0.3; T.headZ = 0.2; T.y = 0; return 40; },
+  'ninja:special'(T, t, p) { const go = p > 0.3; T.aR = go ? 1.6 : -0.8; T.eR = go ? 0.05 : 1.2; T.abR = go ? 0 : 0.5; T.twist = go ? -0.6 : 0.7; T.aL = go ? 0.2 : 1.3; T.eL = 0.5; T.abL = 0.4; T.lean = -0.2; T.y = -0.12; T.lL = 0.6; T.kL = -0.7; T.lR = -0.5; T.kR = -0.3; return go ? 70 : 40; },
+  'ninja:victory'(T, t) { const b = Math.sin(t * 3); T.aL = T.aR = 1.05; T.eL = T.eR = 1.95; T.abL = T.abR = -0.45; T.y = b * 0.01; T.lean = 0.04; T.headZ = -0.08; T.lL = 0.12; T.lR = -0.12; T.kL = T.kR = -0.05; return 14; },
+
+  // Mood Man: sways where he stands. He cries into his hands, throws two angry punches, kicks high; his dance and his song are his own.
+  'mood:idle'(T, t) { const b = Math.sin(t * 3), s = Math.sin(t * 1.5); T.y = -0.03 + b * 0.02; T.roll = s * 0.04; T.headZ = s * 0.07; T.aR = 0.3; T.eR = 0.55 + b * 0.05; T.aL = 0.3; T.eL = 0.55 - b * 0.05; T.abL = T.abR = 0.15; T.lL = 0.2; T.kL = -0.25; T.lR = -0.2; T.kR = -0.15; },
+  'mood:atk1'(T, t, p) { const go = p > 0.38; T.aL = T.aR = go ? 1.5 : 1.3; T.eL = T.eR = go ? 0.25 : 2.3; T.abL = T.abR = go ? 0.1 : -0.15; T.headZ = go ? -0.15 : 0.4; T.lean = go ? -0.2 : -0.3; T.y = -0.08; T.lL = 0.4; T.kL = -0.5; T.lR = -0.3; T.kR = -0.3; return 50; },
+  'mood:atk2'(T, t, p) {
+    const first = p < 0.45, a = Math.sin(Math.PI * (first ? p / 0.45 : (p - 0.45) / 0.55));
+    T.aR = first ? 0.6 + 0.95 * a : 0.9; T.eR = first ? 1.7 * (1 - a) : 2.0; T.aL = first ? 0.9 : 0.6 + 0.95 * a; T.eL = first ? 2.0 : 1.7 * (1 - a);
+    T.twist = (first ? 0.5 : -0.5) * a; T.lean = -0.28; T.headZ = 0.15; T.y = -0.12; T.lL = 0.65; T.kL = -0.8; T.lR = -0.5; T.kR = -0.3; return 60;
+  },
+  'mood:atk3'(T, t, p) { const e = sstep(0.15, 0.42, p) * (1 - sstep(0.75, 1, p)); T.lR = 1.6 * e; T.kR = -1.3 * (1 - e); T.lL = -0.1; T.kL = -0.2; T.lean = 0.32 * e; T.aL = 0.9; T.eL = 1.2; T.aR = -0.4; T.eR = 0.7; T.abR = 0.4; T.y = -0.02; return 50; },
+  'mood:heavy'(T, t, p) {
+    const s = Math.sin(t * 14), up = Math.sin(t * 7) > 0;
+    T.aR = up ? 2.8 : 0.6; T.eR = up ? 0.1 : 1.2; T.abR = up ? 0.4 : 0.5; T.aL = up ? 0.6 : 2.8; T.eL = up ? 1.2 : 0.1; T.abL = up ? 0.5 : 0.4;
+    T.roll = s * 0.14; T.twist = s * 0.5; T.headZ = s * 0.15; T.y = -0.12 + Math.abs(s) * 0.12; T.lL = 0.3 + s * 0.3; T.lR = -0.3 + s * 0.3; T.kL = T.kR = -0.6; T.lean = 0;
+    T.spin = sstep(0.68, 0.96, p) * Math.PI * 2; return 26;
+  },
+  'mood:dash'(T) { T.y = -0.46; T.lL = 0.9; T.kL = -2.2; T.lR = 0.5; T.kR = -2.1; T.lean = 0.3; T.headZ = 0.35; T.aL = T.aR = 1.25; T.eL = T.eR = 2.3; T.abL = T.abR = -0.15; return 40; },
+  'mood:airdive'(T) { T.lL = T.lR = 1.3; T.kL = T.kR = -1.9; T.aL = T.aR = 1.3; T.eL = T.eR = 2.3; T.lean = -0.3; T.headZ = -0.3; T.y = 0; return 40; },
+  'mood:special'(T, t) { T.aR = 1.9 + Math.sin(t * 8) * 0.15; T.eR = 0.15; T.abR = 0.7; T.aL = 1.0; T.eL = 2.2; T.abL = -0.3; T.lean = 0.16; T.headZ = 0.3; T.y = Math.sin(t * 16) * 0.012; T.lL = 0.25; T.kL = -0.3; T.lR = -0.25; T.kR = -0.2; return 26; },
+  'mood:super'(T, t) { T.aL = T.aR = -0.5; T.abL = T.abR = 0.9; T.eL = T.eR = 0.4; T.lean = -0.38; T.headZ = 0.25; T.lL = 0.5; T.kL = -1.0; T.lR = -0.3; T.kR = -0.8; T.y = Math.sin(t * 40) * 0.015; return 30; },
+
+  // Morpher: a ready crouch with his hands open. A claw swipe, a lunge with the T. rex head, then he turns round for the donkey kick.
+  'morph:idle'(T, t) { const b = Math.sin(t * 3.2); T.y = -0.1 + b * 0.02; T.lean = -0.18; T.aL = T.aR = 0.9; T.eL = 1.3 + b * 0.06; T.eR = 1.3 - b * 0.06; T.abL = T.abR = 0.35; T.lL = 0.5; T.kL = -0.65; T.lR = -0.4; T.kR = -0.35; },
+  'morph:atk1'(T, t, p) { T.aR = 2.6 - 2.2 * p; T.eR = 0.5; T.abR = 0.3; T.twist = 0.6 - 1.2 * p; T.aL = 1.0; T.eL = 1.3; T.abL = 0.3; T.lean = -0.25; T.y = -0.12; T.lL = 0.65; T.kL = -0.75; T.lR = -0.5; T.kR = -0.3; return 60; },
+  'morph:atk2'(T, t, p) { const e = sstep(0.1, 0.42, p) * (1 - sstep(0.75, 1, p)); T.lean = -0.2 - 0.55 * e; T.headZ = 0.15 + 0.4 * e; T.aL = T.aR = -0.6; T.eL = T.eR = 0.3; T.abL = T.abR = 0.3; T.y = -0.15; T.lL = 0.9; T.kL = -0.9; T.lR = -0.7; T.kR = -0.2; return 55; },
+  'morph:atk3'(T, t, p) {
+    const e = sstep(0.25, 0.45, p) * (1 - sstep(0.8, 1, p));
+    T.spin = Math.PI * sstep(0, 0.2, p) * (1 - sstep(0.85, 1, p)); T.lean = -1.0; T.headZ = 0.5; T.aL = T.aR = 0.75; T.eL = T.eR = 0.1;
+    T.lL = T.lR = 0.6 - 2.0 * e; T.kL = T.kR = -1.4 * (1 - e); T.y = -0.12 + 0.25 * e; return 55;
+  },
+  'morph:heavy'(T, t, p) {
+    const u = sstep(0.5, 0.68, p);
+    if (p < 0.5) { T.lean = -0.4; T.headZ = 0.35; T.aL = T.aR = -0.5; T.eL = T.eR = 0.4; T.abL = T.abR = 0.3; T.y = -0.14; T.lL = 0.7; T.kL = -0.8; T.lR = -0.5; T.kR = -0.3; return 40; }
+    T.aR = -0.6 + 3.5 * u; T.eR = 1.2 * (1 - u) + 0.15; T.twist = 0.7 - 1.4 * u; T.lean = -0.3 + 0.5 * u; T.y = -0.25 + 0.3 * u; T.aL = 0.4; T.eL = 1.4; T.lL = 0.7; T.kL = -0.9 + 0.5 * u; T.lR = -0.5; T.kR = -0.4; return 45;
+  },
+  'morph:victory'(T, t) { const s = Math.sin(t * 7); T.aL = T.aR = 1.5; T.abL = T.abR = 1.2; T.eL = T.eR = 2.0 + s * 0.2; T.y = Math.abs(s) * 0.04; T.lean = 0.08; T.lL = 0.2; T.lR = -0.2; T.kL = T.kR = -0.1; return 20; },
 };
 
 // name: pose id, t: running clock, p: 0..1 progress through a timed pose

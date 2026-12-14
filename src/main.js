@@ -191,18 +191,22 @@ const SAVE_KEY = 'braxtonist-save-1';
 const save = { cleared: 0, best: {}, top: {}, diff: 'normal', muted: false, hints: [], helped: false, opt: {}, pet: 'cat', buff: 'lives', coop: false, rare: [], route: [], ends: [], rival: null, beaten: 0, coins: 0, pets: null, heroes: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* no storage */ }
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* no storage */ } };
-// The branching story, the Rival, stage 6, the eleven extra heroes, coins and the pet shop are all part of the game.
+// The branching story, the Rival, stage 6, the fourteen extra heroes, coins and the pet shop are all part of the game.
 // `?classic` in the address switches them off (five stages, six heroes, free pets); that is only there for testing.
 // got(i) is the outcome earned in stage i, '' if it has not been played.
 const STORY = !new URLSearchParams(location.search).has('classic');
 const got = (i) => (STORY && save.route[i]) || '';
 const fate = (i) => got(i) || 'B';                           // the same, for stage 6: an outcome that was never decided counts as the harder one
-// stage 6, its bosses and the eleven extra heroes are added here
+// stage 6, its bosses and the fourteen extra heroes are added here
 if (STORY) {
-  CHARACTERS.push(...NEW_HEROES);                            // eleven more heroes, each unlocked by beating stage 6 with another
+  CHARACTERS.push(...NEW_HEROES);                            // fourteen more heroes, each unlocked by beating stage 6 with another
   for (const c of NEW_HEROES) RING[c.id] = c.ring;
   if (!Array.isArray(save.pets)) save.pets = [save.pet];     // the pet shop: whoever was already picked stays owned
   if (!Array.isArray(save.heroes)) save.heroes = [];
+  // a save that used the unlock code keeps everything open as heroes are added later. Saves from before the code
+  // left a mark are recognised by what it leaves behind: every older hero and every pet.
+  const older = NEW_HEROES.slice(0, 11).every((c) => save.heroes.includes(c.id)) && PETS.every((q) => save.pets.includes(q.id));
+  if (save.all || older) { save.all = true; save.heroes = NEW_HEROES.map((c) => c.id); }
   LEVELS.push(STAGE6);
   for (const [key, c] of Object.entries(STAGE6_BOSSES)) { const b = BOSSES[c.base]; BOSSES[key] = { ...b, ...c, look: { ...b.look, scale: c.scale || b.look.scale } }; }
   document.querySelector('#title .tag').textContent = "A 6-STAGE BEAT 'EM UP";
@@ -261,6 +265,7 @@ const CODES = {
     save.cleared = LEVELS.length;
     save.heroes = NEW_HEROES.map((c) => c.id);
     save.pets = PETS.map((q) => q.id);
+    save.all = true;
     return 'EVERYTHING UNLOCKED!';
   },
 };
@@ -1053,7 +1058,7 @@ function openCard() {
   $('scredits').classList.toggle('hide', !def.credits);
   if (def.credits) {
     // the cast list rolls up over the picture
-    $('scredits').innerHTML = `<div class="roll"><h3>THE FISH FIGHT</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
+    $('scredits').innerHTML = `<div class="roll"><h3>THE FISH FIGHT</h3><p>STARRING</p>${CHARACTERS.map((c) => `<div><b style="color:${css(RING[c.id])}">${c.name}</b><span>${c.real || ''}</span></div>`).join('')}<p>THANKS FOR PLAYING</p></div>`;
   }
   stageSet(def.level);
   const W = G.world;
@@ -2458,7 +2463,7 @@ const SUPER = {
   },
 };
 
-// the eleven story-build heroes keep their moves in heroes.js; they are added to the same four tables as the first six
+// the fourteen unlockable heroes keep their moves in heroes.js; they are added to the same four tables as the first six
 const LIVE = {};
 {
   const H = initHeroes({ G, scene: lifted, VIEW, rand, clamp, lerp, pick, part, burst, flash, groundRing, slash, steam, dust, splash, decal, geyser, fx, shoot, strike, addWave, explosion, hurtArea,
