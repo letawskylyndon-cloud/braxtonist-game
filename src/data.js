@@ -117,7 +117,7 @@ export const NEW_HEROES = [
     moves: { combo: 'Roundhouse Kicks', heavy: 'Bubble Trap', dash: 'Perfect Line', air: 'Diving Roundhouse' },
     special: 'Pen Throw', super: 'Demolish and Rebuild',
     hp: 105, speed: 5.4, power: 1.0, reach: 1.45, gain: 1, fly: true,
-    look: { kind: 'trix', skin: 0xd9a070, shirt: 0x2a4fd8, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0x2a4fd8 },
+    look: { kind: 'trix', skin: 0xb9774a, shirt: 0x2a4fd8, pants: 0xf2f2f2, shoes: 0xe0a81c, fore: 0xe0a81c, fistColor: 0x2a4fd8 },
   },
   {
     id: 'punch', name: 'POWER PUNCH', real: 'Sonny', by: 'talenti', ring: 0x35e0ff,
@@ -157,7 +157,7 @@ export const NEW_HEROES = [
     moves: { combo: 'Mixed Feelings', heavy: 'Dance It Out', dash: 'Crying Slide', air: 'Fear Drop' },
     special: 'Loud Song', super: 'Angry Yell',
     hp: 105, speed: 5.4, power: 1.0, reach: 1.4, gain: 1,
-    look: { kind: 'mood', skin: 0xb9774a, shirt: 0xeef0f2, pants: 0x2a7aa8, shoes: 0x1f5f88, fore: 0x2a7aa8, fistColor: 0x2a7aa8 },
+    look: { kind: 'mood', skin: 0xc98a5a, shirt: 0xd8281e, pants: 0xd8281e, shoes: 0xd8281e, fore: 0xd8281e, fistColor: 0xd8281e },
   },
   {
     id: 'morph', name: 'MORPHER', real: '', by: 'mite', ring: 0xff7a1a,
@@ -165,7 +165,7 @@ export const NEW_HEROES = [
     moves: { combo: 'Claw, Bite, Kick', heavy: 'Frog Tongue', dash: 'Cheetah Run', air: 'Hawk Dive' },
     special: 'Turtle Shell', super: 'Beast Form',
     hp: 110, speed: 5.5, power: 1.05, reach: 1.45, gain: 1,
-    look: { kind: 'morph', skin: 0xc98a5a, shirt: 0xd8281e, pants: 0xd8281e, shoes: 0xd8281e, fore: 0xd8281e, fistColor: 0xd8281e },
+    look: { kind: 'morph', skin: 0xc98a5a, shirt: 0x12807a, pants: 0x12807a, shoes: 0x6a4424, fore: 0x6a4424, fistColor: 0x6a4424 },
   },
 ];
 // what each pet costs in the pet shop. Freckles is free, and so is whichever pet was already picked.
