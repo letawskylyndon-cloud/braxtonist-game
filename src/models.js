@@ -540,7 +540,7 @@ const PAINT = {
   mood(g) {
     const { R, poly, C, line } = brush(g);
     const SK = '#b9774a', SK2 = '#a2643c', HR = '#1c1a20', WH = '#eef0f2', WH2 = '#cfd6dc', BL = '#2a7aa8', BL2 = '#1f5f88', BL3 = '#6fc0e8', RD = '#d8222a', RD2 = '#a0141c', GD3 = '#ffd95a';
-    R(SK, 0, 0, 64, 64); R(SK2, 0, 52, 64, 12); R(HR, 0, 0, 64, 11); R(HR, 0, 0, 13, 64); R(HR, 51, 0, 13, 64); poly(HR, [[13, 11], [25, 11], [13, 23]]); poly(HR, [[51, 11], [39, 11], [51, 23]]);
+    R(SK, 0, 0, 64, 64); R(SK2, 0, 52, 64, 12); R(HR, 0, 0, 64, 11); R(HR, 0, 0, 13, 46); R(HR, 51, 0, 13, 46); poly(HR, [[13, 11], [25, 11], [13, 23]]); poly(HR, [[51, 11], [39, 11], [51, 23]]);
     R(HR, 19, 19, 11, 3); R(HR, 34, 19, 11, 3);
     R('#fff', 21, 25, 8, 5); R('#fff', 35, 25, 8, 5); R('#5a8ad8', 24, 25, 4, 5); R('#5a8ad8', 37, 25, 4, 5); R('#1c2a50', 25, 26, 2, 3); R('#1c2a50', 38, 26, 2, 3); R(HR, 21, 24, 8, 1); R(HR, 35, 24, 8, 1);
     R(SK2, 30, 30, 4, 8); R(SK2, 28, 37, 8, 2); R('#8a4a34', 26, 44, 12, 2); R('#c98a6a', 28, 46, 8, 1);
@@ -1332,8 +1332,8 @@ function buildRig(look) {
       // sleek black suit: black flat-top hair, a gold wraparound visor with a red V on it, a raised gold starburst, red gloves and boots
       const RED = 0xd8262a, VIS = 0xffd23f, HAIR = 0x17161a;
       paint('flexar'); wrap({ fore: true });
-      head.add(dome(0.264, HAIR, -0.025, 0.31, 0)); const top = P(0.2, 0.25, 0.1, HAIR, -0.01, 0.545, 0, 8); top.rotation.z = 0.14; head.add(top);
-      const quiff = B(0.14, 0.1, 0.34, HAIR, 0.15, 0.51, 0); quiff.rotation.z = 0.3; head.add(quiff);
+      head.add(dome(0.264, HAIR, -0.025, 0.31, 0)); const top = P(0.17, 0.225, 0.07, HAIR, -0.01, 0.53, 0, 8); top.rotation.z = 0.14; head.add(top);
+      const quiff = B(0.11, 0.075, 0.3, HAIR, 0.155, 0.495, 0); quiff.rotation.z = 0.3; head.add(quiff);
       head.add(live(B(0.07, 0.095, 0.45, VIS, 0.2, 0.3, 0, true), VIS));
       for (const z of [-0.225, 0.225]) { head.add(B(0.22, 0.08, 0.04, GOLD, 0.08, 0.3, z)); head.add(B(0.07, 0.13, 0.04, GOLD, 0.13, 0.23, z)); }
       for (const s of [-1, 1]) { const v = B(0.012, 0.024, 0.23, RED, 0.238, 0.305, s * 0.11); v.rotation.x = s * 0.2; head.add(v); }
@@ -1526,11 +1526,11 @@ function buildRig(look) {
       break;
     }
     case 'mood': {
-      // long black hair to the shoulders, a grey scarf under a wide gold collar, white jacket tails with a blue hem, red and gold tassels at the belt
+      // black hair to the jaw, a grey scarf under a wide gold collar, white jacket tails with a blue hem, red and gold tassels at the belt
       const HAIR = 0x1c1a20, BL = L.pants, BL3 = 0x6fc0e8, WH = L.shirt, RED = 0xd8222a, SCARF = 0xc9ced4, G2 = 0xa87a10;
       paint('mood'); wrap({ fore: true });
-      head.add(dome(0.266, HAIR, -0.02, 0.3, 0)); head.add(B(0.18, 0.66, 0.46, HAIR, -0.19, 0.0, 0)); head.add(B(0.12, 0.3, 0.52, HAIR, -0.24, -0.2, 0));
-      for (const z of [-0.235, 0.235]) { head.add(B(0.22, 0.56, 0.07, HAIR, -0.03, 0.04, z)); head.add(B(0.16, 0.2, 0.08, HAIR, -0.05, -0.2, z * 1.08)); }
+      head.add(dome(0.266, HAIR, -0.02, 0.3, 0)); head.add(B(0.18, 0.42, 0.46, HAIR, -0.19, 0.15, 0));       // hair to the jaw, not the shoulders
+      for (const z of [-0.235, 0.235]) head.add(B(0.22, 0.34, 0.07, HAIR, -0.03, 0.16, z));
       head.add(B(0.05, 0.06, 0.05, L.skin, 0.245, 0.2, 0));
       upper.add(P(0.17, 0.22, 0.12, SCARF, 0, 0.88, 0, 8));
       const col = P(0.19, 0.5, 0.2, GOLD, 0, 0.77, 0, 10); col.scale.x = 0.74; upper.add(col);
