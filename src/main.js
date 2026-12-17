@@ -20,6 +20,10 @@ const RW = 640, RH = 360;      // PS2-era resolution with sharp pixels
 const VIEW = 6.2;              // half-width of the walkable screen area
 const GRAV = 26;
 const $ = (id) => document.getElementById(id);
+// Which release this is. It is shown at the bottom of the title screen and on the PLAY ONLINE panel, so two players can
+// check they have the same one. It goes up by one with every release, together with the cache name in sw.js.
+const VERSION = 42;
+$('ver').textContent = $('netver').textContent = `VERSION ${VERSION}`;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (a) => a[(Math.random() * a.length) | 0];

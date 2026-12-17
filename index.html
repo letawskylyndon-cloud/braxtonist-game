@@ -104,6 +104,10 @@
   body[data-net="guest"] #vmenu::after { content: 'THE HOST CHOOSES'; display: block; text-align: center; font-size: .7em; color: #b9bdd6; margin-top: .7em; }
   #netend { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; text-align: center; font-size: 3vmin; line-height: 1.8; background: rgba(5, 4, 15, .92); color: #ffe14a; }
   #netend small { color: #fff; font-size: .7em; }
+  /* which release this is: at the bottom of the title screen, and on the PLAY ONLINE panel (each device shows its own) */
+  #ver { position: fixed; right: 1.6vmin; bottom: 1.2vmin; z-index: 6; font-size: 2vmin; color: #b9bdd6; opacity: .85; pointer-events: none; }
+  body:not([data-mode="title"]) #ver { display: none; }
+  #netver { font-size: .6em; color: #b9bdd6; }
   #boss { left: 2%; }
   #me .bar > i, #me .bar > u { inset: 0 0 0 auto; }
   .face { flex: none; }
@@ -507,6 +511,7 @@
     <div id="netcode" class="hide"></div>
     <label id="netjoin" class="hide"><span>ROOM CODE</span><input id="netin" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD"></label>
     <div id="netbtns"><button class="btn" data-net="host">HOST A GAME</button><button class="btn" data-net="join">JOIN A GAME</button><button class="btn" data-net="go">JOIN</button><button class="btn grey" data-net="leave">CANCEL</button><button class="btn grey" data-net="back">BACK</button></div>
+    <div id="netver"></div>
   </div></div></div>
 
   <div id="pause" class="layer screen hide"><div class="metal"><div class="panel"><h2>PAUSED</h2>
@@ -538,6 +543,7 @@
 <div id="stick"><div id="nub"></div></div>
 <button class="btn" id="netleave">LEAVE ONLINE GAME</button>
 <div id="netend" class="hide"></div>
+<div id="ver"></div>
 <div id="rotate">Turn your phone sideways<br>to play</div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
