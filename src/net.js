@@ -204,8 +204,8 @@ function startMirror() {
   rootSet = new Set(roots);
   obs = new MutationObserver(note);
   obs.observe(H.stage, { subtree: true, attributes: true, childList: true, characterData: true });
-  obs.observe(document.body, { attributes: true, attributeFilter: ['data-mode', 'data-power'] });
-  send({ t: 'dom', mode: document.body.dataset.mode || '', power: document.body.dataset.power || '', vars: H.stage.getAttribute('style') || '',
+  obs.observe(document.body, { attributes: true, attributeFilter: ['data-mode', 'data-power', 'data-vs'] });
+  send({ t: 'dom', mode: document.body.dataset.mode || '', power: document.body.dataset.power || '', vs: document.body.dataset.vs ? 1 : 0, vars: H.stage.getAttribute('style') || '',
     layers: roots.map((l) => [l.id, l.className, l.getAttribute('style') || '', l.innerHTML]) });
 }
 function note(list) {
@@ -247,7 +247,7 @@ function flush(now) {
     for (const n of names) o.push(['a', p, n, el.getAttribute(n)]);
   }
   if (dirtyStage) o.push(['v', H.stage.getAttribute('style') || '']);
-  if (dirtyBody) o.push(['b', document.body.dataset.mode || '', document.body.dataset.power || '']);
+  if (dirtyBody) o.push(['b', document.body.dataset.mode || '', document.body.dataset.power || '', document.body.dataset.vs ? 1 : 0]);
   dirtyHtml.clear(); dirtyAttr.clear(); dirtyStage = dirtyBody = false;
   if (o.length) send({ t: 'ops', o });
 }
@@ -323,7 +323,11 @@ function setVars(style) {
   tmp.style.cssText = String(style);
   for (let i = 0; i < tmp.style.length; i++) { const p = tmp.style[i]; if (p.startsWith('--') && p !== '--px') H.stage.style.setProperty(p, tmp.style.getPropertyValue(p)); }
 }
-function setBody(mode, power) { document.body.dataset.mode = String(mode).replace(/[^a-z]/g, ''); document.body.dataset.power = power === 'max' ? 'max' : ''; }
+// (`vs`: a versus fight is on, which lays the health bars out differently. A host on an older version does not say.)
+function setBody(mode, power, vs) {
+  document.body.dataset.mode = String(mode).replace(/[^a-z]/g, ''); document.body.dataset.power = power === 'max' ? 'max' : '';
+  if (vs) document.body.dataset.vs = '1'; else delete document.body.dataset.vs;
+}
 function applyAll(m) {
   if (!Array.isArray(m.layers)) return;
   for (const [id, cls, style, html] of m.layers) {
@@ -334,12 +338,12 @@ function applyAll(m) {
     if (style) el.setAttribute('style', String(style)); else el.removeAttribute('style');
     setHTML(el, html);
   }
-  setVars(m.vars); setBody(m.mode, m.power);
+  setVars(m.vars); setBody(m.mode, m.power, m.vs);
 }
 function applyOp(op) {
   const [k, p, a, b] = op;
   if (k === 'v') { setVars(p); return; }
-  if (k === 'b') { setBody(p, a); return; }
+  if (k === 'b') { setBody(p, a, b); return; }
   if (!Array.isArray(p)) return;
   let el = typeof p[0] === 'string' ? document.getElementById(p[0]) : null;
   if (!el || !H.stage.contains(el) || el === H.stage) return;
@@ -368,7 +372,8 @@ function startGuest() {
     const lay = e.target.closest && e.target.closest('.layer');
     if (!lay || SKIP.has(lay.id) || !net.on) return;
     e.stopPropagation(); e.preventDefault();
-    const el = e.target.closest('[data-act]'), a = el && el.dataset.act;
+    // (RESUME on the pause menu is the one other button that is theirs: either player can pause and carry on)
+    const el = e.target.closest('[data-act]'), a = el ? el.dataset.act : e.target.closest('[data-pm="resume"]') ? 'pause' : null;
     if (!ACTS.includes(a)) return;
     input.press(a); tapOn = a;
   }, true);

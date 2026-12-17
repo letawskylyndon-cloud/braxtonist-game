@@ -99,6 +99,9 @@
   body[data-net="guest"] #c { visibility: hidden; }
   #netleave { display: none; position: fixed; left: 50%; top: 1.5vmin; transform: translateX(-50%); z-index: 6; font-size: 1.6vmin; padding: .6em 1em; border-width: .3vmin; box-shadow: none; background: linear-gradient(#4a4f66, #2a2d44); opacity: .85; }
   body[data-net="guest"]:not([data-mode="play"]) #netleave { display: block; }
+  body[data-net="guest"] #p2label::before { content: 'YOU: '; }      /* the friend's own device marks which hero is theirs */
+  body[data-net="guest"][data-vs] #netleave { top: auto; bottom: 1.5vmin; }      /* in a versus fight the round clock is at the top */
+  body[data-net="guest"] #vmenu::after { content: 'THE HOST CHOOSES'; display: block; text-align: center; font-size: .7em; color: #b9bdd6; margin-top: .7em; }
   #netend { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; text-align: center; font-size: 3vmin; line-height: 1.8; background: rgba(5, 4, 15, .92); color: #ffe14a; }
   #netend small { color: #fff; font-size: .7em; }
   #boss { left: 2%; }
