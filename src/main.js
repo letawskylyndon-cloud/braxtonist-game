@@ -20,6 +20,10 @@ const RW = 640, RH = 360;      // PS2-era resolution with sharp pixels
 const VIEW = 6.2;              // half-width of the walkable screen area
 const GRAV = 26;
 const $ = (id) => document.getElementById(id);
+// Which release this is. It is shown at the bottom of the title screen and on the PLAY ONLINE panel, so two players can
+// check they have the same one. It goes up by one with every release, together with the cache name in sw.js.
+const VERSION = 42;
+$('ver').textContent = $('netver').textContent = `VERSION ${VERSION}`;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -323,7 +327,8 @@ const duo = () => save.coop || net.p2;
 function toggleVs() { G.vsOn = !G.vsOn; G.pickP = 0; sfx('ui'); showSelect(); }
 // who player 2 is in a versus fight: 0 a person, or the computer on EASY (1), NORMAL (2) or HARD (3). It is remembered.
 // Until it has been chosen, a touch screen (one set of buttons) starts on the computer and a keyboard on two players.
-const vsCpu = () => save.cpu ?? (matchMedia('(pointer: coarse)').matches ? 2 : 0);
+// With a friend connected online, player 2 is always the friend.
+const vsCpu = () => (net.p2 ? 0 : save.cpu ?? (matchMedia('(pointer: coarse)').matches ? 2 : 0));
 function stepCpu() { save.cpu = (vsCpu() + 1) % CPU.length; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 const KEYS_HINT = $('coopkeys').innerHTML;
 const two = () => duo() || !!G.vsOn;
@@ -340,14 +345,22 @@ const NET = {
     if (here) {
       input.online = true; sfx('pick');
       if (['net', 'select', 'pet', 'setup'].includes(G.mode)) { G.pickP = 0; setMode('select'); showSelect(); }      // back to the hero screen, so they can pick too
+      else if (G.vs) {
+        // a versus fight is already on: the friend takes over player 2's hero from here, whoever had it (the computer included)
+        G.vs.cpu[1] = null; input.coop = true;
+        if (G.mode === 'play') banner('PLAYER 2 JOINED', 'THEY TAKE OVER PLAYER 2');
+      }
       else if (G.mode === 'play') banner('PLAYER 2 JOINED', G.players.length > 1 ? '' : 'THEY CAN PLAY FROM THE NEXT STAGE');
     } else {
       if (G.mode === 'select') { G.pickP = 0; showSelect(); }
-      else if (G.mode === 'play') banner('PLAYER 2 LEFT', `ROOM ${net.code} IS STILL OPEN`);
+      else if (G.mode === 'play') {
+        banner('PLAYER 2 LEFT', `ROOM ${net.code} IS STILL OPEN`);
+        if (G.vs && G.vs.ph !== 'end') setMode('pause');        // nobody to fight: the match waits, and they can come back with the same code
+      }
     }
   },
   // friend: now watching the host's game. This device's own game stops; its screens are about to be replaced by the host's.
-  joined() { music(null); G.mode = 'guest'; document.body.dataset.net = 'guest'; $('net').classList.add('hide'); },
+  joined() { music(null); G.mode = 'guest'; input.coop = false; document.body.dataset.net = 'guest'; $('net').classList.add('hide'); },
   // friend: it is over. The page is loaded afresh, because this device's own menus were overwritten by the host's.
   closed(why) {
     const el = $('netend');
@@ -551,7 +564,7 @@ function wireMenus() {
   $('pbuy').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') buyPet(); });
   $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
   $('vsbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleVs(); });
-  $('cpubtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') stepCpu(); });
+  $('cpubtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select' && !net.p2) stepCpu(); });
   // online play: the button on the hero screen, the panel's buttons and its room code box
   $('netbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') openNet(); });
   document.querySelectorAll('[data-net]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); netDo(el.dataset.net); }));
@@ -650,11 +663,12 @@ function showSelect() {
   $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
   $('coopbtn').classList.toggle('hide', net.p2 || !!G.vsOn);           // the second player is the friend online; a versus fight is always two
   $('vsbtn').textContent = G.vsOn ? 'VERSUS: ON' : 'VERSUS'; $('vsbtn').classList.toggle('on', !!G.vsOn);
-  $('cpubtn').classList.toggle('hide', !G.vsOn);
+  $('cpubtn').classList.toggle('hide', !G.vsOn || net.p2);            // online, player 2 is the friend
   $('cpubtn').textContent = cpu ? `P2: COMPUTER, ${CPU[cpu].name}` : 'P2: A PLAYER'; $('cpubtn').classList.toggle('on', !!cpu);
-  $('coopkeys').classList.toggle('hide', !(save.coop || G.vsOn) || net.p2);
+  $('coopkeys').classList.toggle('hide', net.p2 ? !G.vsOn : !(save.coop || G.vsOn));
   // on a touch screen there is one set of buttons: a second person needs a controller
-  $('coopkeys').innerHTML = cpu ? 'YOU FIGHT THE COMPUTER, AND PICK ITS HERO TOO.<br>THE P2 BUTTON CHANGES HOW GOOD IT IS.'
+  // (online, both devices show these same words, so they are written for either reader)
+  $('coopkeys').innerHTML = net.p2 ? 'ONLINE VERSUS: THE HOST IS PLAYER 1.<br>THE FRIEND WHO JOINED IS PLAYER 2.' : cpu ?'YOU FIGHT THE COMPUTER, AND PICK ITS HERO TOO.<br>THE P2 BUTTON CHANGES HOW GOOD IT IS.'
     : G.vsOn && matchMedia('(pointer: coarse)').matches ? 'PLAYER 2 NEEDS A CONTROLLER.<br>NO CONTROLLER? THE P2 BUTTON BRINGS IN THE COMPUTER.' : KEYS_HINT;
   $('netbtn').textContent = net.p2 ? 'ONLINE: 2 PLAYERS' : net.role === 'host' && net.state === 'waiting' ? `ROOM ${net.code}: WAITING` : 'PLAY ONLINE';
   $('netbtn').classList.toggle('on', net.p2);
@@ -5368,7 +5382,7 @@ function frame(now) {
     {
       const side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), n = CHARACTERS.length;
       if (side) { if (G.pickP) G.charIdx2 = (G.charIdx2 + side + n) % n; else G.charIdx = (G.charIdx + side + n) % n; sfx('ui'); showSelect(); }
-      if (input.pressed('special')) { if (G.vsOn) stepCpu(); else toggleCoop(); }
+      if (input.pressed('special') && !net.p2) { if (G.vsOn) stepCpu(); else toggleCoop(); }      // online, the second player is the friend
       if (input.pressed('super')) toggleVs();
       if (input.pressed('pause') && G.pickP) { G.pickP = 0; sfx('ui'); showSelect(); }
       else if (input.any() && !heroOpen(CHARACTERS[picking()])) { sfx('warn'); $('clock').classList.remove('pulse'); void $('clock').offsetWidth; $('clock').classList.add('pulse'); }      // locked: nothing happens
