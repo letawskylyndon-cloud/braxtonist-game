@@ -108,7 +108,18 @@ const leave = () => { G.side = 0; G.lift = 0; };
 const vsOff = () => { G.vs = null; leave(); delete document.body.dataset.vs; $('p2label').textContent = 'PLAYER 2'; $('p2label').classList.remove('max'); };
 const VS_TIME = 99, VS_WINS = 2;        // a round lasts 99 seconds, and the first to win two takes the match
 const NOCTL = { x: 0, y: 0, down: () => false, pressed: () => false };       // nobody at the controls: before FIGHT! and after the knockout
-const VS_HURT = 0.5;            // heroes hit far harder than the crooks they were built to fight: against each other, every hit is halved
+// the rules of a fight between two heroes, who were built to beat up crooks and not each other
+const VS = {
+  hurt: 0.4,            // they hit far harder than the crooks do: against each other, every hit does two fifths of what it would
+  even: 0.25,           // how far the gap between a big hero and a small one is closed (0 not at all, 0.5 completely): half way
+  chain: 0.33,          // no unbroken string of hits takes more than this share of a health bar: the hit that reaches it throws them clear
+  free: 0.3,            // ...and a string is broken once whoever was taking it has been back in control this long
+  stun: 0.4,            // no hit holds a hero still for longer than this
+  lock: 1.8,           // ...and nobody is kept out of control for longer than this before they are thrown clear
+  floor: 0.4,           // seconds flat on the floor before getting up
+  wake: 0.9,            // seconds nothing can touch them once they are up
+  gain: 0.6,            // the super meter fills this much slower
+};
 // a fighter in a versus fight: on one side or the other, and standing at its own height
 function vsFighter(f, team) {
   let alt = G.lift;             // its true height above the arena floor
@@ -149,7 +160,7 @@ function vsRides(p) {
 }
 window.__G = G;
 G.info = renderer.info; G.renderer = renderer;
-G.test = { music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), state: (...a) => setState(...a), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); }, tide: () => showCards('THE END', tideCards(), () => { buildTitle(); setMode('title'); }) };      // handles for the test scripts
+G.test = { vs: VS, music: musicState, spawn: (...a) => spawnEnemy(...a), move: (...a) => startMove(...a), anger: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.49); }, furious: () => { if (G.boss) G.boss.hp = Math.min(G.boss.hp, G.boss.maxHp * 0.24); }, clear: () => levelComplete(), smash: (b) => hitBreakable(b, 9999), pet: () => Pets, petFire: () => Pets.fire(G.player), kill: () => G.boss && damage(G.boss, 99999, 1), save: () => save, hit: (t, n, by) => damage(t, n, 1, { by }), state: (...a) => setState(...a), ko: (p, by) => { if (G.tale) G.tale.by = by; kill(p, 1); }, tide: () => showCards('THE END', tideCards(), () => { buildTitle(); setMode('title'); }) };      // handles for the test scripts
 renderer.info.autoReset = false;
 
 // ---------------------------------------------------------------- UI / modes
@@ -1540,7 +1551,7 @@ function setState(f, s, dur = 0) {
 
 const isTarget = (f) => f.alive && !f.safe && f.state !== 'dead' && f.state !== 'flyoff' && (f.state !== 'reboard' || f.catchable) && f.state !== 'rise';
 const foesAlive = () => G.fighters.some((f) => f.team === 'enemy' && f.alive);
-const addPower = (v) => { G.power = clamp(G.power + v * (G.vs ? 1 : (v > 0 && buff('lucky') ? 1.25 : 1) * (v > 0 && prize('core') ? 1.4 : 1)), 0, 100); };
+const addPower = (v) => { G.power = clamp(G.power + v * (G.vs ? (v > 0 ? VS.gain : 1) : (v > 0 && buff('lucky') ? 1.25 : 1) * (v > 0 && prize('core') ? 1.4 : 1)), 0, 100); };
 
 function nearestFoe(f) {
   let best = null, bd = 1e9;
@@ -1597,7 +1608,33 @@ function damage(t, dmg, dirx, o = {}) {
   if (t.isPlayer && G.vs.ph !== 'fight') return false;      // and nobody is hurt before FIGHT! or after the round is settled
   const lift = G.lift;
   G.lift = t.base;
-  try { return hurt(t, dmg * (t.isPlayer ? VS_HURT : 1), dirx, o); } finally { G.lift = lift; }
+  try {
+    if (!t.isPlayer) return hurt(t, dmg, dirx, o);
+    // a hero: the string they are caught in only goes so far, and its last hit throws them out of it
+    const cap = t.maxHp * VS.chain, had = t.chain || 0;
+    if (had >= cap - 0.01) return false;
+    const by = G.players[1 - t.pi], tough = (f) => f.maxHp * f.def.power;
+    let d = dmg * VS.hurt * Math.pow(tough(t) / tough(by), VS.even);
+    if (had + d >= cap - 0.01) { d = cap - had; o = { ...o, down: true, knock: Math.max(o.knock ?? 5, 7), launch: Math.max(o.launch || 6, 6) }; }
+    if (!o.down && o.stun > VS.stun) o = { ...o, stun: VS.stun };
+    if (!hurt(t, d, dirx, o)) return false;
+    t.chain = had + d; t.freeT = 0;
+    if (t.chain >= cap - 0.01 && t.hp > 0) vsClear(t);
+    return true;
+  } finally { G.lift = lift; }
+}
+// the string is over: nothing more lands on them until they have been back on their feet
+function vsClear(t) {
+  t.chain = t.maxHp * VS.chain;
+  flash(t.x, t.y + 1.1, t.z, 0xffffff, 2.6, { tex: 'ring', life: 0.25, grow: 2 });
+}
+// held out of control for too long without a break: they are thrown clear, the same as at the end of a long string
+function vsBreak(t) {
+  vsClear(t);
+  if (t.state === 'held') { t.hold.t = 0; return; }
+  if (t.state !== 'hurt') return;
+  const o = G.players[1 - t.pi];
+  setState(t, 'down'); t.kx = (Math.sign(t.x - o.x) || -o.face) * 7; t.vy = 6; t.y = Math.max(t.y, 0.01);
 }
 function hurt(t, dmg, dirx, o) {
   if (!isTarget(t) || t.invuln > 0) return false;
@@ -2583,7 +2620,7 @@ function updatePlayer(p, dt) {
     }
   } else if (p.state === 'down') {
     p.vx = p.vz = 0;
-    if (p.groundT > 0.6) { setState(p, 'getup', 0.3); p.invuln = 1.3; }
+    if (p.groundT > (G.vs ? VS.floor : 0.6)) { setState(p, 'getup', 0.3); p.invuln = G.vs ? VS.wake : 1.3; }
   } else if (p.state === 'getup') {
     if (p.st >= p.dur) setState(p, 'idle');
   } else if (p.state === 'dead') {
@@ -5176,6 +5213,12 @@ function updateVersus(dt) {
     if (!live) q.ctl = NOCTL;
     updatePlayer(q, dt);
     q.ctl = ctl;
+    // back in control for a moment: whatever string of hits they were in is over
+    const caught = q.state === 'hurt' || q.state === 'held' || (q.state === 'down' && q.y > 0.05);
+    if (caught || q.state === 'down' || q.state === 'getup') {
+      q.freeT = 0;
+      if (caught && live && (q.lockT = (q.lockT || 0) + dt) > VS.lock && q.chain < q.maxHp * VS.chain) vsBreak(q);
+    } else if ((q.freeT = (q.freeT || 0) + dt) >= VS.free) { q.chain = 0; q.lockT = 0; }
     // the winner of the round, once they have finished whatever they were doing
     if (!live && V.pt > 0.9 && q.pi === V.winner && q.y <= 0 && (q.state === 'idle' || q.state === 'walk')) { setState(q, 'victory'); q.vx = q.vz = 0; }
   }
