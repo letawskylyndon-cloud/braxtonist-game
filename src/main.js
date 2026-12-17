@@ -8,6 +8,7 @@ import { paintLogo, portrait, snapshot } from './ui.js';
 import { initPets, petPose } from './pets.js';
 import { buildWorld } from './world.js';
 import { buildRing } from './ring.js';
+import { CPU, makeCpu } from './cpu.js';
 import { mkTex, pool } from './kit.js';
 import { makeBike } from './city.js';
 import { input, initInput } from './input.js';
@@ -320,6 +321,10 @@ function toggleCoop() { save.coop = !save.coop; store(); G.pickP = 0; sfx('ui');
 const duo = () => save.coop || net.p2;
 // versus (the heroes fight each other on the rooftop ring) is switched on from the hero screen; both players pick there too
 function toggleVs() { G.vsOn = !G.vsOn; G.pickP = 0; sfx('ui'); showSelect(); }
+// who player 2 is in a versus fight: 0 a person, or the computer on EASY (1), NORMAL (2) or HARD (3). It is remembered.
+// Until it has been chosen, a touch screen (one set of buttons) starts on the computer and a keyboard on two players.
+const vsCpu = () => save.cpu ?? (matchMedia('(pointer: coarse)').matches ? 2 : 0);
+function stepCpu() { save.cpu = (vsCpu() + 1) % CPU.length; store(); G.pickP = 0; sfx('ui'); showSelect(); }
 const KEYS_HINT = $('coopkeys').innerHTML;
 const two = () => duo() || !!G.vsOn;
 
@@ -546,6 +551,7 @@ function wireMenus() {
   $('pbuy').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'pet') buyPet(); });
   $('coopbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleCoop(); });
   $('vsbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') toggleVs(); });
+  $('cpubtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') stepCpu(); });
   // online play: the button on the hero screen, the panel's buttons and its room code box
   $('netbtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.mode === 'select') openNet(); });
   document.querySelectorAll('[data-net]').forEach((el) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); netDo(el.dataset.net); }));
@@ -639,13 +645,17 @@ function buildSelect() {
 const picking = () => (G.pickP ? G.charIdx2 : G.charIdx);
 function showSelect() {
   const c = CHARACTERS[picking()], col = RING[c.id];
-  $('selhead').textContent = G.vsOn ? `VERSUS: PLAYER ${G.pickP ? 2 : 1}'S HERO` : duo() ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
+  const cpu = G.vsOn ? vsCpu() : 0;
+  $('selhead').textContent = G.vsOn ? (cpu ? (G.pickP ? `VERSUS: THE COMPUTER'S HERO` : 'VERSUS: YOUR HERO') : `VERSUS: PLAYER ${G.pickP ? 2 : 1}'S HERO`) : duo() ? `PLAYER ${G.pickP ? 2 : 1}: CHOOSE YOUR HERO` : 'CHOOSE YOUR HERO';
   $('coopbtn').textContent = save.coop ? '2 PLAYERS' : '1 PLAYER'; $('coopbtn').classList.toggle('on', save.coop);
   $('coopbtn').classList.toggle('hide', net.p2 || !!G.vsOn);           // the second player is the friend online; a versus fight is always two
   $('vsbtn').textContent = G.vsOn ? 'VERSUS: ON' : 'VERSUS'; $('vsbtn').classList.toggle('on', !!G.vsOn);
+  $('cpubtn').classList.toggle('hide', !G.vsOn);
+  $('cpubtn').textContent = cpu ? `P2: COMPUTER, ${CPU[cpu].name}` : 'P2: A PLAYER'; $('cpubtn').classList.toggle('on', !!cpu);
   $('coopkeys').classList.toggle('hide', !(save.coop || G.vsOn) || net.p2);
-  // on a touch screen there is one set of buttons: until the computer opponent is in, player 2 needs a controller
-  $('coopkeys').innerHTML = G.vsOn && matchMedia('(pointer: coarse)').matches ? 'PLAYER 2 NEEDS A CONTROLLER FOR NOW:<br>WITHOUT ONE THEY JUST STAND THERE.' : KEYS_HINT;
+  // on a touch screen there is one set of buttons: a second person needs a controller
+  $('coopkeys').innerHTML = cpu ? 'YOU FIGHT THE COMPUTER, AND PICK ITS HERO TOO.<br>THE P2 BUTTON CHANGES HOW GOOD IT IS.'
+    : G.vsOn && matchMedia('(pointer: coarse)').matches ? 'PLAYER 2 NEEDS A CONTROLLER.<br>NO CONTROLLER? THE P2 BUTTON BRINGS IN THE COMPUTER.' : KEYS_HINT;
   $('netbtn').textContent = net.p2 ? 'ONLINE: 2 PLAYERS' : net.role === 'host' && net.state === 'waiting' ? `ROOM ${net.code}: WAITING` : 'PLAY ONLINE';
   $('netbtn').classList.toggle('on', net.p2);
   $('stage').style.setProperty('--hero', css(col));
@@ -5114,13 +5124,15 @@ function loadVersus() {
   G.arenaIdx = 0; G.arena = null; G.boss = null; G.finale = null; G.race = null; G.tale = null; G.rare = null;
   G.level = { name: 'ROOFTOP RING', hazards: [] };
   G.vs = { t: 0, round: 1, wins: [0, 0], ph: 'intro', pt: 0, lead: 0, clock: VS_TIME, winner: -1, keep: null }; leave();
+  // who is at the controls of each side: null for a person, or a computer opponent (player 1's side only ever has one in a test)
+  G.vs.cpu = (G.cpuTest || [0, vsCpu()]).map((lv) => (lv ? makeCpu(lv) : null));
   const W = G.world = buildRing(scene);
   setShadowDir(W.sunOff); CAST.opacity = 0.42;
   W.fx = FXAPI;
   G.lamps = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; });
   G.vs.keep = new Set(scene.children);            // the arena itself: all that is left standing between rounds
   G.camX = W.cx; G.minX = W.cx - VIEW; G.maxX = W.cx + VIEW;
-  input.coop = true; input.online = net.p2;
+  input.coop = !G.vs.cpu[1]; input.online = net.p2;          // against the computer, every key and every controller is player 1's
   G.players = [];
   vsRound();
   const [p, p2] = G.players;
@@ -5174,7 +5186,7 @@ function vsRoundOver(w, text) {
 function vsMatchOver(w) {
   const V = G.vs, [p, p2] = G.players;
   V.ph = 'end'; V.winner = w;
-  $('vswho').textContent = `PLAYER ${w + 1} WINS!`; $('vsend').style.setProperty('--win', css(RING[G.players[w].def.id]));
+  $('vswho').textContent = V.cpu[w] ? 'THE COMPUTER WINS!' : V.cpu[1 - w] ? 'YOU WIN!' : `PLAYER ${w + 1} WINS!`; $('vsend').style.setProperty('--win', css(RING[G.players[w].def.id]));
   $('vsn1').textContent = p.def.name; $('vsr1').textContent = `${V.wins[0]} ROUND${V.wins[0] === 1 ? '' : 'S'}`;
   $('vsn2').textContent = p2.def.name; $('vsr2').textContent = `${V.wins[1]} ROUND${V.wins[1] === 1 ? '' : 'S'}`;
   G.vsEndIdx = 0; G.vsEndT = 1.2; G.overZoom = 0; G.bannerT = 0; $('banner').classList.add('hide');
@@ -5209,8 +5221,9 @@ function updateVersus(dt) {
   const live = V.ph === 'fight';
   for (const q of P) {
     standOn(q); vsRides(q);
-    const ctl = q.ctl;
+    const ctl = q.ctl, cpu = V.cpu[q.pi];
     if (!live) q.ctl = NOCTL;
+    else if (cpu) { cpu.think(q, P[1 - q.pi], dt, W.cx, (W.zMin + W.zMax) / 2); q.ctl = cpu.ctl; }      // the computer works this hero's buttons
     updatePlayer(q, dt);
     q.ctl = ctl;
     // back in control for a moment: whatever string of hits they were in is over
@@ -5293,7 +5306,7 @@ function updateHud() {
       // versus: each hero has their own power; between them, the round clock and the rounds each has won
       const V = G.vs, m2 = p2.power >= 100, secs = Math.ceil(V.clock), wins = V.wins.join();
       $('pw2fill').style.width = p2.power + '%'; $('pw2').classList.toggle('max', m2);
-      $('p2label').textContent = m2 ? 'SUPER!' : 'P2'; $('p2label').classList.toggle('max', m2);
+      $('p2label').textContent = m2 ? 'SUPER!' : V.cpu[1] ? 'CPU' : 'P2'; $('p2label').classList.toggle('max', m2);
       if (HUD.vsSecs !== secs) { HUD.vsSecs = secs; $('vstime').textContent = String(secs).padStart(2, '0'); }
       $('vstime').classList.toggle('low', V.ph === 'fight' && secs <= 10);
       if (HUD.vsWins !== wins) { HUD.vsWins = wins; VSPIPS.forEach((el, i) => el.classList.toggle('won', i < 2 ? V.wins[0] >= 2 - i : V.wins[1] >= i - 1)); }
@@ -5355,7 +5368,7 @@ function frame(now) {
     {
       const side = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0), n = CHARACTERS.length;
       if (side) { if (G.pickP) G.charIdx2 = (G.charIdx2 + side + n) % n; else G.charIdx = (G.charIdx + side + n) % n; sfx('ui'); showSelect(); }
-      if (input.pressed('special')) toggleCoop();
+      if (input.pressed('special')) { if (G.vsOn) stepCpu(); else toggleCoop(); }
       if (input.pressed('super')) toggleVs();
       if (input.pressed('pause') && G.pickP) { G.pickP = 0; sfx('ui'); showSelect(); }
       else if (input.any() && !heroOpen(CHARACTERS[picking()])) { sfx('warn'); $('clock').classList.remove('pulse'); void $('clock').offsetWidth; $('clock').classList.add('pulse'); }      // locked: nothing happens
@@ -5497,6 +5510,8 @@ else if (q.has('card')) showCards('PREVIEW', [{ card: q.get('card'), lines: ['Ca
 else if (q.has('select')) { buildSelect(); setMode('select'); }
 else if (q.has('versus')) {            // testing: ?versus&char=0&char2=3 goes straight to a versus fight
   if (q.has('char2')) G.charIdx2 = clamp(+q.get('char2') || 0, 0, CHARACTERS.length - 1);
+  // &cpu=0..3 says who player 2 is (0 a person); &cpu1 puts a computer on player 1's side as well, to watch two of them fight
+  if (q.has('cpu') || q.has('cpu1')) G.cpuTest = [clamp(+q.get('cpu1') || 0, 0, 3), clamp(+q.get('cpu') || 0, 0, 3)];
   loadVersus();
 }
 else if (q.has('level')) {
